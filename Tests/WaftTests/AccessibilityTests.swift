@@ -1,0 +1,154 @@
+import AppKit
+import ApplicationServices
+import SwiftUI
+import Testing
+import WaftCore
+import WaftStage
+@testable import Waft
+
+/// Reads and works Waft's screens the way VoiceOver does, through the system's own interface for it.
+/// A process may always do this with its own windows, so it needs no permission.
+@MainActor @Suite(.serialized) struct AccessibilityTests {
+    /// Something VoiceOver can stop at.
+    private struct Stop {
+        var element: AXUIElement
+        var role = "", name = "", value = ""
+    }
+
+    private static let controls: Set = ["AXButton", "AXCheckBox", "AXLink", "AXPopUpButton", "AXRadioButton", "AXRadioGroup", "AXSlider", "AXTextField", "AXImage", "AXUnknown"]
+
+    private func get(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
+        var value: CFTypeRef?
+        return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
+    }
+
+    private func text(_ element: AXUIElement, _ names: String...) -> String {
+        names.lazy.compactMap { self.get(element, $0) as? String }.first { !$0.isEmpty } ?? ""
+    }
+
+    private func stops(_ element: AXUIElement, depth: Int = 0) -> [Stop] {
+        var stop = Stop(element: element, role: text(element, "AXRole"), name: text(element, "AXDescription", "AXTitle"),
+                        value: text(element, "AXValueDescription", "AXValue"))
+        // The arrows of a scroll bar are macOS's own.
+        guard depth < 40, stop.role != "AXScrollBar" else { return [] }
+        // Controls in a form are named by the words beside them.
+        if stop.name.isEmpty, let title = get(element, "AXTitleUIElement") { stop.name = text(title as! AXUIElement, "AXValue", "AXDescription", "AXTitle") }
+        return [stop] + (get(element, "AXChildren") as? [AXUIElement] ?? []).flatMap { stops($0, depth: depth + 1) }
+    }
+
+    /// Lets both the window system and Waft's own tasks get on with their work.
+    private func wait(_ time: Duration) async throws {
+        let end = ContinuousClock.now + time
+        while .now < end {
+            turnRunLoop()
+            try await Task.sleep(for: .milliseconds(10))
+        }
+    }
+
+    private func turnRunLoop() { RunLoop.main.run(until: .now + 0.01) }
+
+    /// Some actions stop the run loop they're in. Without one of their own, that would be the
+    /// one running the tests, which would end early and look as if they had all passed.
+    private func perform(_ action: String, on stop: Stop) {
+        nonisolated(unsafe) let element = stop.element
+        RunLoop.main.perform { AXUIElementPerformAction(element, action as CFString) }
+        turnRunLoop()
+    }
+
+    /// Without a running app, the system has nobody to ask.
+    private func startApp() {
+        guard NSApp == nil else { return }
+        NSApplication.shared.setActivationPolicy(.prohibited)
+        NSApp.finishLaunching()
+    }
+
+    /// Shows a view in a window behind everything else for as long as `use` runs.
+    private func show(_ view: some View, size: CGSize = CGSize(width: 900, height: 900), use: @MainActor (AXUIElement) async throws -> Void) async throws {
+        startApp()
+        let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let id = UUID().uuidString
+        window.setAccessibilityIdentifier(id)
+        window.contentView = NSHostingView(rootView: view)
+        window.orderBack(nil)
+        defer { window.close() }
+        try await wait(.milliseconds(300))
+        let windows = get(AXUIElementCreateApplication(getpid()), "AXWindows") as? [AXUIElement] ?? []
+        try await use(try #require(windows.first { text($0, "AXIdentifier") == id }))
+    }
+
+    private func model() async -> AppModel {
+        var (mac, sensors) = await SensorReader().identify()
+        mac.fanCount = max(mac.fanCount, 1)
+        let model = AppModel(preferences: Preferences(defaults: UserDefaults(suiteName: "dev.waft.tests.accessibility")!), mac: mac,
+                             body: MacBodies.body(model: "MacBookPro18,2", marketingName: mac.marketingName), sensors: sensors)
+        await model.tick()
+        return model
+    }
+
+    @Test func everyControlHasASpokenName() async throws {
+        let model = await model()
+        defer { UserDefaults.standard.removePersistentDomain(forName: "dev.waft.tests.accessibility") }
+        let screens: [(name: String, view: AnyView)] = [
+            ("curve", AnyView(CurveEditor())), ("manual", AnyView(ManualSliders())), ("menu", AnyView(MenuBarView())),
+            ("sidebar", AnyView(SensorInspector(stage: StageModel()))), ("settings", AnyView(SettingsView())),
+            ("report", AnyView(ReportView())), ("prompt", AnyView(FanPrompt())),
+            ("cards", AnyView(HStack { ForEach(SensorGroup.detailed) { ComponentCard(group: $0) } })),
+        ]
+        for (name, view) in screens {
+            try await show(view.environment(model)) { window in
+                let stops = stops(window)
+                #expect(stops.count > 3, "\(name) is empty")
+                for stop in stops where Self.controls.contains(stop.role) { #expect(!stop.name.isEmpty, "\(name): \(stop.role) \(stop.value) has no name") }
+            }
+        }
+    }
+
+    @Test func theCurveCanBeChangedWithVoiceOver() async throws {
+        let model = await model()
+        defer { UserDefaults.standard.removePersistentDomain(forName: "dev.waft.tests.accessibility") }
+        try await show(CurveEditor().environment(model)) { window in
+            let sliders = stops(window).filter { $0.role == "AXSlider" }
+            #expect(sliders.map(\.name) == (1...3).flatMap { ["Point \($0) temperature", "Point \($0) fan speed"] })
+            let before = model.preferences.curve.points[1]
+            perform("AXIncrement", on: sliders[2])
+            perform("AXIncrement", on: sliders[3])
+            try await wait(.milliseconds(100))
+            let after = model.preferences.curve.points[1]
+            #expect(after.temperature > before.temperature && after.speed > before.speed)
+        }
+    }
+
+    @Test func theCaseOpensWithVoiceOver() async throws {
+        let model = await model()
+        defer { UserDefaults.standard.removePersistentDomain(forName: "dev.waft.tests.accessibility") }
+        try await show(MainView().environment(model), size: CGSize(width: 1080, height: 740)) { window in
+            var button: Stop?
+            for _ in 0..<50 where button == nil {
+                try await wait(.milliseconds(200))
+                button = stops(window).first { $0.role == "AXButton" && $0.name == "Look Inside" }
+            }
+            perform("AXPress", on: try #require(button))
+            try await wait(.milliseconds(200))
+            let stops = stops(window)
+            #expect(stops.contains { $0.role == "AXButton" && $0.name == "Close Case" })
+            for stop in stops where Self.controls.contains(stop.role) { #expect(!stop.name.isEmpty, "\(stop.role) \(stop.value) has no name") }
+        }
+    }
+
+    @Test func partsInsideAreSpoken() async throws {
+        startApp()
+        let model = await model(), stage = StageModel(), size = CGSize(width: 1080, height: 740)
+        defer { UserDefaults.standard.removePersistentDomain(forName: "dev.waft.tests.accessibility") }
+        await stage.load(body: try #require(model.body), finish: .matching(artwork: nil), mac: try #require(model.mac))
+        stage.makeRoom(covered: 130, size: size)
+        stage.toggleInside()
+        for _ in 0..<150 { _ = stage.stage?.step(1 / 30) }
+        stage.updateLabels(size: size)
+        try await show(StageLabels(stage: stage, width: size.width).environment(model), size: size) { window in
+            let parts = stops(window).filter { $0.role == "AXButton" }
+            #expect(parts.count >= 5 && parts.allSatisfy { !$0.name.isEmpty })
+            #expect(parts.contains { $0.name.hasPrefix("CPU, ") })
+        }
+    }
+}

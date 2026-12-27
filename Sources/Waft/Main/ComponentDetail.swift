@@ -17,7 +17,7 @@ struct ComponentCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
-                Text(group == .storage ? "SSD" : group.title).font(.headline)
+                Text(group.title).font(.headline).accessibilityAddTraits(.isHeader)
                 Spacer()
                 Text(headline).font(.headline).monospacedDigit()
             }

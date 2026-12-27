@@ -6,9 +6,8 @@ app: ## Build build/Waft.app
 run: app
 	@open build/Waft.app
 
-test:
-	@scripts/swift.sh build --build-tests
-	@scripts/swift.sh test --skip-build
+test: ## Build and run every test
+	@scripts/test.sh
 
 renders: ## Draw every Mac model to build/renders
 	@scripts/swift.sh build --product WaftRender

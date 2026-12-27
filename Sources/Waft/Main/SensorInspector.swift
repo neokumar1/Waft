@@ -11,7 +11,7 @@ extension SensorGroup {
         case .gpu: "GPU"
         case .memory: "Memory"
         case .battery: "Battery"
-        case .storage: "Storage"
+        case .storage: "SSD"
         case .other: "Other"
         }
     }

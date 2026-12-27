@@ -11,6 +11,13 @@ struct WaftApp: App {
             MainView()
                 .environment(model)
                 .frame(minWidth: 820, minHeight: 600)
+                // Waft lives in the menu bar and joins the Dock only while its window is open.
+                .onAppear {
+                    guard !DebugState.isOn else { return }
+                    NSApp.setActivationPolicy(.regular)
+                    NSApp.activate()
+                }
+                .onDisappear { NSApp.setActivationPolicy(.accessory) }
         }
         .defaultSize(width: 1080, height: 740)
         .windowToolbarStyle(.unified(showsTitle: false))
@@ -48,6 +55,7 @@ struct WaftApp: App {
                 HStack(alignment: .top) { ForEach(SensorGroup.detailed) { ComponentCard(group: $0) } }
             }
             .environment(model)
+            .onAppear { model.viewerAppeared() }
         }
         .windowResizability(.contentSize)
         .defaultLaunchBehavior(.suppressed)

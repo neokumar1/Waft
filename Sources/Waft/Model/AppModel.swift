@@ -98,10 +98,11 @@ final class AppModel {
     @ObservationIgnored private var lastTick = ContinuousClock.now
     @ObservationIgnored private var coolSince: ContinuousClock.Instant?
 
-    init(preferences: Preferences = Preferences(), mac: MacIdentity? = nil, body: MacBody? = nil) {
+    init(preferences: Preferences = Preferences(), mac: MacIdentity? = nil, body: MacBody? = nil, sensors: [Sensor] = []) {
         self.preferences = preferences
         self.mac = mac
         self.body = body
+        self.sensors = sensors
     }
 
     var hasFans: Bool { (mac?.fanCount ?? 0) > 0 }

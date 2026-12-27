@@ -169,6 +169,7 @@ struct CurveEditor: View {
             }
             .frame(height: 104)
             .padding(.top, 14)
+            .accessibilityRepresentation { spoken }
             HStack {
                 Text(model.preferences.format(FanCurve.temperatures.lowerBound))
                 Spacer()
@@ -190,6 +191,18 @@ struct CurveEditor: View {
             }
             .font(.callout)
             .frame(height: model.hasBattery || preferences.curve != .standard ? 20 : 0)
+        }
+    }
+
+    /// The curve as VoiceOver finds it: each point's temperature and speed, from left to right.
+    private var spoken: some View {
+        ForEach(model.preferences.curve.points) { point in
+            Slider(value: Binding(get: { point.temperature }, set: { model.preferences.curve.move(point.id, temperature: $0, speed: point.speed) }),
+                   in: FanCurve.temperatures, step: 1) { Text("Point \(point.id + 1) temperature") }
+                .accessibilityValue(model.preferences.spoken(point.temperature))
+            Slider(value: Binding(get: { point.speed }, set: { model.preferences.curve.move(point.id, temperature: point.temperature, speed: $0) }),
+                   in: 0...1, step: 0.05) { Text("Point \(point.id + 1) fan speed") }
+                .accessibilityValue("\(Int((point.speed * 100).rounded())) percent")
         }
     }
 
@@ -228,14 +241,14 @@ struct CurveEditor: View {
             path.addLine(to: CGPoint(x: x(temperature, size), y: size.height))
         }
         .stroke(.secondary, style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
-        .accessibilityHidden(true)
     }
 
     private func handle(_ point: FanCurve.Point, _ size: CGSize) -> some View {
         let place = CGPoint(x: x(point.temperature, size), y: y(point.speed, size))
         let text = "\(model.preferences.format(point.temperature)), \(Int((point.speed * 100).rounded()))%"
         return Circle()
-            .fill(.background)
+            // White like a slider's knob. The background style lets the line show through on glass.
+            .fill(.white)
             .overlay { Circle().strokeBorder(.tint, lineWidth: 3) }
             .frame(width: 16, height: 16)
             .scaleEffect(dragging == point.id ? 1.25 : 1)
@@ -257,10 +270,6 @@ struct CurveEditor: View {
             .animation(.snappy(duration: 0.15), value: dragging)
             .focusable()
             .onMoveCommand { move(point, $0) }
-            .accessibilityElement()
-            .accessibilityLabel("Curve point \(point.id + 1)")
-            .accessibilityValue("\(model.preferences.spoken(point.temperature)), \(Int((point.speed * 100).rounded())) percent speed")
-            .accessibilityAdjustableAction { move(point, $0 == .increment ? .up : .down) }
     }
 
     private func move(_ point: FanCurve.Point, _ direction: MoveCommandDirection) {
@@ -285,7 +294,9 @@ struct FanPrompt: View {
     var body: some View {
         VStack(spacing: 14) {
             Image(systemName: "fan").font(.system(size: 44, weight: .light)).foregroundStyle(.tint).accessibilityHidden(true)
-            Text(model.helper.state == .outdated ? "Update the fan helper" : "Allow Waft to change fan speeds?").font(.title3.weight(.semibold))
+            Text(model.helper.state == .outdated ? "Update the fan helper" : "Allow Waft to change fan speeds?")
+                .font(.title3.weight(.semibold))
+                .accessibilityAddTraits(.isHeader)
             Group {
                 if needsHelper {
                     Text("""

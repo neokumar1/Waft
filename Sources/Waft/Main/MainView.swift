@@ -26,7 +26,7 @@ struct MainView: View {
         // The Mac runs under the toolbar but stops at the inspector, so nothing hides behind it.
         .ignoresSafeArea(edges: [.top, .bottom, .leading])
         .onGeometryChange(for: CGSize.self) { $0.size } action: { stageSize = $0 }
-        .overlay(alignment: .topLeading) { IdentityHeader().padding(.horizontal, 24).padding(.top, 8) }
+        .overlay(alignment: .topLeading) { IdentityHeader(isNarrow: stageSize.width < 900).padding(.horizontal, 24).padding(.top, 8) }
         .overlay(alignment: .bottom) {
             VStack(spacing: 12) {
                 InvitationBar()
@@ -67,21 +67,19 @@ struct MainView: View {
         }
         .onAppear {
             model.viewerAppeared()
-            // Waft lives in the menu bar and joins the Dock only while its window is open.
-            if DebugState.isOn { showsInspector = DebugState.shows("inspector"); return }
-            NSApp.setActivationPolicy(.regular)
-            NSApp.activate()
+            if DebugState.isOn { showsInspector = DebugState.shows("inspector") }
         }
         .onDisappear {
             model.viewerDisappeared()
             stage.unload()
-            NSApp.setActivationPolicy(.accessory)
         }
     }
 }
 
 /// Which Mac this is.
 struct IdentityHeader: View {
+    /// Two short rows instead of a long one, which would run into the Mac.
+    var isNarrow = false
     @Environment(AppModel.self) private var model
 
     var body: some View {
@@ -93,8 +91,13 @@ struct IdentityHeader: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(mac.computerName).font(.title2.weight(.semibold))
                     Text(mac.marketingName).foregroundStyle(.secondary)
-                    HStack(spacing: 14) {
-                        ForEach(specs(mac), id: \.self) { Text($0) }
+                    VStack(alignment: .leading, spacing: 2) {
+                        let specs = specs(mac), perRow = isNarrow ? 2 : specs.count
+                        ForEach(Array(stride(from: 0, to: specs.count, by: perRow)), id: \.self) { start in
+                            HStack(spacing: 14) {
+                                ForEach(specs[start..<min(start + perRow, specs.count)], id: \.self) { Text($0) }
+                            }
+                        }
                     }
                     .font(.callout)
                     .foregroundStyle(.secondary)
@@ -106,6 +109,7 @@ struct IdentityHeader: View {
                 Color(nsColor: .windowBackgroundColor).opacity(0.9).padding(.horizontal, -14).padding(.vertical, -8).blur(radius: 16)
             }
             .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
             .allowsHitTesting(false)
         }
     }
