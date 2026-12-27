@@ -60,6 +60,15 @@ final class Preferences {
     var fansLinked: Bool { didSet { defaults.set(fansLinked, forKey: "fansLinked") } }
     var showsAllSensors: Bool { didSet { defaults.set(showsAllSensors, forKey: "showsAllSensors") } }
     var smartWasOn: Bool { didSet { defaults.set(smartWasOn, forKey: "smartWasOn") } }
+    /// Off unless someone turns it on, because it's the only time Waft would use the internet by itself.
+    var checksForUpdates: Bool { didSet { defaults.set(checksForUpdates, forKey: "checksForUpdates") } }
+    @ObservationIgnored var lastUpdateCheck: Date { didSet { defaults.set(lastUpdateCheck, forKey: "lastUpdateCheck") } }
+    /// The Mac on which someone agreed to try fan control before anyone had confirmed the model.
+    @ObservationIgnored var acceptedModel: String? { didSet { defaults.set(acceptedModel, forKey: "acceptedModel") } }
+    /// The Mac on which Waft has already asked how it went.
+    @ObservationIgnored var invitedModel: String? { didSet { defaults.set(invitedModel, forKey: "invitedModel") } }
+    /// The newest crash that Waft has offered to report.
+    @ObservationIgnored var lastCrash: Date { didSet { defaults.set(lastCrash, forKey: "lastCrash") } }
     var curve: FanCurve { didSet { defaults.set(try? JSONEncoder().encode(curve), forKey: "curve") } }
 
     init(defaults: UserDefaults = .standard) {
@@ -78,6 +87,11 @@ final class Preferences {
         fansLinked = defaults.bool(forKey: "fansLinked")
         showsAllSensors = defaults.bool(forKey: "showsAllSensors")
         smartWasOn = defaults.bool(forKey: "smartWasOn")
+        checksForUpdates = defaults.bool(forKey: "checksForUpdates")
+        lastUpdateCheck = defaults.object(forKey: "lastUpdateCheck") as? Date ?? .distantPast
+        acceptedModel = defaults.string(forKey: "acceptedModel")
+        invitedModel = defaults.string(forKey: "invitedModel")
+        lastCrash = defaults.object(forKey: "lastCrash") as? Date ?? .distantPast
         curve = defaults.data(forKey: "curve").flatMap { try? JSONDecoder().decode(FanCurve.self, from: $0) } ?? .standard
     }
 

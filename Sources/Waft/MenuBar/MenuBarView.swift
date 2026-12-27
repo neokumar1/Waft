@@ -24,6 +24,7 @@ struct MenuBarLabel: View {
             if DebugState.shows("menu") { openWindow(id: "menu") }
             if DebugState.shows("cards") { openWindow(id: "cards") }
             if DebugState.shows("settings") { openSettings() }
+            if DebugState.shows("report") { openWindow(id: ReportView.window) }
             if DebugState.shows("closes") {
                 try? await Task.sleep(for: .seconds(6))
                 dismissWindow(id: "main")
@@ -81,6 +82,15 @@ struct MenuBarView: View {
             Divider()
             HistoryChart(isCompact: true)
             Divider()
+            if let newer = model.updates.newer {
+                HStack {
+                    Text("Waft \(newer.description) is available")
+                    Spacer()
+                    Link("Download…", destination: Project.downloads)
+                }
+                .font(.callout)
+                Divider()
+            }
             HStack(spacing: 8) {
                 if let watts = model.watts {
                     Label("\(Int(watts.rounded())) W", systemImage: "bolt.fill")
@@ -102,7 +112,7 @@ struct MenuBarView: View {
         .onAppear { model.viewerAppeared() }
         .onDisappear { model.viewerDisappeared(); hover.close() }
         // The permission sheet belongs to the main window.
-        .onChange(of: model.isShowingHelperPrompt) { _, isShowing in
+        .onChange(of: model.isShowingFanPrompt) { _, isShowing in
             if isShowing { open { openWindow(id: "main") } }
         }
     }

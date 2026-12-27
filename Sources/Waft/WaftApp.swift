@@ -19,6 +19,13 @@ struct WaftApp: App {
         .restorationBehavior(.disabled)
         .commands { WaftCommands(model: model) }
 
+        Window("Report", id: ReportView.window) {
+            ReportView().environment(model)
+        }
+        .windowResizability(.contentSize)
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
+
         MenuBarExtra {
             MenuBarView().environment(model)
         } label: {
@@ -86,8 +93,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 struct WaftCommands: Commands {
     let model: AppModel
+    @Environment(\.openSettings) private var openSettings
+    @Environment(\.openURL) private var openURL
 
     var body: some Commands {
+        CommandGroup(after: .appInfo) {
+            // Settings shows the answer.
+            Button("Check for Updates…") {
+                openSettings()
+                Task { await model.checkForUpdates() }
+            }
+        }
         CommandGroup(replacing: .newItem) {}
         CommandGroup(replacing: .saveItem) {
             Button("Export History…", systemImage: "square.and.arrow.up") { HistoryExport.run(model.history) }
@@ -103,6 +119,9 @@ struct WaftCommands: Commands {
         }
         InspectorCommands()
         // Everything is explained where it's used, so there's no separate help book.
-        CommandGroup(replacing: .help) {}
+        CommandGroup(replacing: .help) {
+            ReportButton().environment(model)
+            Button("Waft on GitHub") { openURL(Project.page) }
+        }
     }
 }

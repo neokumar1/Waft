@@ -11,11 +11,23 @@ import WaftCore
 /// daemon only accepts connections from this exact build, identified by code hash.
 @MainActor @Observable
 final class HelperInstaller {
-    enum State { case unknown, missing, outdated, installed }
+    enum State: Sendable { case unknown, missing, outdated, installed }
+
+    struct Failure: Equatable {
+        var message: String
+        /// The install script's exit code, or AppleScript's error number.
+        var code: Int
+    }
+
+    /// Exit codes of the install script, in words that are safe to put in a report.
+    nonisolated static let changedDuringInstall = 3, didNotStart = 4, incompleteCopy = 5
+    nonisolated static let reasons = [
+        changedDuringInstall: "it changed while being installed", didNotStart: "macOS didn’t start it", incompleteCopy: "incomplete copy of Waft",
+    ]
 
     private(set) var state = State.unknown
     private(set) var isWorking = false
-    var error: String?
+    private(set) var failure: Failure?
 
     private var bundledHelper: URL {
         Bundle.main.bundleURL.appending(path: "Contents/Library/Helpers/WaftHelper")
@@ -41,7 +53,7 @@ final class HelperInstaller {
         await perform {
             guard let requirement = Self.clientRequirement(), let hash = Self.hash(of: bundledHelper),
                   Self.isIntact(requirement: requirement) else {
-                return "This copy of Waft is incomplete or was changed after it was built. Build or download it again."
+                return Failure(message: "This copy of Waft is incomplete or was changed after it was built. Build or download it again.", code: Self.incompleteCopy)
             }
             return Self.runAsAdministrator(
                 Self.installScript(helper: bundledHelper.path, hash: hash, requirement: requirement),
@@ -55,9 +67,9 @@ final class HelperInstaller {
         }
     }
 
-    private func perform(_ action: () -> String?) async {
+    private func perform(_ action: () -> Failure?) async {
         isWorking = true
-        error = action()
+        failure = action()
         await refresh()
         isWorking = false
     }
@@ -118,7 +130,7 @@ final class HelperInstaller {
         trap '/bin/rm -rf "$work"' EXIT
         /bin/cp -X \(quote(helper)) "$work/helper"
         actual=$(/usr/bin/shasum -a 256 "$work/helper" | /usr/bin/cut -d ' ' -f 1)
-        [ "$actual" = \(quote(hash)) ] || { echo 'The helper changed while it was being installed.' >&2; exit 1; }
+        [ "$actual" = \(quote(hash)) ] || { echo 'The helper changed while it was being installed.' >&2; exit \(changedDuringInstall); }
         echo \(quote(data.base64EncodedString())) | /usr/bin/base64 -D > "$work/plist"
         /bin/launchctl bootout system/\(HelperInfo.label) 2>/dev/null || true
         # When replacing a helper, have the new one start by giving every fan back.
@@ -131,7 +143,7 @@ final class HelperInstaller {
           /bin/sleep 0.5
         done
         echo 'macOS did not start the helper.' >&2
-        exit 1
+        exit \(didNotStart)
         """
     }
 
@@ -140,8 +152,8 @@ final class HelperInstaller {
     /bin/rm -f \(quote(HelperInfo.binaryPath)) \(quote(HelperInfo.plistPath)) /var/run/dev.waft.helper.active
     """
 
-    /// Returns nil on success, or a message to show. Cancelling isn't an error.
-    private static func runAsAdministrator(_ script: String, prompt: String) -> String? {
+    /// Returns nil on success. Cancelling isn't a failure.
+    private static func runAsAdministrator(_ script: String, prompt: String) -> Failure? {
         func literal(_ text: String) -> String {
             "\"" + text.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
         }
@@ -149,7 +161,8 @@ final class HelperInstaller {
         var error: NSDictionary?
         NSAppleScript(source: source)?.executeAndReturnError(&error)
         guard let error else { return nil }
-        if error[NSAppleScript.errorNumber] as? Int == -128 { return nil }
-        return error[NSAppleScript.errorMessage] as? String ?? "The helper couldn’t be installed."
+        let code = error[NSAppleScript.errorNumber] as? Int ?? 0
+        if code == -128 { return nil }
+        return Failure(message: error[NSAppleScript.errorMessage] as? String ?? "The helper couldn’t be installed.", code: code)
     }
 }

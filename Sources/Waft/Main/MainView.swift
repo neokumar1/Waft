@@ -18,7 +18,7 @@ struct MainView: View {
                     StageView(model: stage, stage: current, reading: model.stageReading, name: mac.marketingName)
                         .transition(.opacity)
                     StageLabels(stage: stage, width: stageSize.width)
-                } else if model.body == nil {
+                } else if model.body == nil || stage.hasFailed {
                     PlainArtwork()
                 }
             }
@@ -28,11 +28,13 @@ struct MainView: View {
         .onGeometryChange(for: CGSize.self) { $0.size } action: { stageSize = $0 }
         .overlay(alignment: .topLeading) { IdentityHeader().padding(.horizontal, 24).padding(.top, 8) }
         .overlay(alignment: .bottom) {
-            if model.hasFans {
-                FanBar()
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barHeight = $0 + 24 }
-                    .padding(.bottom, 24)
+            VStack(spacing: 12) {
+                InvitationBar()
+                if model.hasFans { FanBar() }
             }
+            .animation(.smooth(duration: 0.3), value: model.invitation)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barHeight = $0 > 0 ? $0 + 24 : 0 }
+            .padding(.bottom, 24)
         }
         .inspector(isPresented: $showsInspector) {
             SensorInspector(stage: stage).inspectorColumnWidth(min: 260, ideal: 290, max: 360)
@@ -52,10 +54,11 @@ struct MainView: View {
             }
         }
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
-        .sheet(isPresented: $model.isShowingHelperPrompt) { HelperPrompt() }
+        .sheet(isPresented: $model.isShowingFanPrompt) { FanPrompt() }
         .task(id: model.body?.id) {
             guard let body = model.body, let mac = model.mac else { return }
             await stage.load(body: body, finish: model.artwork?.finish ?? .matching(artwork: nil), mac: mac)
+            if stage.hasFailed { model.events.note(.noStage) }
             if DebugState.shows("inside") { stage.toggleInside() }
         }
         .animation(.smooth(duration: 0.6), value: stage.stage == nil)

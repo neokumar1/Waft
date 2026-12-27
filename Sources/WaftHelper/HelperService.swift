@@ -2,6 +2,7 @@ import FanControl
 import Foundation
 import IOKit
 import IOKit.pwr_mgt
+import OSLog
 import WaftCore
 
 final class FileMarker: ControlMarker {
@@ -30,6 +31,10 @@ final class HelperService: NSObject, NSXPCListenerDelegate, FanHelperProtocol, @
     private var signalSource: DispatchSourceSignal?
     private var powerPort: io_connect_t = 0
     private var powerNotifier: io_object_t = 0
+    /// Nobody watches this process, so key moments go to macOS's own log:
+    /// /usr/bin/log show --last 1h --predicate 'subsystem == "dev.waft.helper"'
+    private let log = Logger(subsystem: HelperInfo.label, category: "fans")
+    private var noted = FanControlState.system
 
     init(clientRequirement: String) throws {
         let smc = try SMCConnection()
@@ -46,6 +51,7 @@ final class HelperService: NSObject, NSXPCListenerDelegate, FanHelperProtocol, @
     }
 
     func run() {
+        log.notice("Started")
         queue.sync { controller.recover() }
         watchTermination()
         watchPower()
@@ -59,11 +65,19 @@ final class HelperService: NSObject, NSXPCListenerDelegate, FanHelperProtocol, @
 
     private func tick() {
         controller.tick(now: Date())
+        note("found while checking")
         if clients > 0 || controller.isControlling || controller.isReleasePending {
             idleSince = Date()
         } else if Date().timeIntervalSince(idleSince) > Self.idleExit {
+            log.notice("Nothing to do, stopping")
             exit(EXIT_SUCCESS)
         }
+    }
+
+    private func note(_ cause: StaticString) {
+        guard controller.state != noted else { return }
+        noted = controller.state
+        log.notice("Fans: \(self.noted.rawValue, privacy: .public), \(String(describing: cause), privacy: .public)")
     }
 
     // MARK: - XPC
@@ -76,6 +90,7 @@ final class HelperService: NSObject, NSXPCListenerDelegate, FanHelperProtocol, @
                 clients -= 1
                 // Waft quit or crashed. Don't wait for the timeout.
                 if clients == 0, controller.isControlling { controller.release() }
+                note("Waft disconnected")
             }
         }
         connection.invalidationHandler = closed
@@ -89,13 +104,17 @@ final class HelperService: NSObject, NSXPCListenerDelegate, FanHelperProtocol, @
     }
 
     func setSpeeds(_ rpm: [Double], reply: @escaping @Sendable (Data) -> Void) {
-        queue.async { [self] in reply(HelperReply(state: controller.setSpeeds(rpm, now: Date())).data) }
+        queue.async { [self] in
+            reply(HelperReply(state: controller.setSpeeds(rpm, now: Date())).data)
+            note("Waft asked for speeds")
+        }
     }
 
     func returnToSystem(reply: @escaping @Sendable (Data) -> Void) {
         queue.async { [self] in
             if controller.isControlling { controller.release() }
             reply(HelperReply(state: controller.state).data)
+            note("Waft gave them back")
         }
     }
 
@@ -106,6 +125,7 @@ final class HelperService: NSObject, NSXPCListenerDelegate, FanHelperProtocol, @
         let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: queue)
         source.setEventHandler { [self] in
             if controller.isControlling || controller.isReleasePending { controller.release() }
+            note("asked to stop")
             // A failed exit makes launchd start the helper again to finish the job.
             exit(controller.isReleasePending ? EXIT_FAILURE : EXIT_SUCCESS)
         }
@@ -131,11 +151,13 @@ final class HelperService: NSObject, NSXPCListenerDelegate, FanHelperProtocol, @
         switch message {
         case willSleep:
             controller.systemWillSleep()
+            note("going to sleep")
             IOAllowPowerChange(powerPort, argument)
         case canSleep:
             IOAllowPowerChange(powerPort, argument)
         case hasPoweredOn:
             controller.systemDidWake()
+            note("awake again")
         default:
             break
         }

@@ -70,15 +70,21 @@ struct FanStatusText: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        Text(text)
-            .foregroundStyle(model.notice == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
+        VStack(spacing: 6) {
+            Text(text)
+                .foregroundStyle(isTrouble ? .primary : .secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            // Another app holding the fans is nothing Waft could fix.
+            if isTrouble, model.problem != .otherApp { ReportButton().controlSize(.small) }
+        }
     }
 
+    private var isTrouble: Bool { model.problem != nil || model.helper.failure != nil }
+
     private var text: String {
-        if let notice = model.notice { return notice }
-        if let error = model.helper.error { return error }
+        if let problem = model.problem { return problem.message }
+        if let failure = model.helper.failure { return failure.message }
         if model.isTakingOver { return "Taking over from macOS. This can take a few seconds." }
         if model.control == .protecting { return "Too hot. Running at full speed until it cools." }
         if model.isWindingDown { return "Slowing down, then macOS decides" }
@@ -270,24 +276,37 @@ struct CurveEditor: View {
 }
 
 /// Asked once, the first time someone picks a mode that changes the fans.
-struct HelperPrompt: View {
+struct FanPrompt: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+
+    private var needsHelper: Bool { model.helper.state != .installed }
 
     var body: some View {
         VStack(spacing: 14) {
             Image(systemName: "fan").font(.system(size: 44, weight: .light)).foregroundStyle(.tint).accessibilityHidden(true)
             Text(model.helper.state == .outdated ? "Update the fan helper" : "Allow Waft to change fan speeds?").font(.title3.weight(.semibold))
-            Text("""
-            macOS only lets an administrator do this, so Waft installs a small helper. \
-            It can set fan speeds and nothing else, and it gives the fans back to macOS whenever Waft quits.
-            """)
+            Group {
+                if needsHelper {
+                    Text("""
+                    macOS only lets an administrator do this, so Waft installs a small helper. \
+                    It can set fan speeds and nothing else, and it gives the fans back to macOS whenever Waft quits.
+                    """)
+                }
+                if model.needsNotice, let mac = model.mac {
+                    Text("""
+                    Nobody has confirmed yet that this works on a \(mac.marketingName). \
+                    If the fans don’t do what you expect, choose System and macOS takes over again.
+                    """)
+                    .foregroundStyle(.primary)
+                }
+            }
             .multilineTextAlignment(.center)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
             HStack {
                 Button("Not Now", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button(model.helper.state == .outdated ? "Update Helper…" : "Install Helper…") { Task { await model.installHelper() } }
+                Button(needsHelper ? (model.helper.state == .outdated ? "Update Helper…" : "Install Helper…") : "Continue") { Task { await model.allowFanControl() } }
                     .keyboardShortcut(.defaultAction)
             }
             .controlSize(.large)

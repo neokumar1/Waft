@@ -64,6 +64,13 @@ public struct MacIdentity: Equatable, Sendable {
         )
     }
 
+    /// For example "27.2.1 (26B131)".
+    public static var macOSVersion: String {
+        let version = ProcessInfo.processInfo.operatingSystemVersion
+        let number = "\(version.majorVersion).\(version.minorVersion)" + (version.patchVersion > 0 ? ".\(version.patchVersion)" : "")
+        return number + (sysctlString("kern.osversion").map { " (\($0))" } ?? "")
+    }
+
     private static func sysctlString(_ name: String) -> String? {
         var size = 0
         guard sysctlbyname(name, nil, &size, nil, 0) == 0, size > 0 else { return nil }

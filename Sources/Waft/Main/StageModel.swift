@@ -9,6 +9,8 @@ import WaftStage
 @MainActor @Observable
 final class StageModel {
     private(set) var stage: MacStage?
+    /// Without graphics to draw with, such as in a virtual machine, the window shows a picture instead.
+    private(set) var hasFailed = false
     private(set) var labels: [StageLabel] = []
     private(set) var isInside = false
     private(set) var selection: String?
@@ -20,6 +22,7 @@ final class StageModel {
         guard stage == nil else { return }
         wallpaper = Wallpaper(on: NSApp.keyWindow?.screen, isDark: NSApp.effectiveAppearance.isDark)
         stage = try? await MacStage(body: body, finish: finish, chip: mac.chip, fanCount: mac.fanCount, wallpaper: wallpaper?.load())
+        hasFailed = stage == nil
     }
 
     /// macOS doesn't say when the wallpaper changes, so this is called whenever it might have.

@@ -46,14 +46,30 @@ struct SettingsView: View {
                     LabeledContent("Fan helper") {
                         switch model.helper.state {
                         case .installed: Button("Remove…") { Task { await model.removeHelper() } }
-                        case .outdated: Button("Update…") { Task { await model.helper.install() } }
-                        case .missing, .unknown: Button("Install…") { Task { await model.helper.install() } }
+                        case .outdated: Button("Update…") { Task { await model.installHelper() } }
+                        case .missing, .unknown: Button("Install…") { Task { await model.installHelper() } }
                         }
                     }
                     .disabled(model.helper.isWorking)
                 } footer: {
-                    Text(model.helper.error ?? helperNote).foregroundStyle(.secondary)
+                    Text(model.helper.failure?.message ?? helperNote).foregroundStyle(.secondary)
                 }
+            }
+            Section {
+                LabeledContent("Waft \(Project.version)") {
+                    switch model.updates.state {
+                    case .checking: ProgressView().controlSize(.small)
+                    case .available(let version): Link("Download \(version.description)…", destination: Project.downloads)
+                    case .unknown, .current, .failed: Button("Check for Updates") { Task { await model.checkForUpdates() } }
+                    }
+                }
+                Toggle("Check once a day", isOn: $preferences.checksForUpdates)
+                    .onChange(of: preferences.checksForUpdates) { _, isOn in if isOn { Task { await model.checkForUpdates() } } }
+            } footer: {
+                Text(updateNote).foregroundStyle(.secondary)
+            }
+            Section {
+                LabeledContent("Something not working?") { ReportButton() }
             }
         }
         .formStyle(.grouped)
@@ -62,6 +78,15 @@ struct SettingsView: View {
         .onChange(of: preferences.menuBar) { model.updateMenuBar() }
         .onChange(of: preferences.usesFahrenheit) { model.updateMenuBar() }
         .task { await model.helper.refresh() }
+    }
+
+    private var updateNote: String {
+        switch model.updates.state {
+        case .unknown, .checking: "Waft asks GitHub for the newest version number and sends nothing about you or this Mac."
+        case .current: "This is the newest version."
+        case .available: "A newer version is ready to download. Put it in your Applications folder in place of this one."
+        case .failed: "Waft couldn’t get an answer from GitHub. Check your internet connection and try again."
+        }
     }
 
     private var helperNote: String {
