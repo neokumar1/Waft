@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Observation
 import WaftCore
 
@@ -15,11 +15,41 @@ enum MenuBarContent: String, CaseIterable, Identifiable {
     }
 }
 
+enum Appearance: String, CaseIterable, Identifiable {
+    case automatic, light, dark
+    var id: Self { self }
+    var title: String {
+        switch self {
+        case .automatic: "Automatic"
+        case .light: "Light"
+        case .dark: "Dark"
+        }
+    }
+
+    /// Nil follows the Mac.
+    var name: NSAppearance.Name? {
+        switch self {
+        case .automatic: nil
+        case .light: .aqua
+        case .dark: .darkAqua
+        }
+    }
+
+    /// Changes every window, menu and alert at once.
+    @MainActor func apply() { NSApp?.appearance = name.flatMap(NSAppearance.init(named:)) }
+}
+
 /// Everything Waft remembers between launches.
 @MainActor @Observable
 final class Preferences {
-    @ObservationIgnored private let defaults = UserDefaults.standard
+    @ObservationIgnored private let defaults: UserDefaults
 
+    var appearance: Appearance {
+        didSet {
+            defaults.set(appearance.rawValue, forKey: "appearance")
+            appearance.apply()
+        }
+    }
     var usesFahrenheit: Bool { didSet { defaults.set(usesFahrenheit, forKey: "usesFahrenheit") } }
     var menuBar: MenuBarContent { didSet { defaults.set(menuBar.rawValue, forKey: "menuBar") } }
     var alertEnabled: Bool { didSet { defaults.set(alertEnabled, forKey: "alertEnabled") } }
@@ -32,11 +62,13 @@ final class Preferences {
     var smartWasOn: Bool { didSet { defaults.set(smartWasOn, forKey: "smartWasOn") } }
     var curve: FanCurve { didSet { defaults.set(try? JSONEncoder().encode(curve), forKey: "curve") } }
 
-    init() {
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
         defaults.register(defaults: [
             "usesFahrenheit": Locale.current.measurementSystem == .us,
             "alertTemperature": 95.0, "alertSeconds": 30, "fansLinked": true,
         ])
+        appearance = defaults.string(forKey: "appearance").flatMap(Appearance.init) ?? .automatic
         usesFahrenheit = defaults.bool(forKey: "usesFahrenheit")
         menuBar = defaults.string(forKey: "menuBar").flatMap(MenuBarContent.init) ?? .temperature
         alertEnabled = defaults.bool(forKey: "alertEnabled")

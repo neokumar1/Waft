@@ -94,14 +94,15 @@ public enum ComponentStats: Equatable, Sendable {
     case cpu(CPUStats), gpu(GPUStats), memory(MemoryStats), storage(StorageStats), battery(BatteryStats)
 }
 
-/// Reads one part's details, only while someone is looking at them. Everything comes
-/// from macOS on this Mac, without a password.
+/// Reads the details of each part. Everything comes from macOS on this Mac, without a password.
 public actor ComponentReader {
     private struct Ticks { var busy: UInt32, total: UInt32 }
     private var coreTicks: [Ticks] = []
+    private var apps: [CPUStats.App] = []
     private var appTimes: [Int32: UInt64] = [:]
     private var appsReadAt: UInt64 = 0
     private var names: [Int32: String] = [:]
+    private var space: (free: Int64, total: Int64)?
     private var diskBytes: (read: Int64, written: Int64, at: UInt64)?
     private lazy var kinds = Self.coreKinds()
 
@@ -110,17 +111,21 @@ public actor ComponentReader {
     /// Forgets the last readings, so the next ones aren't averaged over a long gap.
     public func reset() {
         coreTicks = []
+        apps = []
         appTimes = [:]
         names = [:]
+        space = nil
         diskBytes = nil
     }
 
-    public func read(_ group: SensorGroup) -> ComponentStats? {
+    /// - Parameter thoroughly: False keeps the last list of busy apps and the last free disk
+    ///   space. Those two take most of the time and change slowly.
+    public func read(_ group: SensorGroup, thoroughly: Bool = true) -> ComponentStats? {
         switch group {
-        case .cpu: readCPU().map(ComponentStats.cpu)
+        case .cpu: readCPU(findApps: thoroughly).map(ComponentStats.cpu)
         case .gpu: readGPU().map(ComponentStats.gpu)
         case .memory: readMemory().map(ComponentStats.memory)
-        case .storage: readStorage().map(ComponentStats.storage)
+        case .storage: readStorage(measureSpace: thoroughly).map(ComponentStats.storage)
         case .battery: readBattery().map(ComponentStats.battery)
         case .other: nil
         }
@@ -129,11 +134,11 @@ public actor ComponentReader {
     // MARK: - CPU
 
     /// Nil the first time, because load is the difference between two readings.
-    private func readCPU() -> CPUStats? {
+    private func readCPU(findApps: Bool) -> CPUStats? {
         let now = Self.ticks()
         let before = coreTicks
         coreTicks = now
-        let apps = readApps(cores: now.count)
+        if findApps || appTimes.isEmpty { apps = readApps(cores: now.count) }
         guard !now.isEmpty, before.count == now.count else { return nil }
         let cores = zip(before, now).enumerated().map { index, pair in
             let total = pair.1.total &- pair.0.total
@@ -228,13 +233,16 @@ public actor ComponentReader {
         if let app = parts.first(where: { $0.hasSuffix(".app") }) { return String(app.dropLast(4)) }
         let name = parts.last.map(String.init) ?? path
         // Safari and other apps share these, and macOS doesn't say which app a page belongs to.
-        return name.hasPrefix("com.apple.WebKit") ? "Web pages" : name
+        if name.hasPrefix("com.apple.WebKit") { return "Web pages" }
+        // "com.apple.quicklook.ThumbnailsAgent" says no more than "ThumbnailsAgent".
+        let words = name.split(separator: ".")
+        return words.count > 2 && words[0].count <= 3 ? String(words[words.count - 1]) : name
     }
 
     // MARK: - GPU, memory, storage
 
     private func readGPU() -> GPUStats? {
-        (Self.properties(of: "IOAccelerator")?["PerformanceStatistics"] as? [String: Any]).flatMap(GPUStats.init)
+        (Self.properties(["PerformanceStatistics"], of: "IOAccelerator")["PerformanceStatistics"] as? [String: Any]).flatMap(GPUStats.init)
     }
 
     private func readMemory() -> MemoryStats? {
@@ -261,11 +269,14 @@ public actor ComponentReader {
             pressure: Self.sysctlInteger("kern.memorystatus_vm_pressure_level").flatMap(MemoryStats.Pressure.init))
     }
 
-    private func readStorage() -> StorageStats? {
-        let home = URL(filePath: NSHomeDirectory())
-        guard let values = try? home.resourceValues(forKeys: [.volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey]),
-              let total = values.volumeTotalCapacity, let free = values.volumeAvailableCapacityForImportantUsage else { return nil }
-        var stats = StorageStats(free: free, total: Int64(total))
+    private func readStorage(measureSpace: Bool) -> StorageStats? {
+        if measureSpace || space == nil {
+            let home = URL(filePath: NSHomeDirectory())
+            let values = try? home.resourceValues(forKeys: [.volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey])
+            if let total = values?.volumeTotalCapacity, let free = values?.volumeAvailableCapacityForImportantUsage { space = (free, Int64(total)) }
+        }
+        guard let space else { return nil }
+        var stats = StorageStats(free: space.free, total: space.total)
         let now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
         let bytes = Self.internalDiskBytes()
         if let bytes, let before = diskBytes, now > before.at {
@@ -305,7 +316,7 @@ public actor ComponentReader {
         let source = sources.lazy
             .compactMap { IOPSGetPowerSourceDescription(info, $0)?.takeUnretainedValue() as? [String: Any] }
             .first { $0["Type"] as? String == "InternalBattery" }
-        return BatteryStats(source: source ?? [:], battery: Self.properties(of: "AppleSmartBattery") ?? [:])
+        return BatteryStats(source: source ?? [:], battery: Self.properties(["CycleCount", "Voltage", "Amperage"], of: "AppleSmartBattery"))
     }
 
     /// The "Maximum Capacity" shown in System Settings. Only macOS's own report has
@@ -332,13 +343,13 @@ public actor ComponentReader {
 
     // MARK: - Helpers
 
-    private static func properties(of name: String) -> [String: Any]? {
+    private static func properties(_ keys: [String], of name: String) -> [String: Any] {
         let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching(name))
-        guard service != 0 else { return nil }
+        guard service != 0 else { return [:] }
         defer { IOObjectRelease(service) }
-        var properties: Unmanaged<CFMutableDictionary>?
-        guard IORegistryEntryCreateCFProperties(service, &properties, kCFAllocatorDefault, 0) == KERN_SUCCESS else { return nil }
-        return properties?.takeRetainedValue() as? [String: Any]
+        return keys.reduce(into: [:]) { result, key in
+            result[key] = IORegistryEntryCreateCFProperty(service, key as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue()
+        }
     }
 
     private static func sysctlInteger(_ name: String) -> Int? {

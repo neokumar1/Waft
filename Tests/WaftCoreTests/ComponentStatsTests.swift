@@ -40,6 +40,8 @@ struct ComponentStatsTests {
         #expect(ComponentReader.appName(path: "/Applications/Safari.app/Contents/Frameworks/Helper.app/Contents/MacOS/Helper") == "Safari")
         #expect(ComponentReader.appName(path: "/usr/libexec/trustd") == "trustd")
         #expect(ComponentReader.appName(path: "/System/x/com.apple.WebKit.GPU") == "Web pages")
+        #expect(ComponentReader.appName(path: "/System/x/com.apple.quicklook.ThumbnailsAgent") == "ThumbnailsAgent")
+        #expect(ComponentReader.appName(path: "/usr/local/bin/python3.14") == "python3.14")
     }
 
     @Test func everyPartReadsOnThisMac() async throws {

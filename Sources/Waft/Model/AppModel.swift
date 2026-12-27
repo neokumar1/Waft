@@ -24,6 +24,7 @@ final class AppModel {
 
     let preferences = Preferences()
     let helper = HelperInstaller()
+    let details = ComponentDetails()
 
     private(set) var mac: MacIdentity?
     private(set) var body: MacBody?
@@ -201,12 +202,14 @@ final class AppModel {
     /// Waft's window or menu opened, so a click may be coming.
     func viewerAppeared() {
         viewers += 1
+        details.start()
         guard helper.state == .installed, !DebugState.isOn else { return }
         Task { await client.wake() }
     }
 
     func viewerDisappeared() {
         viewers = max(0, viewers - 1)
+        if viewers == 0 { details.stop() }
         disconnectIfIdle()
     }
 

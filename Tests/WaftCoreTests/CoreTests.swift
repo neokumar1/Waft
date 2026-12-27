@@ -69,11 +69,10 @@ import Testing
                     cpuCores: 8, gpuCores: 10, memoryGB: 16, fanCount: fans, colorCode: color)
     }
 
-    @Test func describesFansAndYear() {
+    @Test func knowsTheYearAndChip() {
         let air = mac("MacBook Air (13-inch, M2, 2022)", chip: "M2", fans: 0, color: 8)
-        #expect(air.fanSummary == "Fanless" && air.year == 2022 && air.chipGeneration == 2)
+        #expect(air.year == 2022 && air.chipGeneration == 2)
         #expect(air.deviceModelCodes == ["Mac14,2@ECOLOR=8", "Mac14,2"])
-        #expect(mac("Mac Studio", chip: "M3 Ultra", fans: 2, color: nil).fanSummary == "2 fans")
         #expect(mac("Mac", chip: "M12 Pro", fans: 1, color: nil).chipGeneration == 12)
     }
 

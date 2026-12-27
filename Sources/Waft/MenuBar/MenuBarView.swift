@@ -18,6 +18,7 @@ struct MenuBarLabel: View {
             // The menu bar item is always there, so it's what starts the app.
             delegate.model = model
             delegate.openMain = { openWindow(id: "main") }
+            (Appearance.allCases.first { DebugState.shows($0.rawValue) } ?? model.preferences.appearance).apply()
             model.start()
             if !delegate.launchedAtLogin, !DebugState.shows("menubar") { openWindow(id: "main") }
             if DebugState.shows("menu") { openWindow(id: "menu") }

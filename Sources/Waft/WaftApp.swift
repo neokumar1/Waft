@@ -60,7 +60,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) var launchedAtLogin = false
 
     func applicationWillFinishLaunching(_ notification: Notification) {
-        if DebugState.shows("dark") { NSApp.appearance = NSAppearance(named: .darkAqua) }
         let event = NSAppleEventManager.shared().currentAppleEvent
         launchedAtLogin = event?.eventID == kAEOpenApplication
             && event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem

@@ -17,7 +17,7 @@ struct MainView: View {
                 if let current = stage.stage {
                     StageView(model: stage, stage: current, reading: model.stageReading, name: mac.marketingName)
                         .transition(.opacity)
-                    StageLabels(stage: stage)
+                    StageLabels(stage: stage, width: stageSize.width)
                 } else if model.body == nil {
                     PlainArtwork()
                 }
@@ -108,7 +108,9 @@ struct IdentityHeader: View {
     }
 
     private func specs(_ mac: MacIdentity) -> [String] {
-        [mac.chip, "\(mac.cpuCores)-core CPU", mac.gpuCores.map { "\($0)-core GPU" }, "\(mac.memoryGB) GB", mac.fanSummary].compactMap { $0 }
+        [mac.chip, "\(mac.cpuCores)-core CPU", mac.gpuCores.map { "\($0)-core GPU" }, "\(mac.memoryGB) GB",
+         // The model shows any fans. Having none explains why there's nothing to control.
+         mac.fanCount == 0 ? "Fanless" : nil].compactMap { $0 }
     }
 }
 
@@ -126,6 +128,7 @@ struct PlainArtwork: View {
 /// Names and readings that follow the parts inside the Mac.
 struct StageLabels: View {
     let stage: StageModel
+    let width: CGFloat
     @Environment(AppModel.self) private var model
     /// Measured once per label, because the text width decides how far a label sits from its part.
     @State private var widths: [String: CGFloat] = [:]
@@ -144,15 +147,17 @@ struct StageLabels: View {
             .allowsHitTesting(false)
             .accessibilityHidden(true)
             ForEach(Array(zip(stage.labels, places)), id: \.0.id) { label, offset in
-                Button { stage.focus(on: label.id) } label: { pill(label) }
+                Button { hover.close(); stage.focus(on: label.id) } label: { pill(label) }
                     .buttonStyle(.plain)
-                    .componentDetail(label.group, id: label.id, hover: hover, edge: .bottom)
+                    .componentDetail(label.group, id: label.id, hover: hover, edge: label.point.x + offset.width < width * 0.45 ? .leading : .trailing)
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { widths[label.id] = $0 }
                     .position(x: label.point.x + offset.width, y: label.point.y + offset.height)
                     .accessibilityLabel("\(name(label)), \(spoken(label))")
             }
         }
         .animation(.smooth(duration: 0.25), value: stage.labels.isEmpty)
+        .onChange(of: stage.labels.isEmpty) { hover.close() }
+        .onDisappear { hover.close() }
     }
 
     private func pill(_ label: StageLabel) -> some View {
@@ -185,8 +190,11 @@ struct StageLabels: View {
 /// Puts each label beside its part, pointing away from its neighbours. The result
 /// changes smoothly with the camera, so labels glide instead of jumping.
 enum LabelLayout {
+    /// A label's height and the least space between two of them.
+    static let height = 26.0, gap = 5.0
+
     static func offsets(for points: [CGPoint], widths: [CGFloat]) -> [CGSize] {
-        points.indices.map { index in
+        var offsets = points.indices.map { index in
             // On its own, a label sits above its part.
             var x = 0.0, y = -0.3
             for other in points.indices where other != index {
@@ -199,5 +207,22 @@ enum LabelLayout {
             let length = max(hypot(x, y), 0.001)
             return CGSize(width: x / length * (widths[index] / 2 + 22), height: y / length * 34)
         }
+        // Then nudges apart any that still touch, up and down only. A few rounds settle it.
+        for _ in 0..<12 {
+            for a in points.indices {
+                for b in points.indices where b > a {
+                    let acrossGap = abs(points[a].x + offsets[a].width - points[b].x - offsets[b].width) - (widths[a] + widths[b]) / 2
+                    guard acrossGap < gap else { continue }
+                    let down = points[b].y + offsets[b].height - points[a].y - offsets[a].height
+                    let missing = height + gap - abs(down)
+                    guard missing > 0 else { continue }
+                    // Labels only just side by side are nudged only a little, so nothing jumps.
+                    let nudge = missing / 2 * min(1, (gap - acrossGap) / 20) * (down >= 0 ? 1 : -1)
+                    offsets[a].height -= nudge
+                    offsets[b].height += nudge
+                }
+            }
+        }
+        return offsets
     }
 }

@@ -41,12 +41,13 @@ struct SensorInspector: View {
                 .listRowSeparator(.hidden)
         }
         .listStyle(.sidebar)
+        .onDisappear { hover.close() }
     }
 
     @ViewBuilder
     private func header(_ group: SensorGroup) -> some View {
         if let part = stage.stage?.partID(for: group) {
-            Button { stage.focus(on: part) } label: {
+            Button { hover.close(); stage.focus(on: part) } label: {
                 HStack {
                     Text(group.title)
                     Spacer()

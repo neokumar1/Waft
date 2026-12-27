@@ -15,6 +15,9 @@ struct SettingsView: View {
                 Toggle("Open at login", isOn: $opensAtLogin)
                     .onChange(of: opensAtLogin) { _, isOn in setLogin(isOn) }
                 if let loginError { Text(loginError).foregroundStyle(.secondary) }
+                Picker("Appearance", selection: $preferences.appearance) {
+                    ForEach(Appearance.allCases) { Text($0.title).tag($0) }
+                }
                 Picker("Temperature", selection: $preferences.usesFahrenheit) {
                     Text("Celsius").tag(false)
                     Text("Fahrenheit").tag(true)

@@ -7,12 +7,12 @@ extension SensorGroup {
     static let detailed: [SensorGroup] = [.cpu, .gpu, .memory, .storage, .battery]
 }
 
-/// A card with more about one part. It reads its numbers only while it's open.
+/// A card with more about one part.
 struct ComponentCard: View {
     let group: SensorGroup
     @Environment(AppModel.self) private var model
-    @State private var stats: ComponentStats?
-    @State private var health: String?
+
+    private var stats: ComponentStats? { model.details.stats[group] }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -28,17 +28,6 @@ struct ComponentCard: View {
         .font(.callout)
         .padding(14)
         .frame(width: 264)
-        .task {
-            let reader = ComponentReader()
-            if group == .battery { Task { health = await ComponentReader.batteryHealth() } }
-            stats = await reader.read(group)
-            // Load and speed need two readings, so take the second one quickly.
-            var wait = Duration.milliseconds(400)
-            while (try? await Task.sleep(for: wait)) != nil {
-                if let next = await reader.read(group) { stats = next }
-                wait = .seconds(1)
-            }
-        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(group.title) details")
     }
@@ -91,7 +80,7 @@ struct ComponentCard: View {
             rows([
                 (battery.isCharging ? "Full in" : "Time left", time(battery)),
                 (battery.watts ?? 0 > 0 ? "Charging at" : "Using", battery.watts.map { "\(abs($0).formatted(.number.precision(.fractionLength(1)))) W" }),
-                ("Maximum capacity", health ?? "–"),
+                ("Maximum capacity", model.details.batteryHealth ?? "–"),
                 ("Cycles", battery.cycles.map(String.init)),
             ])
         case nil:
@@ -210,30 +199,156 @@ private struct CoreBars: View {
     }
 }
 
-/// Shows a part's card after the pointer rests on it. Only one card is open at a time,
-/// and moving onto the card keeps it open.
+/// Shows a part's card while the pointer rests on its name. There's one card for all the
+/// names in a window: moving to the next one changes the card instead of opening another.
+/// The pointer passes through the card, so it never hides a name from it.
 @MainActor @Observable
 final class DetailHover {
+    /// The place the card belongs to, while it's open.
     private(set) var shown: String?
+
+    @ObservationIgnored private var places: [String: Place] = [:]
+    @ObservationIgnored private var popover: NSPopover?
     @ObservationIgnored private var pending: Task<Void, Never>?
+    @ObservationIgnored private var monitor: Any?
+    @ObservationIgnored private weak var details: ComponentDetails?
+
+    fileprivate struct Place {
+        weak var view: NSView?
+        var group: SensorGroup
+        var edge: Edge
+        var model: AppModel
+    }
+
+    fileprivate func set(_ place: Place, for id: String) { places[id] = place }
 
     func point(at id: String, inside: Bool) {
         pending?.cancel()
-        // Once a card is open, its neighbours open faster.
-        let wait: Duration = inside ? (shown == nil ? .milliseconds(450) : .milliseconds(120)) : .milliseconds(250)
+        // Long enough to tell resting from passing by, and shorter once a card is open.
+        // After leaving, it waits for the pointer to cross the gap to the next name.
+        let wait: Duration = inside ? (shown == nil ? .milliseconds(120) : .milliseconds(40)) : .milliseconds(150)
         pending = Task {
-            guard (try? await Task.sleep(for: wait)) != nil else { return }
+            guard (try? await Task.sleep(for: wait, tolerance: .milliseconds(5))) != nil else { return }
             if inside {
                 // Not in the middle of turning the Mac.
-                if NSEvent.pressedMouseButtons == 0 { shown = id }
-            } else if shown == id { shown = nil }
+                if NSEvent.pressedMouseButtons == 0 { open(id) }
+            } else if shown == id {
+                close()
+            }
         }
     }
 
-    func keepOpen() { pending?.cancel() }
-    func toggle(_ id: String) { pending?.cancel(); shown = shown == id ? nil : id }
-    func close() { pending?.cancel(); shown = nil }
-    func closed(_ id: String) { if shown == id { shown = nil } }
+    func toggle(_ id: String) { if shown == id { close() } else { pending?.cancel(); open(id) } }
+
+    func close() {
+        pending?.cancel()
+        monitor.map(NSEvent.removeMonitor)
+        monitor = nil
+        details?.open = nil
+        shown = nil
+        // Like a menu, it opens at once and fades away.
+        popover?.animates = true
+        popover?.close()
+    }
+
+    private func open(_ id: String) {
+        guard id != shown, let place = places[id], let view = place.view, view.window != nil else { return }
+        details = place.model.details
+        details?.open = place.group
+        shown = id
+        let popover = popover ?? NSPopover()
+        self.popover = popover
+        popover.behavior = .applicationDefined
+        popover.animates = false
+        popover.hasFullSizeContent = true
+        let card = DetailCard(group: place.group, model: place.model)
+        let host = popover.contentViewController as? NSHostingController<DetailCard> ?? NSHostingController(rootView: card)
+        host.sizingOptions = .preferredContentSize
+        host.rootView = card
+        popover.contentViewController = host
+        popover.contentSize = host.sizeThatFits(in: CGSize(width: 264, height: 1000))
+        popover.show(relativeTo: view.bounds, of: view, preferredEdge: place.edge.beside)
+        host.view.window?.ignoresMouseEvents = true
+        watchForInput()
+    }
+
+    /// Clicking, scrolling or Escape closes the card.
+    private func watchForInput() {
+        guard monitor == nil else { return }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .scrollWheel, .magnify, .keyDown]) { [weak self] event in
+            guard let self else { return event }
+            if event.type == .keyDown {
+                guard event.specialKey == nil, event.charactersIgnoringModifiers == "\u{1B}" else { return event }
+                close()
+                return nil
+            }
+            // A click on a name belongs to that name's own button.
+            if event.type != .leftMouseDown || !isOnPlace(event) { close() }
+            return event
+        }
+    }
+
+    private func isOnPlace(_ event: NSEvent) -> Bool {
+        places.values.contains { place in
+            guard let view = place.view, let window = event.window, view.window === window else { return false }
+            return view.convert(view.bounds, to: nil).contains(event.locationInWindow)
+        }
+    }
+}
+
+private struct DetailCard: View {
+    let group: SensorGroup
+    let model: AppModel
+
+    var body: some View {
+        // Its own identity per part, so bars don't slide from one part's numbers to the next.
+        ComponentCard(group: group).id(group).environment(model)
+            // Glass alone would let the 3D Mac show through and compete with the numbers.
+            .background { Color(nsColor: .windowBackgroundColor).opacity(0.88).ignoresSafeArea() }
+    }
+}
+
+/// Marks where a name is, for the card's arrow to point at.
+private struct DetailPlace: NSViewRepresentable {
+    let id: String
+    let group: SensorGroup
+    let edge: Edge
+    let hover: DetailHover
+    let model: AppModel
+
+    final class Marker: NSView {
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+
+    func makeNSView(context: Context) -> Marker { Marker() }
+    func updateNSView(_ view: Marker, context: Context) { hover.set(.init(view: view, group: group, edge: edge, model: model), for: id) }
+}
+
+private extension Edge {
+    /// The side of a view, in AppKit's terms, for a card placed on this side of it.
+    @MainActor var beside: NSRectEdge {
+        switch self {
+        case .top: .maxY
+        case .bottom: .minY
+        case .leading: NSApp.userInterfaceLayoutDirection == .rightToLeft ? .maxX : .minX
+        case .trailing: NSApp.userInterfaceLayoutDirection == .rightToLeft ? .minX : .maxX
+        }
+    }
+}
+
+private struct ComponentDetailModifier: ViewModifier {
+    let group: SensorGroup
+    let id: String
+    let hover: DetailHover
+    let edge: Edge
+    @Environment(AppModel.self) private var model
+
+    func body(content: Content) -> some View {
+        content
+            .onHover { hover.point(at: id, inside: $0) }
+            .background { DetailPlace(id: id, group: group, edge: edge, hover: hover, model: model) }
+            .accessibilityAction(named: "Show Details") { hover.toggle(id) }
+    }
 }
 
 extension View {
@@ -241,11 +356,7 @@ extension View {
     @ViewBuilder
     func componentDetail(_ group: SensorGroup?, id: String, hover: DetailHover, edge: Edge) -> some View {
         if let group, SensorGroup.detailed.contains(group) {
-            onHover { hover.point(at: id, inside: $0) }
-                .popover(isPresented: Binding(get: { hover.shown == id }, set: { if !$0 { hover.closed(id) } }), arrowEdge: edge) {
-                    ComponentCard(group: group)
-                        .onHover { if $0 { hover.keepOpen() } else { hover.point(at: id, inside: false) } }
-                }
+            modifier(ComponentDetailModifier(group: group, id: id, hover: hover, edge: edge))
         } else {
             self
         }

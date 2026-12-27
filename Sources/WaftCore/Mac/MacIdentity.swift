@@ -39,14 +39,6 @@ public struct MacIdentity: Equatable, Sendable {
         marketingName.firstMatch(of: /\b(20\d\d)\b/).flatMap { Int($0.1) }
     }
 
-    public var fanSummary: String {
-        switch fanCount {
-        case 0: "Fanless"
-        case 1: "1 fan"
-        default: "\(fanCount) fans"
-        }
-    }
-
     /// Codes CoreTypes may know this Mac by, most specific first.
     public var deviceModelCodes: [String] {
         (colorCode.map { ["\(modelIdentifier)@ECOLOR=\($0)"] } ?? []) + [modelIdentifier]
