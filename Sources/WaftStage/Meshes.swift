@@ -6,7 +6,7 @@ import SwiftUI
 enum Meshes {
     static let mm: Float = 0.001
 
-    static func outline(width: Float, depth: Float, radius: Float) -> Path {
+    nonisolated static func outline(width: Float, depth: Float, radius: Float) -> Path {
         let rect = CGRect(x: CGFloat(-width / 2), y: CGFloat(-depth / 2), width: CGFloat(width), height: CGFloat(depth))
         // Continuous corners, as on the hardware.
         return Path(roundedRect: rect, cornerRadius: CGFloat(radius), style: .continuous)
@@ -14,25 +14,23 @@ enum Meshes {
 
     /// Raises a flat outline into a solid whose underside sits at y = 0.
     /// The outline's x and y become the stage's x and z.
-    /// - Parameter taper: The share of the full height to keep at a given z, for wedge shapes.
-    static func raise(_ outline: Path, height: Float, chamfer: Float = 0, topOnly: Bool = false, bottomOnly: Bool = false, segments: Int = 10,
-                      taper: ((Float) -> Float)? = nil) async -> Entity {
+    static func raise(_ outline: Path, height: Float, chamfer: Float = 0, topOnly: Bool = false, segments: Int = 10) async -> Entity {
         // Extrusion works along +z, so stand the outline up and then lay the result down.
         let flip = CGAffineTransform(scaleX: CGFloat(mm), y: CGFloat(-mm))
         var options = MeshResource.ShapeExtrusionOptions()
         // Chamfers are added to the depth, so take them off to keep the height exact.
         let bevel = min(chamfer, height * 0.45)
-        options.extrusionMethod = .linear(depth: (height - bevel * (topOnly || bottomOnly ? 1 : 2)) * mm)
+        options.extrusionMethod = .linear(depth: (height - bevel * (topOnly ? 1 : 2)) * mm)
         options.boundaryResolution = .uniformSegmentsPerSpan(segmentCount: segments)
         if bevel > 0 {
             options.chamferRadius = bevel * mm
-            options.chamferMode = topOnly ? .front : bottomOnly ? .back : .both
+            options.chamferMode = topOnly ? .front : .both
         }
         let holder = Entity()
         let mesh: MeshResource
         do {
             // Mirroring reverses the winding, which would turn some shapes inside out.
-            mesh = try await merged(MeshResource(extruding: outline.applying(flip).normalized(eoFill: false), extrusionOptions: options), taper: taper)
+            mesh = try await merged(MeshResource(extruding: outline.applying(flip).normalized(eoFill: false), extrusionOptions: options))
         } catch {
             assertionFailure("Couldn't extrude \(outline.boundingRect): \(error)")
             return holder
@@ -46,7 +44,7 @@ enum Meshes {
 
     /// Extruding makes several pieces per shape, and each one is a separate draw call.
     /// A keyboard alone comes to 390, so join them into one.
-    private static func merged(_ mesh: MeshResource, taper: ((Float) -> Float)?) async throws -> MeshResource {
+    private static func merged(_ mesh: MeshResource) async throws -> MeshResource {
         var positions: [SIMD3<Float>] = [], normals: [SIMD3<Float>] = [], indices: [UInt32] = []
         for part in mesh.contents.models.flatMap({ Array($0.parts) }) {
             guard let triangles = part.triangleIndices, let partNormals = part.normals, partNormals.count == part.positions.count else { return mesh }
@@ -55,16 +53,118 @@ enum Meshes {
             normals += partNormals.elements
             indices += triangles.elements.map { $0 + start }
         }
-        if let taper {
-            // Before it's laid down, a solid's height runs along z and the stage's z along -y.
-            let base = mesh.bounds.min.z
-            for index in positions.indices { positions[index].z = base + (positions[index].z - base) * taper(-positions[index].y / mm) }
-        }
+        return try await solid(positions, normals, indices)
+    }
+
+    private static func solid(_ positions: [SIMD3<Float>], _ normals: [SIMD3<Float>], _ indices: [UInt32]) async throws -> MeshResource {
         var descriptor = MeshDescriptor(name: "solid")
         descriptor.positions = MeshBuffer(positions)
         descriptor.normals = MeshBuffer(normals)
         descriptor.primitives = .triangles(indices)
         return try await MeshResource(from: [descriptor])
+    }
+
+    /// Points around a rounded rectangle on the desk, as [x, z]. Every size has the same number of
+    /// points in the same order, so rings of different sizes can be skinned together.
+    /// - Parameters:
+    ///   - stops: Extra points along the front edge, by their x, from left to right.
+    ///   - backStops: The same for the back edge.
+    nonisolated static func ring(width: Float, depth: Float, radius: Float, z middle: Float = 0, stops: [Float] = [], backStops: [Float] = []) -> [SIMD2<Float>] {
+        var points: [SIMD2<Float>] = []
+        func place(_ point: CGPoint) -> SIMD2<Float> { [Float(point.x), Float(point.y) + middle] }
+        func line(to end: SIMD2<Float>) {
+            let start = points.last ?? end
+            if abs(start.y - end.y) < 0.01 {
+                let extra = start.y > middle ? stops : backStops
+                // Points beyond a short edge move to its end, so the number stays the same.
+                points += (start.x < end.x ? extra : extra.reversed()).map { [min(max($0, min(start.x, end.x)), max(start.x, end.x)), end.y] }
+            }
+            points.append(end)
+        }
+        outline(width: width, depth: depth, radius: radius).forEach { element in
+            switch element {
+            case .move(let end): points.append(place(end))
+            case .line(let end): line(to: place(end))
+            case .quadCurve(let end, _): line(to: place(end))
+            case .curve(let end, let first, let second):
+                let a = points.last ?? .zero, b = place(first), c = place(second), d = place(end)
+                for step in 1...5 {
+                    let t = Float(step) / 5, u = 1 - t
+                    points.append(a * (u * u * u) + b * (3 * u * u * t) + c * (3 * u * t * t) + d * (t * t * t))
+                }
+            case .closeSubpath: if let start = points.first { line(to: start) }
+            }
+        }
+        // The end meets the start.
+        while points.count > 1, distance(points[0], points[points.count - 1]) < 0.001 { points.removeLast() }
+        return points
+    }
+
+    /// Stretches a surface over a stack of rings, for shapes an extrusion can't make.
+    /// - Parameters:
+    ///   - creases: Rings where the surface turns sharply. It flows smoothly over the others.
+    ///   - floor: Closes the first ring.
+    ///   - roof: Closes the last ring.
+    ///   - inward: Faces the inside, for the walls of a hollow.
+    static func skin(_ rings: [[SIMD3<Float>]], creases: Set<Int> = [], floor: Bool = false, roof: Bool = false, inward: Bool = false) async -> Entity {
+        let count = rings[0].count
+        assert(rings.allSatisfy { $0.count == count }, "rings differ")
+        /// Which way each band faces, at every point around it.
+        var facing = zip(rings, rings.dropFirst()).map { low, high in
+            (0..<count).map { index -> SIMD3<Float> in
+                // The nearest neighbours that aren't in the same place.
+                func neighbour(_ step: Int) -> Int {
+                    var other = (index + step + count) % count
+                    while other != index, distance(low[other] + high[other], low[index] + high[index]) < 0.02 { other = (other + step + count) % count }
+                    return other
+                }
+                let next = neighbour(1), last = neighbour(-1)
+                let normal = cross(low[next] + high[next] - low[last] - high[last], high[index] - low[index])
+                return length_squared(normal) > 1e-8 ? normalize(normal) : .zero
+            }
+        }
+        // Rings can run either way round, so check whether that came out facing outwards.
+        var outwards: Float = 0
+        for (band, normals) in facing.enumerated() {
+            for (point, normal) in zip(rings[band], normals) { outwards += normal.x * point.x + normal.z * point.z }
+        }
+        let flips = (outwards < 0) != inward
+        if flips { facing = facing.map { $0.map { -$0 } } }
+
+        var positions: [SIMD3<Float>] = [], normals: [SIMD3<Float>] = [], indices: [UInt32] = []
+        func normal(_ ring: Int, _ band: Int, _ index: Int) -> SIMD3<Float> {
+            let other = ring == band ? band - 1 : band + 1
+            let own = facing[band][index]
+            guard facing.indices.contains(other), !creases.contains(ring) else { return own == .zero ? [0, 1, 0] : own }
+            let both = own + facing[other][index]
+            return length_squared(both) > 1e-6 ? normalize(both) : [0, 1, 0]
+        }
+        for band in facing.indices {
+            let start = UInt32(positions.count)
+            for ring in [band, band + 1] {
+                positions += rings[ring].map { $0 * mm }
+                normals += (0..<count).map { normal(ring, band, $0) }
+            }
+            for index in 0..<UInt32(count) {
+                let next = (index + 1) % UInt32(count), above = UInt32(count)
+                let (a, b, c, d) = (start + index, start + next, start + next + above, start + index + above)
+                indices += flips ? [a, c, b, a, d, c] : [a, b, c, a, c, d]
+            }
+        }
+        // The outlines are convex, so a fan of triangles closes them.
+        for (ring, isRoof) in [(rings[0], false), (rings[rings.count - 1], true)] where isRoof ? roof : floor {
+            let start = UInt32(positions.count)
+            let up: SIMD3<Float> = [0, isRoof != inward ? 1 : -1, 0]
+            positions += ring.map { $0 * mm } + [ring.reduce(.zero, +) / Float(count) * mm]
+            normals += Array(repeating: up, count: count + 1)
+            let turns = cross(ring[1] - ring[0], ring[count / 2] - ring[0]).y * up.y > 0
+            for index in 0..<UInt32(count) {
+                let next = (index + 1) % UInt32(count), middle = UInt32(count)
+                indices += turns ? [start + index, start + next, start + middle] : [start + next, start + index, start + middle]
+            }
+        }
+        guard let mesh = try? await solid(positions, normals, indices) else { return Entity() }
+        return ModelEntity(mesh: mesh, materials: [])
     }
 
     /// Joins solids into one, so parts that share a material cost one draw call between them.
@@ -83,11 +183,7 @@ enum Meshes {
         }
         entities.forEach(gather)
         guard !indices.isEmpty else { return nil }
-        var descriptor = MeshDescriptor(name: "joined")
-        descriptor.positions = MeshBuffer(positions)
-        descriptor.normals = MeshBuffer(normals)
-        descriptor.primitives = .triangles(indices)
-        return (try? await MeshResource(from: [descriptor])).map { ModelEntity(mesh: $0, materials: []) }
+        return (try? await solid(positions, normals, indices)).map { ModelEntity(mesh: $0, materials: []) }
     }
 
     static func slab(width: Float, depth: Float, height: Float, radius: Float, chamfer: Float = 0.6) async -> Entity {

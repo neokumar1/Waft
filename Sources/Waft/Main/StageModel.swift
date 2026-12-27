@@ -1,3 +1,4 @@
+import AppKit
 import Observation
 import SwiftUI
 import WaftCore
@@ -13,10 +14,26 @@ final class StageModel {
     private(set) var selection: String?
     /// Asks the view to draw again after it has gone idle.
     @ObservationIgnored var wake: () -> Void = {}
+    @ObservationIgnored private var wallpaper: Wallpaper?
 
     func load(body: MacBody, finish: Finish, mac: MacIdentity) async {
         guard stage == nil else { return }
-        stage = try? await MacStage(body: body, finish: finish, chip: mac.chip, fanCount: mac.fanCount)
+        wallpaper = Wallpaper(on: NSApp.keyWindow?.screen, isDark: NSApp.effectiveAppearance.isDark)
+        stage = try? await MacStage(body: body, finish: finish, chip: mac.chip, fanCount: mac.fanCount, wallpaper: wallpaper?.load())
+    }
+
+    /// macOS doesn't say when the wallpaper changes, so this is called whenever it might have.
+    func updateWallpaper(on screen: NSScreen?, isDark: Bool) {
+        let current = Wallpaper(on: screen, isDark: isDark)
+        guard let stage, current != wallpaper else { return }
+        wallpaper = current
+        Task {
+            let picture = await current?.load()
+            // By now there may be a newer one.
+            guard current == wallpaper else { return }
+            await stage.show(picture)
+            wake()
+        }
     }
 
     /// Frees the scene, which is most of the app's memory, when the window closes.

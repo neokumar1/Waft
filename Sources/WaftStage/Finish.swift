@@ -10,8 +10,8 @@ public struct Finish: Sendable, Equatable {
 
     /// Longest names first, so "space-black" wins over "black".
     static let all: [Finish] = [
-        Finish(name: "space-black", red: 0.115, green: 0.115, blue: 0.125),
-        Finish(name: "space-gray", red: 0.40, green: 0.405, blue: 0.42),
+        Finish(name: "space-black", red: 0.205, green: 0.20, blue: 0.21),
+        Finish(name: "space-gray", red: 0.545, green: 0.555, blue: 0.585),
         Finish(name: "rose-gold", red: 0.80, green: 0.62, blue: 0.58),
         Finish(name: "starlight", red: 0.80, green: 0.765, blue: 0.70),
         Finish(name: "stardust", red: 0.80, green: 0.765, blue: 0.70),

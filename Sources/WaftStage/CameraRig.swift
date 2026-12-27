@@ -49,6 +49,11 @@ public struct CameraRig {
         goal.pitch = min(max(goal.pitch + dy * 0.006, Self.pitchLimits.lowerBound), Self.pitchLimits.upperBound)
     }
 
+    mutating func jump(yaw: Float, pitch: Float, distance: Float) {
+        goal = Pose(yaw: yaw, pitch: pitch, distance: distance, target: goal.target)
+        current = goal
+    }
+
     /// Carries a flick on after the pointer lets go.
     mutating func fling(vx: Float, vy: Float) { orbit(dx: vx * 0.18, dy: vy * 0.10) }
 

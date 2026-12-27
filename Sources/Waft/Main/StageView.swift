@@ -79,7 +79,8 @@ final class StageNSView: NSView {
         let link = displayLink(target: self, selector: #selector(frame(_:)))
         link.add(to: .main, forMode: .common)
         self.link = link
-        for name in [NSWindow.didChangeOcclusionStateNotification, NSWindow.didBecomeMainNotification, NSWindow.didResignMainNotification] {
+        for name in [NSWindow.didChangeOcclusionStateNotification, NSWindow.didBecomeMainNotification, NSWindow.didResignMainNotification,
+                     NSWindow.didChangeScreenNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(windowChanged), name: name, object: window)
         }
         NotificationCenter.default.addObserver(self, selector: #selector(windowChanged), name: .NSProcessInfoPowerStateDidChange, object: nil)
@@ -111,6 +112,7 @@ final class StageNSView: NSView {
     @objc private func windowChanged() {
         guard window != nil, let link else { return }
         savesPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+        updateWallpaper()
         if isVisible || !hasDrawn { wake() } else { link.isPaused = true }
     }
 
@@ -134,7 +136,10 @@ final class StageNSView: NSView {
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         updateBackground()
+        updateWallpaper()
     }
+
+    private func updateWallpaper() { model.updateWallpaper(on: window?.screen, isDark: effectiveAppearance.isDark) }
 
     private func updateBackground() {
         effectiveAppearance.performAsCurrentDrawingAppearance {

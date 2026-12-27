@@ -46,7 +46,7 @@ public final class MacStage {
     public var background = CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1) {
         didSet {
             renderer.cameraSettings.colorBackground = .color(background)
-            paintAir()
+            adaptToBackground()
         }
     }
     public internal(set) var rig: CameraRig
@@ -57,7 +57,7 @@ public final class MacStage {
     private var flows: [Airflow] = []
     private var airOnDark: UnlitMaterial?
     private var airOnLight: UnlitMaterial?
-    private var isAirOnDark: Bool?
+    private var isOnDark: Bool?
     private let heat: ModelEntity?
     private var shownHeat: (Double, Float)?
     private var levels: [Int: Float] = [:]
@@ -69,11 +69,12 @@ public final class MacStage {
     /// strobe, and any faster than this the blades can appear to spin backwards.
     static let fanSlowdown: Float = 130
 
-    public init(body: MacBody, finish: Finish, chip: String, fanCount: Int) async throws {
+    /// - Parameter wallpaper: For the Mac's screen. Without one, Waft paints its own.
+    public init(body: MacBody, finish: Finish, chip: String, fanCount: Int, wallpaper: CGImage? = nil) async throws {
         self.body = body
         renderer = try RealityRenderer()
         builder = MacBuilder(body: body, finish: finish, chip: chip, fanCount: fanCount)
-        await builder.build()
+        await builder.build(wallpaper: wallpaper)
 
         let shell = body.shell
         let isLaptop = body.kind == .laptop
@@ -98,7 +99,7 @@ public final class MacStage {
         if fanCount == 0, let texture = Textures.halo {
             let plane = ModelEntity(mesh: .generatePlane(width: shell.width * 0.9 * Meshes.mm, depth: shell.depth * 0.9 * Meshes.mm),
                                     materials: [MacBuilder.decal(texture, opacity: 0)])
-            builder.root.addChild(plane.placed(0, shell.height - (shell.lid ?? 0) + 0.9, -shell.depth * 0.2))
+            builder.root.addChild(plane.placed(0, (isLaptop ? NotebookBase(shell).top : shell.height) + 0.3, -shell.depth * 0.2))
             heat = plane
         } else {
             heat = nil
@@ -133,11 +134,11 @@ public final class MacStage {
         renderer.cameraSettings.antialiasing = .multisample4X
         if let studio = Textures.studio() {
             renderer.lighting.resource = try await EnvironmentResource(equirectangular: studio)
-            renderer.lighting.intensityExponent = -0.45
         }
         let sun = DirectionalLight()
         sun.light.intensity = 700
-        sun.look(at: .zero, from: [-0.5, 1.2, 0.8], relativeTo: nil)
+        // Far enough to the left that edges only glint while the Mac turns, not in the opening view.
+        sun.look(at: .zero, from: [-1.2, 1.05, 0.25], relativeTo: nil)
         renderer.entities.append(sun)
         if body.kind == .display || body.kind == .tower {
             // These open at the back or side, where the main light doesn't reach.
@@ -146,15 +147,18 @@ public final class MacStage {
             fill.look(at: .zero, from: body.kind == .display ? [0.4, 0.6, -1] : [-1, 0.5, 0.5], relativeTo: nil)
             renderer.entities.append(fill)
         }
-        paintAir()
+        adaptToBackground()
         _ = step(0)
     }
 
-    private func paintAir() {
+    /// On a dark background the room gets darker too, and air has to glow to be seen.
+    private func adaptToBackground() {
         let parts = background.converted(to: CGColorSpace(name: CGColorSpace.sRGB)!, intent: .defaultIntent, options: nil)?.components ?? [1]
         let isDark = parts[0] < 0.5
-        guard isDark != isAirOnDark, let material = isDark ? airOnDark : airOnLight else { return }
-        isAirOnDark = isDark
+        guard isDark != isOnDark else { return }
+        isOnDark = isDark
+        renderer.lighting.intensityExponent = isDark ? -1.05 : -0.45
+        guard let material = isDark ? airOnDark : airOnLight else { return }
         for flow in flows { flow.paint(material) }
     }
 
@@ -272,7 +276,7 @@ public final class MacStage {
     private func warmCase(open: Float) {
         guard let heat, let texture = Textures.halo else { return }
         let chip = max(reading.temperatures[.cpu] ?? 30, reading.temperatures[.gpu] ?? 30)
-        let strength = Float(min(max((chip - 35) / 60, 0), 1)) * 0.55 * (1 - open)
+        let strength = Float(min(max((chip - 35) / 60, 0), 1)) * 0.36 * (1 - open)
         if let shownHeat, abs(shownHeat.0 - chip) < 0.5, abs(shownHeat.1 - strength) < 0.01 { return }
         shownHeat = (chip, strength)
         var material = MacBuilder.decal(texture, opacity: strength)
@@ -301,6 +305,9 @@ public final class MacStage {
         }
     }
 
+    /// Changes the picture on the Mac's screen. Without one it shows Waft's own.
+    public func show(_ wallpaper: CGImage?) async { await builder.show(wallpaper) }
+
     // MARK: - Interaction
 
     public var openness: Float { rig.openness }
@@ -318,6 +325,8 @@ public final class MacStage {
         return true
     }
     public func orbit(dx: Float, dy: Float) { rig.orbit(dx: dx, dy: dy) }
+    /// Jumps to an angle in degrees, at a multiple of the usual distance. For pictures.
+    public func look(yaw: Float, pitch: Float, distance: Float) { rig.jump(yaw: yaw * .pi / 180, pitch: pitch * .pi / 180, distance: rig.home.distance * distance) }
     public func fling(vx: Float, vy: Float) { if !reduceMotion { rig.fling(vx: vx, vy: vy) } }
     public func zoom(by factor: Float) { rig.zoom(by: factor) }
     public func goHome() { selection = nil; rig.goHome() }

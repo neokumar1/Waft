@@ -5,8 +5,8 @@ import RealityKit
 enum Materials {
     static func color(_ rgb: SIMD3<Double>) -> NSColor { NSColor(srgbRed: rgb.x, green: rgb.y, blue: rgb.z, alpha: 1) }
 
-    static func aluminium(_ finish: Finish) -> PhysicallyBasedMaterial {
-        surface([finish.red, finish.green, finish.blue], metallic: finish.isDark ? 0.75 : 0.9, roughness: 0.42)
+    static func aluminium(_ finish: Finish, shade: Double = 1) -> PhysicallyBasedMaterial {
+        surface(SIMD3(finish.red, finish.green, finish.blue) * shade, metallic: finish.isDark ? 0.75 : 0.9, roughness: 0.36)
     }
 
     static func surface(_ rgb: SIMD3<Double>, metallic: Float = 0, roughness: Float = 0.5) -> PhysicallyBasedMaterial {
@@ -19,12 +19,20 @@ enum Materials {
         return material
     }
 
-    static let keys = surface([0.035, 0.035, 0.04], roughness: 0.55)
-    static let glass: PhysicallyBasedMaterial = {
-        var material = surface([0.01, 0.01, 0.012], roughness: 0.08)
-        material.clearcoat = .init(floatLiteral: 0.6)
+    static let keys: PhysicallyBasedMaterial = {
+        var material = surface([0.062, 0.062, 0.068], roughness: 0.62)
+        // Matte plastic, which stays dark even with a window behind it.
+        material.specular = .init(floatLiteral: 0.14)
         return material
     }()
+    static let glass: PhysicallyBasedMaterial = {
+        var material = surface([0.008, 0.008, 0.01], roughness: 0.1)
+        // Apple's glass is coated against reflections.
+        material.specular = .init(floatLiteral: 0.16)
+        return material
+    }()
+    /// The dark satin strip below a notebook's screen.
+    static let strip = surface([0.20, 0.205, 0.215], metallic: 0.7, roughness: 0.40)
     static let copper = surface([0.80, 0.47, 0.32], metallic: 1, roughness: 0.34)
     static let circuit = surface([0.026, 0.030, 0.034], roughness: 0.5)
     static let gold = surface([0.72, 0.56, 0.28], metallic: 0.9, roughness: 0.35)
@@ -49,8 +57,8 @@ enum Materials {
         return material
     }
     static let darkPlastic = surface([0.055, 0.055, 0.06], roughness: 0.6)
-    static let hinge = surface([0.03, 0.03, 0.032], roughness: 0.7)
-    static let opening = surface([0.01, 0.01, 0.01], roughness: 0.9)
+    /// Holes and gaps. Unlit, because light that goes in doesn't come out.
+    static let opening = UnlitMaterial(color: color([0.028, 0.028, 0.032]))
 
     /// A material that starts out as itself and glows with its temperature.
     static func heated(_ base: SIMD3<Double>, metallic: Float, roughness: Float, temperature: Double?, selected: Bool) -> PhysicallyBasedMaterial {

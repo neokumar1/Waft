@@ -5,7 +5,7 @@ import SwiftUI
 /// Images drawn in code, so the project ships no artwork of its own or Apple's.
 @MainActor
 enum Textures {
-    private static func draw(_ width: Int, _ height: Int, _ body: (CGContext) -> Void) -> CGImage? {
+    private nonisolated static func draw(_ width: Int, _ height: Int, _ body: (CGContext) -> Void) -> CGImage? {
         guard let space = CGColorSpace(name: CGColorSpace.sRGB),
               let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
                                       space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
@@ -14,7 +14,7 @@ enum Textures {
         return context.makeImage()
     }
 
-    private static func texture(_ image: CGImage?, mipmaps: Bool = true) -> TextureResource? {
+    static func texture(_ image: CGImage?, mipmaps: Bool = true) -> TextureResource? {
         image.flatMap { try? TextureResource(image: $0, options: .init(semantic: .color, mipmapsMode: mipmaps ? .allocateAndGenerateAll : .none)) }
     }
 
@@ -47,44 +47,44 @@ enum Textures {
         }, mipmaps: false)
     }
 
-    /// A calm gradient for the Mac's screen, with its rounded corners and camera housing.
-    /// - Parameters:
-    ///   - top: The radius of the top corners.
-    ///   - bottom: The radius of the bottom corners. Zero on every notched MacBook.
-    static func screen(width: Float, height: Float, top: Float, bottom: Float, cutout: MacBody.Cutout?) -> TextureResource? {
-        let scale: CGFloat = 4
-        let size = CGSize(width: CGFloat(width) * scale, height: CGFloat(height) * scale)
-        return texture(draw(Int(size.width), Int(size.height)) { context in
-            context.setFillColor(CGColor(gray: 0, alpha: 1))
-            context.fill(CGRect(origin: .zero, size: size))
-            let (high, low) = (CGFloat(top) * scale, CGFloat(bottom) * scale)
-            context.addPath(Path(roundedRect: CGRect(origin: .zero, size: size),
-                                 // Core Graphics counts up from the bottom, SwiftUI down from the top.
-                                 cornerRadii: .init(topLeading: low, bottomLeading: high, bottomTrailing: high, topTrailing: low),
-                                 style: .continuous).cgPath)
-            context.clip()
-            func gradient(_ colors: [(CGFloat, CGFloat, CGFloat, CGFloat)], from: CGPoint, to: CGPoint) {
-                let list = colors.map { CGColor(srgbRed: $0.0, green: $0.1, blue: $0.2, alpha: $0.3) } as CFArray
-                guard let g = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB), colors: list, locations: nil) else { return }
-                context.drawLinearGradient(g, start: from, end: to, options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+    /// What a Mac's screen looks like: a picture behind round corners and the camera's housing.
+    /// Lengths are millimetres.
+    struct Screen: Sendable {
+        var width: Float
+        var height: Float
+        /// How round the corners are. At the bottom they're square on every notched MacBook.
+        var top: Float
+        var bottom: Float
+        var cutout: MacBody.Cutout?
+
+        /// - Parameter wallpaper: Fills the screen. Without one, Waft paints its own.
+        func draw(_ wallpaper: CGImage?) -> CGImage? {
+            // As many pixels as macOS uses points, which is plenty at this size.
+            let scale: CGFloat = 5
+            let size = CGSize(width: CGFloat(width) * scale, height: CGFloat(height) * scale)
+            return Textures.draw(Int(size.width), Int(size.height)) { context in
+                context.setFillColor(CGColor(gray: 0, alpha: 1))
+                context.fill(CGRect(origin: .zero, size: size))
+                let (high, low) = (CGFloat(top) * scale, CGFloat(bottom) * scale)
+                context.addPath(Path(roundedRect: CGRect(origin: .zero, size: size),
+                                     // Core Graphics counts up from the bottom, SwiftUI down from the top.
+                                     cornerRadii: .init(topLeading: low, bottomLeading: high, bottomTrailing: high, topTrailing: low),
+                                     style: .continuous).cgPath)
+                context.clip()
+                if let wallpaper {
+                    context.interpolationQuality = .high
+                    let fill = max(size.width / CGFloat(wallpaper.width), size.height / CGFloat(wallpaper.height))
+                    let shown = CGSize(width: CGFloat(wallpaper.width) * fill, height: CGFloat(wallpaper.height) * fill)
+                    context.draw(wallpaper, in: CGRect(x: (size.width - shown.width) / 2, y: (size.height - shown.height) / 2, width: shown.width, height: shown.height))
+                } else {
+                    Self.paint(in: context, size)
+                }
+                context.setFillColor(CGColor(gray: 0, alpha: 1))
+                cutOut(of: context, size, scale)
             }
-            gradient([(0.10, 0.17, 0.33, 1), (0.25, 0.42, 0.62, 1), (0.50, 0.60, 0.70, 1)],
-                     from: CGPoint(x: size.width * 0.2, y: size.height), to: CGPoint(x: size.width * 0.75, y: 0))
-            // Two broad drifts, like slow air.
-            for (base, lift, alpha) in [(0.40, 0.26, 0.20), (0.20, 0.20, 0.26)] as [(CGFloat, CGFloat, CGFloat)] {
-                let path = CGMutablePath()
-                path.move(to: CGPoint(x: 0, y: size.height * base))
-                path.addCurve(to: CGPoint(x: size.width, y: size.height * (base + lift * 0.7)),
-                              control1: CGPoint(x: size.width * 0.35, y: size.height * (base + lift)),
-                              control2: CGPoint(x: size.width * 0.6, y: size.height * (base - lift * 0.6)))
-                path.addLine(to: CGPoint(x: size.width, y: 0))
-                path.addLine(to: .zero)
-                path.closeSubpath()
-                context.addPath(path)
-                context.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: alpha))
-                context.fillPath()
-            }
-            context.setFillColor(CGColor(gray: 0, alpha: 1))
+        }
+
+        private func cutOut(of context: CGContext, _ size: CGSize, _ scale: CGFloat) {
             switch cutout {
             case .notch:
                 // 185 by 32 points on a display with 5 points to the millimetre.
@@ -100,12 +100,104 @@ enum Textures {
                 context.addQuadCurve(to: CGPoint(x: right + flare, y: edge), control: CGPoint(x: right, y: edge))
                 context.fillPath()
             case .island:
-                let w = 21 * scale, h = 5.6 * scale
-                context.addPath(CGPath(roundedRect: CGRect(x: size.width / 2 - w / 2, y: size.height - h - 1.6 * scale, width: w, height: h),
+                let w = 13.6 * scale, h = 7.3 * scale
+                context.addPath(CGPath(roundedRect: CGRect(x: size.width / 2 - w / 2, y: size.height - h - 1.3 * scale, width: w, height: h),
                                        cornerWidth: h / 2, cornerHeight: h / 2, transform: nil))
                 context.fillPath()
             case nil: break
             }
+        }
+
+        /// Waft's own picture: folds of moving air, cool at the top and warm at the bottom.
+        private static func paint(in context: CGContext, _ size: CGSize) {
+            let colors: [SIMD3<Double>] = [
+                [0.05, 0.10, 0.38], [0.07, 0.20, 0.66], [0.15, 0.30, 0.90], [0.36, 0.30, 0.94], [0.58, 0.30, 0.90],
+                [0.80, 0.32, 0.78], [0.94, 0.36, 0.58], [0.98, 0.48, 0.42], [0.99, 0.62, 0.36],
+            ]
+            func cg(_ color: SIMD3<Double>, _ light: Double) -> CGColor {
+                let mixed = light > 0 ? color + (SIMD3(repeating: 1) - color) * light : color * (1 + light)
+                return CGColor(srgbRed: mixed.x, green: mixed.y, blue: mixed.z, alpha: 1)
+            }
+            context.setFillColor(cg(colors[0], 0))
+            context.fill(CGRect(origin: .zero, size: size))
+            let steps = 60
+            for (index, color) in colors.enumerated() {
+                let share = Double(index) / Double(colors.count)
+                func edge(_ t: Double) -> CGFloat {
+                    let wave = sin(t * 4.1 + share * 5.2) * 0.12 + sin(t * 8.3 - share * 7.4) * 0.035
+                    return size.height * CGFloat(1.12 - share * 1.02 - t * 0.16 + wave * (0.5 + share))
+                }
+                let fold = CGMutablePath()
+                fold.move(to: CGPoint(x: 0, y: edge(0)))
+                for step in 1...steps {
+                    let t = Double(step) / Double(steps)
+                    fold.addLine(to: CGPoint(x: size.width * CGFloat(t), y: edge(t)))
+                }
+                fold.addLine(to: CGPoint(x: size.width, y: 0))
+                fold.addLine(to: .zero)
+                fold.closeSubpath()
+                context.saveGState()
+                context.setShadow(offset: CGSize(width: 0, height: size.height * 0.012), blur: size.height * 0.07, color: CGColor(srgbRed: 0.02, green: 0.03, blue: 0.2, alpha: 0.55))
+                context.addPath(fold)
+                context.setFillColor(cg(color, 0))
+                context.fillPath()
+                context.restoreGState()
+                context.saveGState()
+                context.addPath(fold)
+                context.clip()
+                let next = colors[min(index + 1, colors.count - 1)]
+                if let shade = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB), colors: [cg(color, 0.28), cg(color, 0), cg(next, -0.18)] as CFArray, locations: [0, 0.35, 1]) {
+                    let high = max(edge(0.2), edge(0.8))
+                    context.drawLinearGradient(shade, start: CGPoint(x: size.width * 0.15, y: high), end: CGPoint(x: size.width * 0.6, y: high - size.height * 0.4),
+                                               options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+                }
+                context.restoreGState()
+            }
+        }
+    }
+
+    /// The light a screen throws onto the deck in front of it: the picture upside down, blurred,
+    /// and fading towards the person using it. Fainter on the dark keys.
+    /// - Parameter keys: Where the keyboard is, from 0 to 1 across and down the deck.
+    nonisolated static func glow(of picture: CGImage, keys: CGRect) -> CGImage? {
+        let width = 128, height = 88
+        guard let small = draw(8, 6, { context in
+            context.interpolationQuality = .high
+            context.draw(picture, in: CGRect(x: 0, y: 0, width: 8, height: 6))
+        }) else { return nil }
+        return draw(width, height) { context in
+            context.interpolationQuality = .high
+            context.saveGState()
+            // The bottom of the picture is nearest to the deck.
+            context.translateBy(x: 0, y: CGFloat(height))
+            context.scaleBy(x: 1, y: -1)
+            context.draw(small, in: CGRect(x: 0, y: 0, width: width, height: height))
+            context.restoreGState()
+            context.setBlendMode(.destinationIn)
+            for row in 0..<height {
+                let near = Double(row) / Double(height - 1)
+                // Right at the hinge the screen is too high up to reach the deck.
+                let reaches = min((1 - near) / 0.07, 1)
+                context.setFillColor(CGColor(gray: 0, alpha: 0.34 * pow(near, 2.2) * reaches))
+                context.fill(CGRect(x: 0, y: row, width: width, height: 1))
+            }
+            context.setFillColor(CGColor(gray: 0, alpha: 0.14))
+            context.clip(to: CGRect(x: keys.minX * CGFloat(width), y: (1 - keys.maxY) * CGFloat(height), width: keys.width * CGFloat(width), height: keys.height * CGFloat(height)))
+            context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        }
+    }
+
+    /// The letters on the keys, clear in between.
+    static func legends(_ keyboard: Keyboard, ink: NSColor) -> TextureResource? {
+        let scale: CGFloat = 8
+        return texture(draw(Int(keyboard.size.width * scale), Int(keyboard.size.height * scale)) { context in
+            // The keyboard is laid out from its middle, with y pointing down.
+            context.translateBy(x: keyboard.size.width / 2 * scale, y: keyboard.size.height / 2 * scale)
+            context.scaleBy(x: scale, y: -scale)
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
+            keyboard.drawLegends(ink)
+            NSGraphicsContext.restoreGraphicsState()
         })
     }
 
@@ -129,7 +221,6 @@ enum Textures {
         })
     }
 
-    static let shadow: TextureResource? = glow(CGColor(gray: 0, alpha: 1), power: 1.7)
     static let halo: TextureResource? = glow(CGColor(gray: 1, alpha: 1), power: 1.4)
 
     /// A soft spot that fades out from its centre.
@@ -144,36 +235,79 @@ enum Textures {
         })
     }
 
-    /// A photo studio: a dim room with a large soft light overhead and two at the sides.
+    /// One soft light in the studio. Angles are degrees: a turn of 0 is in front of the Mac and
+    /// 90 to its right, and a rise of 90 is straight up.
+    private struct Light {
+        var turn: Float, rise: Float
+        var width: Float, height: Float
+        /// How far its edge takes to fade.
+        var soft: Float
+        var level: Float
+
+        func reaching(_ turn: Float, _ rise: Float) -> Float {
+            let across = abs((turn - self.turn).remainder(dividingBy: 360)) * cos(rise * .pi / 180)
+            let gap = length(SIMD2(max(across - width / 2, 0), max(abs(rise - self.rise) - height / 2, 0)))
+            let t = max(1 - gap / soft, 0)
+            return level * t * t * (3 - 2 * t)
+        }
+    }
+
+    /// A photo studio, as the light that arrives from every direction.
     static func studio() -> CGImage? {
-        let width = 1024, height = 512
-        guard let space = CGColorSpace(name: CGColorSpace.extendedLinearSRGB),
-              let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 32, bytesPerRow: 0, space: space,
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-                                          | CGBitmapInfo.floatComponents.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
-        else { return nil }
-        func gray(_ value: CGFloat) -> CGColor {
-            CGColor(colorSpace: space, components: [value, value, value * 1.02, 1]) ?? CGColor(gray: 1, alpha: 1)
-        }
-        // From floor to ceiling.
+        let lights = [
+            // A window behind to the left, which shades the deck from one corner to the other.
+            Light(turn: -140, rise: 42, width: 50, height: 22, soft: 46, level: 1.05),
+            Light(turn: 0, rise: 84, width: 40, height: 6, soft: 34, level: 0.06),
+            // The room in front, which the front edge faces.
+            Light(turn: 0, rise: -6, width: 110, height: 18, soft: 26, level: 0.55),
+            // Tall and narrow, for the streaks where the corners turn.
+            Light(turn: -47, rise: 2, width: 7, height: 26, soft: 13, level: 2.3),
+            Light(turn: 52, rise: 4, width: 10, height: 26, soft: 14, level: 1.7),
+            Light(turn: 118, rise: 24, width: 16, height: 30, soft: 24, level: 0.9),
+        ]
+        let width = 512, height = 256
+        var pixels: [Float] = []
+        pixels.reserveCapacity(width * height * 4)
         for row in 0..<height {
-            let t = CGFloat(row) / CGFloat(height)
-            context.setFillColor(gray(0.14 + 0.36 * t))
-            context.fill(CGRect(x: 0, y: row, width: width, height: 1))
-        }
-        func softbox(x: CGFloat, y: CGFloat, width w: CGFloat, height h: CGFloat, _ level: CGFloat) {
-            for step in 0..<16 {
-                let grow = CGFloat(16 - step) * 3
-                let rect = CGRect(x: x - w / 2 - grow, y: y - h / 2 - grow, width: w + grow * 2, height: h + grow * 2)
-                let value = 0.3 + (level - 0.3) * CGFloat(step + 1) / 16
-                context.setFillColor(gray(value))
-                context.addPath(CGPath(roundedRect: rect, cornerWidth: 24, cornerHeight: 24, transform: nil))
-                context.fillPath()
+            let rise = 90 - (Float(row) + 0.5) / Float(height) * 180
+            // A pale desk below and a brighter ceiling above.
+            let room = rise < 0 ? 0.34 + 0.24 * min(-rise / 22, 1) : 0.34 + 0.30 * min(rise / 70, 1)
+            // The desk is darker right in front, which draws the line along a rounded lower edge.
+            let shade = 0.32 * exp(-pow((rise + 52) / 17, 2))
+            for column in 0..<width {
+                // The middle of the picture is behind the Mac.
+                let turn = 360 * (1 - (Float(column) + 0.5) / Float(width))
+                let value = lights.reduce(room - shade * (0.5 + 0.5 * cos(turn * .pi / 180))) { $0 + $1.reaching(turn, rise) }
+                pixels += [value, value, value * 1.015, 1]
             }
         }
-        softbox(x: 512, y: 440, width: 700, height: 80, 1.25)
-        softbox(x: 150, y: 300, width: 90, height: 190, 3.0)
-        softbox(x: 860, y: 310, width: 130, height: 170, 2.2)
-        return context.makeImage()
+        guard let space = CGColorSpace(name: CGColorSpace.extendedLinearSRGB),
+              let data = CGDataProvider(data: pixels.withUnsafeBufferPointer { Data(buffer: $0) } as CFData) else { return nil }
+        let info = CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue | CGBitmapInfo.floatComponents.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+        return CGImage(width: width, height: height, bitsPerComponent: 32, bitsPerPixel: 128, bytesPerRow: width * 16, space: space, bitmapInfo: info,
+                       provider: data, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
+    }
+
+    /// The shadow under a Mac: dark and tight where it meets the desk, and wide and faint around it.
+    /// - Parameter margin: How far the picture reaches past the footprint, in millimetres.
+    static func shadow(width: Float, depth: Float, radius: Float, margin: Float) -> TextureResource? {
+        let scale: Float = 0.5
+        let columns = Int((width + margin * 2) * scale), rows = Int((depth + margin * 2) * scale)
+        var pixels: [UInt8] = []
+        pixels.reserveCapacity(columns * rows * 4)
+        for row in 0..<rows {
+            for column in 0..<columns {
+                let x = abs((Float(column) + 0.5) / scale - width / 2 - margin), z = abs((Float(row) + 0.5) / scale - depth / 2 - margin)
+                let corner = SIMD2(max(x - width / 2 + radius, 0), max(z - depth / 2 + radius, 0))
+                let away = max(length(corner) - radius, 0)
+                let edge = max(1 - away / margin, 0)
+                let alpha = (0.46 * exp(-away / 7) + 0.30 * exp(-away / 42)) * edge * edge
+                pixels += [0, 0, 0, UInt8(min(max(alpha, 0), 1) * 255)]
+            }
+        }
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB), let data = CGDataProvider(data: Data(pixels) as CFData) else { return nil }
+        return texture(CGImage(width: columns, height: rows, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: columns * 4, space: space,
+                               bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue), provider: data, decode: nil,
+                               shouldInterpolate: true, intent: .defaultIntent))
     }
 }

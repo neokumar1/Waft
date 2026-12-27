@@ -1,4 +1,5 @@
 import Foundation
+import simd
 import Testing
 import WaftCore
 @testable import WaftStage
@@ -13,6 +14,25 @@ private extension Bundle {
     /// The files as they are in the project, so a broken one fails here instead of being skipped.
     static func module(for name: String) -> URL {
         URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Sources/WaftStage/Resources/\(name)").standardizedFileURL
+    }
+}
+
+private extension NotebookBase {
+    /// The free height inside at a point, from the floor to the underside of the deck.
+    func room(at point: SIMD2<Float>) -> ClosedRange<Float> {
+        let fromEdge = SIMD2(width, depth) / 2 - abs(point)
+        let inset = all(fromEdge .< radius) ? radius - length(radius - fromEdge) : fromEdge.min()
+        // The floor is a stack of rings. How far in is each, and how high where it passes closest?
+        let rings = lining().map { ring in
+            let closest = ring.min { distance([$0.x, $0.z], point) < distance([$1.x, $1.z], point) }!
+            return (inset: width / 2 - ring.map(\.x).max()!, height: closest.y)
+        }
+        var floor = rings[0].height
+        for (inner, outer) in zip(rings, rings.dropFirst()) where inset < inner.inset {
+            floor = outer.height + (inner.height - outer.height) * max(inset - outer.inset, 0) / (inner.inset - outer.inset)
+        }
+        let deck = top - slope * (point.y + depth / 2) - 1.8
+        return min(floor, deck)...deck
     }
 }
 
@@ -71,16 +91,57 @@ private extension Bundle {
             #expect(ends.allSatisfy { (0.62...0.87).contains($0) }, "\(name): \(ends)")
             // There has to be an opening where the air goes in.
             let side: MacBody.Port.Side = slot.path[0][0] < 0 ? .left : .right
-            #expect(body.ports.contains { $0.side == side && abs($0.at - (slot.path[0][2] + slot.path[1][2]) / 2) < 1 && $0.width > 40 })
+            let (back, front) = (min(slot.path[0][2], slot.path[1][2]), max(slot.path[0][2], slot.path[1][2]))
+            #expect(body.ports.contains { $0.side == side && $0.at - $0.width / 2 <= back && $0.at + $0.width / 2 >= front }, "\(name) has no opening there")
         }
         // And everything warm leaves at the hinge.
         #expect(body.flows.filter { $0.shape == .slot && $0.role == .exhaust }.allSatisfy { flow in flow.path.allSatisfy { $0[2] < -depth / 2 + 2 } })
+    }
+
+    /// A script writes some of these files, so running it twice mustn't leave two of anything.
+    @Test(arguments: files) func portsDoNotOverlap(_ file: URL) throws {
+        let ports = try MacBodies.load(file).ports
+        for (index, port) in ports.enumerated() {
+            for other in ports.dropFirst(index + 1) where other.side == port.side {
+                let isApart = abs(port.at - other.at) >= (port.width + other.width) / 2 || abs(port.y - other.y) >= (port.height + other.height) / 2
+                #expect(isApart, "\(port.side) at \(port.at) and \(other.at)")
+            }
+        }
+    }
+
+    /// Notebooks curve up at the sides, and wedges get thin at the front, so parts there can sink into the case or poke through it.
+    @Test(arguments: files) func partsSitBetweenFloorAndDeck(_ file: URL) throws {
+        let body = try MacBodies.load(file)
+        guard body.kind == .laptop else { return }
+        let base = NotebookBase(body.shell)
+        for part in body.parts {
+            let corners = part.path?.map { SIMD2($0[0], $0[1]) } ?? [-1, 1].flatMap { x in
+                [-1, 1].map { z in SIMD2(part.at[0] + x * part.size[0] / 2, part.at[2] + z * part.size[2] / 2) }
+            }
+            for corner in corners {
+                let top = part.at[1] + part.size[1], room = base.room(at: corner)
+                #expect(top > room.lowerBound, "\(part.id) is under the floor at \(corner)")
+                #expect(top < room.upperBound, "\(part.id) pokes through the deck at \(corner)")
+            }
+        }
     }
 
     @Test func modelsAreListedOnce() throws {
         let models = try files.flatMap { try MacBodies.load($0).models }
         #expect(files.count == 14)
         #expect(Set(models).count == models.count)
+    }
+}
+
+@Suite struct Keyboards {
+    @Test(arguments: [MacBody.FunctionRow.full, .half, .touchBar]) func keysFitWithoutTouching(_ row: MacBody.FunctionRow) {
+        let keyboard = Keyboard(functionRow: row)
+        let area = CGRect(x: -keyboard.size.width / 2, y: -keyboard.size.height / 2, width: keyboard.size.width, height: keyboard.size.height)
+        #expect(keyboard.keys.count > 60)
+        for (index, key) in keyboard.keys.enumerated() {
+            #expect(area.insetBy(dx: -0.01, dy: -0.01).contains(key.frame), "\(key.legend)")
+            for other in keyboard.keys.dropFirst(index + 1) { #expect(!key.frame.intersects(other.frame), "\(key.legend) and \(other.legend)") }
+        }
     }
 }
 

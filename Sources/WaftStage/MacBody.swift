@@ -16,16 +16,27 @@ public struct MacBody: Codable, Sendable, Identifiable {
     public struct Shell: Codable, Sendable {
         public var width: Float
         public var depth: Float
+        /// Closed, and without the feet, which is how Apple measures it.
         public var height: Float
         public var cornerRadius: Float
         /// Laptops: the thickness of the lid. Displays: the thickness of the panel.
         public var lid: Float?
-        /// Laptops: base height at the front, for wedge shapes.
+        /// Laptops: how thick the base is at the front, for wedge shapes.
         public var frontHeight: Float?
         public var trackpad: Vector?
         public var cutout: Cutout?
         /// The lit area, from Apple's resolution and pixel density.
         public var screen: Vector?
+        /// How round the screen's corners are, at the top and bottom.
+        public var screenCorners: Vector?
+        /// Laptops: the black border above the screen, where it isn't the same as at the sides.
+        public var topBorder: Float?
+        /// Laptops: how the base curves in underneath, as [how far in, how high]. The same for the lid's top edge.
+        public var underside: Vector?
+        public var lidEdge: Vector?
+        /// Laptops: how wide the gap is that the lid drops into, and the notch for opening it.
+        public var hingeGap: Float?
+        public var fingerNotch: Float?
         /// Full-height keys unless it says otherwise.
         public var functionRow: FunctionRow?
         /// The keys sit in one black tray instead of separate holes.

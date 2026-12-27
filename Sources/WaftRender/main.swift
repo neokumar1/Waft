@@ -1,4 +1,4 @@
-// Renders Macs to PNG files: WaftRender <folder> [name filter]
+// Renders Macs to PNG files. Run it without arguments to see how.
 
 import AppKit
 import CoreImage
@@ -48,55 +48,76 @@ func chip(for body: MacBody) -> String {
 
 let arguments = CommandLine.arguments
 guard arguments.count > 1 else {
-    print("Usage: WaftRender <folder> [name filter] [--stopping]")
+    print("""
+    Usage: WaftRender <folder> [name] [options]
+      name                 Only Macs whose name contains this.
+      --view 28,20,1       One picture from an angle: yaw and pitch in degrees, and how far away.
+      --finish space-gray  The colour of the case.
+      --wallpaper <file>   The picture on the screen.
+      --size 900           The height of each picture.
+      --dark               A dark background, with --view.
+      --stopping           The moments after the fans stop, to check that nothing jumps.
+    """)
     exit(EXIT_FAILURE)
 }
+func option(_ name: String) -> String? {
+    arguments.firstIndex(of: "--" + name).flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
+}
 let folder = URL(filePath: arguments[1])
-let filter = arguments.count > 2 ? arguments[2] : ""
-/// Draws the moments after the fans stop, to check that nothing jumps.
+let filter = arguments.count > 2 && !arguments[2].hasPrefix("--") ? arguments[2] : ""
 let drawsStopping = arguments.contains("--stopping")
+let size = option("size").flatMap { Int($0) } ?? 900
+let views = option("view")?.split(separator: ",").compactMap { Float($0) }
+let wallpaper = option("wallpaper").flatMap { NSImage(contentsOfFile: $0)?.cgImage(forProposedRect: nil, context: nil, hints: nil) }
+let light = CGColor(srgbRed: 0.95, green: 0.95, blue: 0.96, alpha: 1), dark = CGColor(srgbRed: 0.11, green: 0.11, blue: 0.12, alpha: 1)
 
 Task { @MainActor in
     do {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         for body in MacBodies.all where filter.isEmpty || body.name.contains(filter) {
-            let stage = try await MacStage(body: body, finish: .matching(artwork: "-silver"), chip: chip(for: body), fanCount: body.fanCount)
+            let stage = try await MacStage(body: body, finish: .matching(artwork: "-" + (option("finish") ?? "silver")), chip: chip(for: body), fanCount: body.fanCount, wallpaper: wallpaper)
             stage.reading = StageReading(
                 temperatures: [.cpu: 78, .gpu: 64, .memory: 55, .battery: 33, .storage: 41],
                 fans: (0..<body.fanCount).map { Fan(id: $0, rpm: 3600, minimum: 1500, maximum: 5500) }, watts: 45)
             let name = body.name.replacingOccurrences(of: " ", with: "-").lowercased()
-            stage.background = CGColor(srgbRed: 0.95, green: 0.95, blue: 0.96, alpha: 1)
+            stage.background = light
             for _ in 0..<90 { stage.step(1.0 / 30) }
-            try await snapshot(stage, size: 900, to: folder.appending(path: "\(name)-outside.png"))
+            if let views, views.count == 3 {
+                stage.background = arguments.contains("--dark") ? dark : light
+                stage.look(yaw: views[0], pitch: views[1], distance: views[2])
+                try await snapshot(stage, size: size, to: folder.appending(path: "\(name)-view.png"))
+                continue
+            }
+            try await snapshot(stage, size: size, to: folder.appending(path: "\(name)-outside.png"))
             stage.orbit(dx: 0, dy: 120)
             for _ in 0..<90 { stage.step(1.0 / 30) }
-            try await snapshot(stage, size: 900, to: folder.appending(path: "\(name)-above.png"))
+            try await snapshot(stage, size: size, to: folder.appending(path: "\(name)-above.png"))
             stage.goInside()
             if drawsStopping {
                 for _ in 0..<120 { stage.step(1.0 / 30) }
                 stage.reading.fans = stage.reading.fans.map { Fan(id: $0.id, rpm: 0, minimum: $0.minimum, maximum: $0.maximum) }
                 for index in 0..<6 {
-                    try await snapshot(stage, size: 900, to: folder.appending(path: "\(name)-stopping-\(index).png"))
+                    try await snapshot(stage, size: size, to: folder.appending(path: "\(name)-stopping-\(index).png"))
                     for _ in 0..<14 { stage.step(1.0 / 30) }
                 }
                 continue
             }
             for _ in 0..<120 { stage.step(1.0 / 30) }
-            try await snapshot(stage, size: 900, to: folder.appending(path: "\(name)-inside.png"))
-            stage.background = CGColor(srgbRed: 0.11, green: 0.11, blue: 0.12, alpha: 1)
-            try await snapshot(stage, size: 900, to: folder.appending(path: "\(name)-inside-dark.png"))
+            try await snapshot(stage, size: size, to: folder.appending(path: "\(name)-inside.png"))
+            stage.background = dark
+            try await snapshot(stage, size: size, to: folder.appending(path: "\(name)-inside-dark.png"))
             stage.orbit(dx: -90, dy: -75)
             for _ in 0..<120 { stage.step(1.0 / 30) }
-            try await snapshot(stage, size: 900, to: folder.appending(path: "\(name)-inside-low.png"))
+            try await snapshot(stage, size: size, to: folder.appending(path: "\(name)-inside-low.png"))
             stage.goHome()
             for _ in 0..<120 { stage.step(1.0 / 30) }
-            try await snapshot(stage, size: 900, to: folder.appending(path: "\(name)-dark.png"))
+            try await snapshot(stage, size: size, to: folder.appending(path: "\(name)-dark.png"))
             // The left side, where a notebook's ports and vents are.
             stage.orbit(dx: 130, dy: -30)
             for _ in 0..<120 { stage.step(1.0 / 30) }
-            try await snapshot(stage, size: 900, to: folder.appending(path: "\(name)-side-dark.png"))
-            stage.background = CGColor(srgbRed: 0.95, green: 0.95, blue: 0.96, alpha: 1)
-            try await snapshot(stage, size: 900, to: folder.appending(path: "\(name)-side.png"))
+            try await snapshot(stage, size: size, to: folder.appending(path: "\(name)-side-dark.png"))
+            stage.background = light
+            try await snapshot(stage, size: size, to: folder.appending(path: "\(name)-side.png"))
             let start = ContinuousClock.now
             for _ in 0..<600 { stage.step(1.0 / 30) }
             let each = (ContinuousClock.now - start) / .milliseconds(1) / 600
