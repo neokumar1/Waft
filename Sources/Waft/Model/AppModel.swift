@@ -36,7 +36,7 @@ final class AppModel {
     private(set) var history = History()
     private(set) var isOnBattery = false
     /// Changes only when the text does, so the menu bar isn't redrawn for nothing.
-    private(set) var menuBarText = ""
+    private(set) var menuBar = MenuBarReading()
 
     private(set) var mode: FanMode = .system
     private(set) var control: FanControlState = .system { didSet { updateActivity() } }
@@ -119,21 +119,25 @@ final class AppModel {
         history.append(Sample(date: .now, cpu: hottest(.cpu), gpu: hottest(.gpu), fanRPM: fans.map(\.rpm), watts: watts))
         isOnBattery = Self.readIsOnBattery()
         if manualLevels.count != fans.count { manualLevels = fans.map(\.level) }
-        updateMenuBarText()
+        updateMenuBar()
         alerts.update(temperature: hottestCore, preferences: preferences)
         await sendFanRequest()
     }
 
-    func updateMenuBarText() {
+    func updateMenuBar() {
         let temperature = preferences.format(hottestCore)
-        let speed = fans.map(\.rpm).max().map { FanNames.speed(($0 / 10).rounded() * 10) }
-        let text = switch preferences.menuBar {
-        case .icon: ""
-        case .temperature: temperature
-        case .fanSpeed: speed ?? temperature
-        case .both: [temperature, speed].compactMap { $0 }.joined(separator: "  ")
+        // Only two lines fit. Macs with more fans show the fastest.
+        let shown = fans.count <= 2 ? fans : fans.max { $0.rpm < $1.rpm }.map { [$0] } ?? []
+        let lines = shown.map { fan in
+            MenuBarReading.Line(name: shown.count == 2 ? (fan.id == 0 ? "L" : "R") : "", speed: FanNames.short(fan.rpm))
         }
-        if text != menuBarText { menuBarText = text }
+        let next = switch preferences.menuBar {
+        case .icon: MenuBarReading()
+        case .temperature: MenuBarReading(temperature: temperature)
+        case .fanSpeed: lines.isEmpty ? MenuBarReading(temperature: temperature) : MenuBarReading(fans: lines)
+        case .both: MenuBarReading(temperature: temperature, fans: lines)
+        }
+        if next != menuBar { menuBar = next }
     }
 
     private static func readIsOnBattery() -> Bool {

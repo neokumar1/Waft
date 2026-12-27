@@ -32,6 +32,19 @@ struct WaftApp: App {
             .windowResizability(.contentSize)
             .defaultLaunchBehavior(.suppressed)
             .restorationBehavior(.disabled)
+        Window("Cards", id: "cards") {
+            VStack(alignment: .leading) {
+                Image(nsImage: model.menuBar.image)
+                Image(nsImage: MenuBarReading(temperature: "121°", fans: [.init(name: "L", speed: "5,350"), .init(name: "R", speed: "5,780")]).image)
+                Image(nsImage: MenuBarReading(temperature: "38°", fans: [.init(name: "L", speed: "Off"), .init(name: "R", speed: "Off")]).image)
+                Image(nsImage: MenuBarReading(temperature: "38°", fans: [.init(name: "", speed: "4,900")]).image)
+                HStack(alignment: .top) { ForEach(SensorGroup.detailed) { ComponentCard(group: $0) } }
+            }
+            .environment(model)
+        }
+        .windowResizability(.contentSize)
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
         #endif
 
         Settings {

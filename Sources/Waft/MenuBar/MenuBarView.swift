@@ -10,10 +10,10 @@ struct MenuBarLabel: View {
     @Environment(\.dismissWindow) private var dismissWindow
 
     var body: some View {
-        HStack(spacing: 4) {
-            if model.menuBarText.isEmpty { Image(systemName: "fan") } else { Text(model.menuBarText).monospacedDigit() }
+        Group {
+            if model.menuBar.isEmpty { Image(systemName: "fan") } else { Image(nsImage: model.menuBar.image) }
         }
-        .accessibilityLabel("Waft \(model.menuBarText)")
+        .accessibilityLabel(spoken)
         .task {
             // The menu bar item is always there, so it's what starts the app.
             delegate.model = model
@@ -21,6 +21,7 @@ struct MenuBarLabel: View {
             model.start()
             if !delegate.launchedAtLogin, !DebugState.shows("menubar") { openWindow(id: "main") }
             if DebugState.shows("menu") { openWindow(id: "menu") }
+            if DebugState.shows("cards") { openWindow(id: "cards") }
             if DebugState.shows("settings") { openSettings() }
             if DebugState.shows("closes") {
                 try? await Task.sleep(for: .seconds(6))
@@ -30,11 +31,20 @@ struct MenuBarLabel: View {
     }
 }
 
+extension MenuBarLabel {
+    private var spoken: String {
+        let fans = model.menuBar.fans.isEmpty ? [] : model.fans.map { "\(FanNames.name($0.id, of: model.fans.count)) \(FanNames.speed($0.rpm))" }
+        let temperature = model.menuBar.temperature == nil ? [] : [model.preferences.spoken(model.hottestCore)]
+        return (["Waft"] + temperature + fans).joined(separator: ", ")
+    }
+}
+
 struct MenuBarView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
     @Environment(\.dismiss) private var dismiss
+    @State private var hover = DetailHover()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -54,11 +64,16 @@ struct MenuBarView: View {
                 Divider()
             }
             VStack(spacing: 7) {
-                ForEach([SensorGroup.cpu, .gpu, .memory, .storage, .battery]) { group in
+                ForEach(SensorGroup.detailed) { group in
                     if let value = model.hottest(group) {
                         // From a cool room to the point where macOS slows the chip.
-                        MeterRow(name: group.title, value: model.preferences.format(value),
-                                 amount: (value - 20) / 85, color: Thermal.color(value))
+                        Button { hover.toggle(group.id.rawValue) } label: {
+                            MeterRow(name: group.title, value: model.preferences.format(value),
+                                     amount: (value - 20) / 85, color: Thermal.color(value))
+                                .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .componentDetail(group, id: group.id.rawValue, hover: hover, edge: .leading)
                     }
                 }
             }
@@ -84,7 +99,7 @@ struct MenuBarView: View {
         .background(Color(nsColor: .windowBackgroundColor).opacity(0.72))
         .animation(.smooth(duration: 0.25), value: model.mode)
         .onAppear { model.viewerAppeared() }
-        .onDisappear { model.viewerDisappeared() }
+        .onDisappear { model.viewerDisappeared(); hover.close() }
         // The permission sheet belongs to the main window.
         .onChange(of: model.isShowingHelperPrompt) { _, isShowing in
             if isShowing { open { openWindow(id: "main") } }

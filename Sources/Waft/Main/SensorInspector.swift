@@ -20,6 +20,7 @@ extension SensorGroup {
 struct SensorInspector: View {
     let stage: StageModel
     @Environment(AppModel.self) private var model
+    @State private var hover = DetailHover()
 
     var body: some View {
         @Bindable var preferences = model.preferences
@@ -31,7 +32,7 @@ struct SensorInspector: View {
                     Section {
                         ForEach(sensors) { SensorRow(sensor: $0) }
                     } header: {
-                        header(group)
+                        header(group).componentDetail(group, id: group.id.rawValue, hover: hover, edge: .leading)
                     }
                 }
             }
@@ -57,7 +58,7 @@ struct SensorInspector: View {
             .foregroundStyle(stage.selection == part ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
             .help("Show the \(group.title) in the 3D model")
         } else {
-            Text(group.title)
+            Button { hover.toggle(group.id.rawValue) } label: { Text(group.title) }.buttonStyle(.plain)
         }
     }
 }

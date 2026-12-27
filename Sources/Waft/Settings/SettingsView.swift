@@ -56,8 +56,8 @@ struct SettingsView: View {
         .formStyle(.grouped)
         .frame(width: 440)
         .fixedSize(horizontal: false, vertical: true)
-        .onChange(of: preferences.menuBar) { model.updateMenuBarText() }
-        .onChange(of: preferences.usesFahrenheit) { model.updateMenuBarText() }
+        .onChange(of: preferences.menuBar) { model.updateMenuBar() }
+        .onChange(of: preferences.usesFahrenheit) { model.updateMenuBar() }
         .task { await model.helper.refresh() }
     }
 

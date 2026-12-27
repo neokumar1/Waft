@@ -40,6 +40,9 @@ struct FanBar: View {
 enum FanNames {
     static func speed(_ rpm: Double) -> String { rpm < 1 ? "Off" : "\(Int(rpm.rounded()).formatted()) rpm" }
 
+    /// Rounded and without the unit, for the menu bar.
+    static func short(_ rpm: Double) -> String { rpm < 1 ? "Off" : Int((rpm / 10).rounded() * 10).formatted() }
+
     static func name(_ index: Int, of count: Int) -> String {
         switch count {
         case 1: "Fan"

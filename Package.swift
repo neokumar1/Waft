@@ -24,6 +24,7 @@ let package = Package(
         .executableTarget(name: "WaftRender", dependencies: ["WaftStage"]),
         .testTarget(name: "WaftCoreTests", dependencies: ["WaftCore"]),
         .testTarget(name: "WaftStageTests", dependencies: ["WaftStage"]),
+        .testTarget(name: "WaftTests", dependencies: ["Waft"]),
         .testTarget(name: "FanControlTests", dependencies: ["FanControl", "WaftCore"]),
     ]
 )

@@ -125,6 +125,7 @@ struct StageLabels: View {
     @Environment(AppModel.self) private var model
     /// Measured once per label, because the text width decides how far a label sits from its part.
     @State private var widths: [String: CGFloat] = [:]
+    @State private var hover = DetailHover()
 
     var body: some View {
         let places = LabelLayout.offsets(for: stage.labels.map(\.point), widths: stage.labels.map { widths[$0.id] ?? 110 })
@@ -141,6 +142,7 @@ struct StageLabels: View {
             ForEach(Array(zip(stage.labels, places)), id: \.0.id) { label, offset in
                 Button { stage.focus(on: label.id) } label: { pill(label) }
                     .buttonStyle(.plain)
+                    .componentDetail(label.group, id: label.id, hover: hover, edge: .bottom)
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { widths[label.id] = $0 }
                     .position(x: label.point.x + offset.width, y: label.point.y + offset.height)
                     .accessibilityLabel("\(name(label)), \(spoken(label))")
