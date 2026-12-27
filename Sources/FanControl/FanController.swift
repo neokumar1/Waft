@@ -21,13 +21,21 @@ public final class FanController {
     static let conflictWindow: TimeInterval = 60
     static let conflictLimit = 3
     static let releaseLimit = 30
+    // Fan firmware accepts a write at once but keeps reporting the old value for a
+    // while. On an M1 Max that took up to 280 ms.
+    static let poll: TimeInterval = 0.05
+    static let settleTime: TimeInterval = 0.5
+    static let confirmTimeout: TimeInterval = 1.5
+    static let releaseTimeout: TimeInterval = 1.5
+    /// How long after a write to wait before a different value means another app.
+    static let conflictGrace: TimeInterval = 0.9
 
     private struct Control {
         var keys: FanKeys
         var mode: FourCC
         var range: ClosedRange<Double>
         var requested: Double
-        /// What the SMC reported back after the last write.
+        /// The last target sent to the SMC.
         var written: Double?
     }
 
@@ -39,7 +47,9 @@ public final class FanController {
     private var controls: [Control] = []
     private var lastContact = Date.distantPast
     private var lastTemperature = Date.distantPast
-    private var usedUnlock = false
+    /// Every key set to 1 on the way to manual control. All of them have to go back to 0.
+    private var touched: [FourCC] = []
+    private var settled = Date.distantPast
     private var isProtecting = false
     private var isAsleep = false
     private var conflicts: [Date] = []
@@ -70,7 +80,8 @@ public final class FanController {
     /// If a previous helper died while holding the fans, give them back.
     public func recover() {
         guard marker.isSet else { return }
-        usedUnlock = true
+        let count = Int(smc.number("FNum") ?? 0).clamped(to: 0...9)
+        touched = (0..<count).compactMap { modeKey(FanKeys(index: $0)) } + ["Ftst"].filter { smc.number($0) != nil }
         release()
     }
 
@@ -90,9 +101,9 @@ public final class FanController {
         }
         lastTemperature = now
         lastContact = now
+        waited = 0
 
         if !isControlling {
-            waited = 0
             switch acquire(count: speeds.count, now: now) {
             case .waft:
                 lastContact = now.addingTimeInterval(waited)
@@ -110,11 +121,12 @@ public final class FanController {
             controls[index].requested = speeds[index].clamped(to: controls[index].range)
         }
         updateProtection(temperature)
-        return applyTargets()
+        return applyTargets(now: now)
     }
 
     /// Call about once a second while controlling.
     public func tick(now: Date) {
+        waited = 0
         if isReleasePending { release() }
         guard isControlling else { return }
         if now.timeIntervalSince(lastContact) > HelperInfo.contactTimeout {
@@ -128,7 +140,7 @@ public final class FanController {
             release()
             return
         }
-        if somethingElseChangedTheFans() {
+        if now >= settled, somethingElseChangedTheFans() {
             conflicts = conflicts.filter { now.timeIntervalSince($0) < Self.conflictWindow } + [now]
             if conflicts.count >= Self.conflictLimit {
                 conflicts = []
@@ -140,28 +152,36 @@ public final class FanController {
             }
             for control in controls { try? smc.write(control.mode, number: 1) }
         }
-        applyTargets()
+        applyTargets(now: now)
     }
 
-    /// Gives every fan back to macOS.
+    /// Gives every fan Waft has touched back to macOS, and waits for the hardware to agree.
     public func release() {
-        let count = Int(smc.number("FNum") ?? 0).clamped(to: 0...9)
-        var held = (0..<count).compactMap { modeKey(FanKeys(index: $0)) }
-        if usedUnlock { held.append("Ftst") }
-        for _ in 0..<3 {
-            held = held.filter { smc.number($0) == 1 }
-            for key in held { try? smc.write(key, number: 0) }
+        // Always write, whatever the mode reads: the hardware reports changes late, so a
+        // fan can look automatic just before an earlier request for manual lands.
+        for key in touched { try? smc.write(key, number: 0) }
+        var elapsed = 0.0, calm = 0.0, sinceWrite = 0.0
+        while !touched.isEmpty, elapsed < Self.releaseTimeout, calm < Self.settleTime {
+            wait(Self.poll)
+            elapsed += Self.poll
+            sinceWrite += Self.poll
+            let held = touched.filter { smc.number($0) == 1 }
+            calm = held.isEmpty ? calm + Self.poll : 0
+            if !held.isEmpty, sinceWrite >= Self.settleTime {
+                for key in held { try? smc.write(key, number: 0) }
+                sinceWrite = 0
+            }
         }
-        let hadUnlock = usedUnlock
-        let isStuck = held.contains { smc.number($0) == 1 }
+        let isStuck = touched.contains { smc.number($0) == 1 }
         releaseAttempts = isStuck ? releaseAttempts + 1 : 0
         // After this long, whatever holds the fans is more likely another app than a missed write.
         isReleasePending = isStuck && releaseAttempts < Self.releaseLimit
+        let unfinished = touched
         forget()
         if isReleasePending {
             // Remember, even if this process dies, that the fans still have to go back.
             marker.isSet = true
-            usedUnlock = hadUnlock
+            touched = unfinished
         }
     }
 
@@ -213,15 +233,30 @@ public final class FanController {
     /// M1, M2 and M5 accept manual mode directly. Many M3 and M4 Macs refuse it until
     /// `Ftst` is set, after which macOS lets go of the fans within a few seconds.
     private func takeManualMode(_ mode: FourCC) -> Bool {
-        if (try? smc.write(mode, number: 1)) != nil, smc.number(mode) == 1 { return true }
-        guard smc.number("Ftst") != nil, (try? smc.write("Ftst", number: 1)) != nil else { return false }
-        usedUnlock = true
-        for _ in 0..<Int(Self.unlockTimeout / Self.unlockRetry) {
-            pause(Self.unlockRetry)
-            waited += Self.unlockRetry
-            if (try? smc.write(mode, number: 1)) != nil, smc.number(mode) == 1 { return true }
+        touched.append(mode)
+        if (try? smc.write(mode, number: 1)) != nil, confirmManual(mode) { return true }
+        guard smc.number("Ftst") != nil else { return false }
+        if !touched.contains("Ftst") { touched.append("Ftst") }
+        guard (try? smc.write("Ftst", number: 1)) != nil else { return false }
+        let started = waited
+        while waited - started < Self.unlockTimeout {
+            wait(Self.unlockRetry)
+            if (try? smc.write(mode, number: 1)) != nil, confirmManual(mode) { return true }
         }
         return false
+    }
+
+    private func confirmManual(_ mode: FourCC) -> Bool {
+        for _ in 0..<Int(Self.confirmTimeout / Self.poll) {
+            if smc.number(mode) == 1 { return true }
+            wait(Self.poll)
+        }
+        return false
+    }
+
+    private func wait(_ seconds: TimeInterval) {
+        pause(seconds)
+        waited += seconds
     }
 
     private func modeKey(_ keys: FanKeys) -> FourCC? {
@@ -236,14 +271,15 @@ public final class FanController {
     }
 
     @discardableResult
-    private func applyTargets() -> FanControlState {
+    private func applyTargets(now: Date) -> FanControlState {
         for index in controls.indices {
             let control = controls[index]
             let target = isProtecting ? control.range.upperBound : control.requested
             if let written = control.written, abs(written - target) < 1 { continue }
             do {
                 try smc.write(control.keys.target, number: target)
-                controls[index].written = smc.number(control.keys.target)
+                controls[index].written = target
+                settled = now.addingTimeInterval(waited + Self.conflictGrace)
             } catch {
                 release()
                 return .refused
@@ -258,7 +294,7 @@ public final class FanController {
         for index in controls.indices {
             if smc.number(controls[index].mode) != 1 { changed = true }
             if let written = controls[index].written, let target = smc.number(controls[index].keys.target),
-               abs(target - written) >= 1 {
+               abs(target - written) > 25 {
                 changed = true
                 controls[index].written = nil
             }
@@ -268,7 +304,7 @@ public final class FanController {
 
     private func forget() {
         controls = []
-        usedUnlock = false
+        touched = []
         isProtecting = false
         marker.isSet = false
         state = .system

@@ -65,6 +65,9 @@ Task { @MainActor in
             stage.background = CGColor(srgbRed: 0.95, green: 0.95, blue: 0.96, alpha: 1)
             for _ in 0..<90 { stage.step(1.0 / 30) }
             try await snapshot(stage, size: 900, to: folder.appending(path: "\(name)-outside.png"))
+            stage.orbit(dx: 0, dy: 120)
+            for _ in 0..<90 { stage.step(1.0 / 30) }
+            try await snapshot(stage, size: 900, to: folder.appending(path: "\(name)-above.png"))
             stage.goInside()
             for _ in 0..<120 { stage.step(1.0 / 30) }
             try await snapshot(stage, size: 900, to: folder.appending(path: "\(name)-inside.png"))

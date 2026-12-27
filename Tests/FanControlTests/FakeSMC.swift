@@ -7,6 +7,11 @@ final class FakeSMC: SMCPort {
     enum Generation { case m1, m4, m5 }
 
     var values: [FourCC: Double] = [:]
+    /// Real hardware accepts a write at once but reports the old value for a while.
+    /// Measured on an M1 Max: up to 280 ms.
+    var latency: TimeInterval = 0.3
+    private var clock: TimeInterval = 0
+    private var pending: [(due: TimeInterval, key: FourCC, value: Double)] = []
     private(set) var writes: [(FourCC, Double)] = []
     let generation: Generation
     /// How many attempts macOS takes to let go after the unlock.
@@ -52,7 +57,16 @@ final class FakeSMC: SMCPort {
             ignoredReleases -= 1
             return
         }
-        values[key] = number
+        pending.append((clock + latency, key, number))
+        elapse(0)
+    }
+
+    func elapse(_ seconds: TimeInterval) {
+        clock += seconds
+        while let next = pending.first, next.due <= clock + 0.0001 {
+            values[next.key] = next.value
+            pending.removeFirst()
+        }
     }
 
     func target(_ fan: Int) -> Double { values[FanKeys(index: fan).target]! }
@@ -71,19 +85,29 @@ final class Rig {
     private(set) lazy var controller = FanController(
         smc: smc, marker: marker,
         hottest: { [unowned self] in temperature },
-        pause: { [unowned self] in waited += $0 }
+        pause: { [unowned self] in
+            waited += $0
+            now.addTimeInterval($0)
+            smc.elapse($0)
+        }
     )
 
     init(_ smc: FakeSMC = FakeSMC()) { self.smc = smc }
 
     @discardableResult
-    func set(_ speeds: Double...) -> FanControlState { controller.setSpeeds(speeds, now: now) }
+    func set(_ speeds: Double...) -> FanControlState {
+        let state = controller.setSpeeds(speeds, now: now)
+        smc.elapse(0.5)
+        return state
+    }
 
     func advance(_ seconds: Int, keepingContact speeds: [Double]? = nil) {
         for _ in 0..<seconds {
             now.addTimeInterval(1)
+            smc.elapse(1)
             if let speeds { controller.setSpeeds(speeds, now: now) }
             controller.tick(now: now)
         }
+        smc.elapse(0.5)
     }
 }

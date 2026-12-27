@@ -10,7 +10,7 @@ import WaftCore
         #expect(rig.smc.target(0) == 3000 && rig.smc.target(1) == 3200)
         #expect(rig.smc.isManual(0) && rig.smc.isManual(1))
         #expect(rig.marker.isSet)
-        #expect(rig.waited == 0)
+        #expect(rig.waited < 2)
     }
 
     @Test func unlocksOnM4AndCleansUpAfterwards() {
@@ -192,6 +192,30 @@ import WaftCore
     }
 }
 
+@Suite struct SlowHardware {
+    @Test(arguments: [0.0, 0.1, 0.3, 0.9])
+    func holdsTheFansHoweverLateTheHardwareReports(latency: Double) {
+        let rig = Rig()
+        rig.smc.latency = latency
+        #expect(rig.set(3000, 3000) == .waft)
+        // A changing speed must not look like another app at work.
+        for step in 0..<60 {
+            let speed = 2000 + Double(step) * 50
+            rig.advance(1, keepingContact: [speed, speed])
+            #expect(rig.controller.state == .waft)
+        }
+    }
+
+    @Test func givingUpNeverLeavesAFanBehind() {
+        let rig = Rig()
+        // Too slow to be confirmed, but the change still lands afterwards.
+        rig.smc.latency = 2
+        #expect(rig.set(3000, 3000) == .refused)
+        rig.smc.elapse(10)
+        #expect(!rig.smc.isManual(0) && !rig.smc.isManual(1))
+    }
+}
+
 @Suite struct GivingFansBack {
     @Test func keepsTryingUntilTheHardwareConfirms() {
         let rig = Rig()
@@ -221,8 +245,6 @@ import WaftCore
         smc.attemptsUntilUnlocked = 96
         let rig = Rig(smc)
         #expect(rig.set(3000, 3000) == .waft)
-        // The request was sent this long ago by the time it succeeds.
-        rig.now.addTimeInterval(rig.waited)
         rig.advance(2)
         #expect(rig.controller.isControlling)
     }

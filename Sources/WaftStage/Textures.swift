@@ -107,7 +107,7 @@ enum Textures {
         // From floor to ceiling.
         for row in 0..<height {
             let t = CGFloat(row) / CGFloat(height)
-            context.setFillColor(gray(0.05 + 0.26 * t))
+            context.setFillColor(gray(0.14 + 0.36 * t))
             context.fill(CGRect(x: 0, y: row, width: width, height: 1))
         }
         func softbox(x: CGFloat, y: CGFloat, width w: CGFloat, height h: CGFloat, _ level: CGFloat) {
@@ -120,7 +120,7 @@ enum Textures {
                 context.fillPath()
             }
         }
-        softbox(x: 512, y: 440, width: 700, height: 80, 5.0)
+        softbox(x: 512, y: 440, width: 700, height: 80, 1.25)
         softbox(x: 150, y: 300, width: 90, height: 190, 3.0)
         softbox(x: 860, y: 310, width: 130, height: 170, 2.2)
         return context.makeImage()

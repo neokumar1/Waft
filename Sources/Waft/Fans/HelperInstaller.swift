@@ -121,6 +121,8 @@ final class HelperInstaller {
         [ "$actual" = \(quote(hash)) ] || { echo 'The helper changed while it was being installed.' >&2; exit 1; }
         echo \(quote(data.base64EncodedString())) | /usr/bin/base64 -D > "$work/plist"
         /bin/launchctl bootout system/\(HelperInfo.label) 2>/dev/null || true
+        # When replacing a helper, have the new one start by giving every fan back.
+        [ ! -e \(quote(HelperInfo.binaryPath)) ] || /usr/bin/touch /var/run/dev.waft.helper.active
         /bin/mkdir -p /Library/PrivilegedHelperTools
         /usr/bin/install -o root -g wheel -m 755 "$work/helper" \(quote(HelperInfo.binaryPath))
         /usr/bin/install -o root -g wheel -m 644 "$work/plist" \(quote(HelperInfo.plistPath))

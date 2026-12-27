@@ -60,6 +60,11 @@ final class StageNSView: NSView {
 
     override func makeBackingLayer() -> CALayer { metal }
     override var acceptsFirstResponder: Bool { true }
+    override func becomeFirstResponder() -> Bool {
+        // Outline the view only for people moving around with the keyboard.
+        focusRingType = NSApp.currentEvent?.type == .keyDown ? .default : .none
+        return super.becomeFirstResponder()
+    }
     override var mouseDownCanMoveWindow: Bool { false }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override var focusRingMaskBounds: NSRect { bounds.insetBy(dx: 4, dy: 4) }
