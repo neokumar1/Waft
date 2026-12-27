@@ -1,4 +1,126 @@
+import Foundation
 import Testing
+import WaftCore
 @testable import WaftStage
 
-@Test func bodiesLoad() { #expect(!MacBodies.all.isEmpty) }
+private let files: [URL] = {
+    let folder = Bundle.module(for: "Macs")
+    return (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil))?
+        .filter { $0.pathExtension == "json" }.sorted { $0.path < $1.path } ?? []
+}()
+
+private extension Bundle {
+    /// The files as they are in the project, so a broken one fails here instead of being skipped.
+    static func module(for name: String) -> URL {
+        URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Sources/WaftStage/Resources/\(name)").standardizedFileURL
+    }
+}
+
+@Suite struct BodyFiles {
+    @Test(arguments: files) func isWellFormed(_ file: URL) throws {
+        let body = try MacBodies.load(file)
+        #expect(!body.models.isEmpty)
+        #expect(Set(body.verified).isSubset(of: body.models))
+        #expect(body.source.hasPrefix("https://support.apple.com/"))
+        #expect(Set(body.parts.map(\.id)).count == body.parts.count, "part ids repeat")
+        #expect(body.parts.filter { $0.kind == .chip }.count == 1)
+        for part in body.parts {
+            #expect(part.at.count == 3 && part.size.count == 3, "\(part.id)")
+            #expect(part.path?.allSatisfy { $0.count == 2 } ?? true, "\(part.id)")
+            #expect(part.size.allSatisfy { $0 > 0 }, "\(part.id)")
+            #expect((part.kind == .fan || part.kind == .blower) == (part.fan != nil), "\(part.id)")
+        }
+        for flow in body.flows {
+            #expect(flow.path.count >= 2 && flow.path.allSatisfy { $0.count == 3 })
+        }
+    }
+
+    @Test(arguments: files) func partsFitInside(_ file: URL) throws {
+        let body = try MacBodies.load(file)
+        for part in body.parts where part.path == nil && part.tilt == nil && part.roll == nil {
+            #expect(abs(part.at[0]) + part.size[0] / 2 <= body.shell.width / 2, "\(part.id) is too wide")
+            #expect(abs(part.at[2]) + part.size[2] / 2 <= body.shell.depth / 2, "\(part.id) is too deep")
+            #expect(part.at[1] + part.size[1] <= body.shell.height, "\(part.id) is too tall")
+        }
+    }
+
+    @Test(arguments: files) func everyFanMovesAir(_ file: URL) throws {
+        let body = try MacBodies.load(file)
+        let fans = Set(body.parts.compactMap(\.fan))
+        #expect(fans == Set(0..<fans.count))
+        for role in [MacBody.Flow.Role.intake, .exhaust] {
+            #expect(Set(body.flows.filter { $0.role == role }.map { $0.fan ?? 0 }) == fans)
+        }
+    }
+
+    @Test func modelsAreListedOnce() throws {
+        let models = try files.flatMap { try MacBodies.load($0).models }
+        #expect(files.count == 12)
+        #expect(Set(models).count == models.count)
+    }
+}
+
+@Suite struct Lookup {
+    @Test func usesTheModelIdentifierFirst() {
+        #expect(MacBodies.body(model: "MacBookPro18,2", marketingName: "")?.name == "MacBook Pro 16-inch")
+        #expect(MacBodies.body(model: "MacBookAir10,1", marketingName: "")?.shell.frontHeight != nil)
+    }
+
+    @Test(arguments: [
+        ("MacBook Pro (14-inch, M9)", "MacBook Pro 14-inch"), ("MacBook Air (15-inch, M9)", "MacBook Air 15-inch"),
+        ("MacBook Air (13-inch, M9)", "MacBook Air 13-inch"), ("Mac mini (2030)", "Mac mini, 2024 and later"),
+        ("iMac (24-inch, 2030)", "iMac 24-inch"),
+    ]) func fallsBackToTheName(_ marketing: String, _ expected: String) {
+        #expect(MacBodies.body(model: "Mac99,1", marketingName: marketing)?.name == expected)
+    }
+
+    @Test func admitsWhenItDoesNotKnow() {
+        #expect(MacBodies.body(model: "Mac99,1", marketingName: "Something new") == nil)
+    }
+}
+
+@MainActor @Suite struct Stages {
+    @Test(arguments: MacBodies.all.map(\.name)) func buildsAndCanBeExplored(_ name: String) async throws {
+        let body = try #require(MacBodies.all.first { $0.name == name })
+        let stage = try await MacStage(body: body, finish: .matching(artwork: nil), chip: "M4", fanCount: body.fanCount)
+        let size = CGSize(width: 1000, height: 700)
+        #expect(stage.cost.pieces < 80)
+        #expect(stage.labels(in: size).isEmpty, "labels belong inside")
+
+        stage.reduceMotion = true
+        stage.goInside()
+        stage.step(1)
+        let labels = stage.labels(in: size)
+        #expect(Set(["CPU", "GPU", "Memory"]).isSubset(of: labels.map(\.name)))
+        #expect(labels.filter { $0.fan != nil }.count == body.fanCount)
+        #expect(stage.partID(for: .cpu) == "cpu")
+
+        stage.focus(on: "gpu")
+        stage.step(1)
+        let gpu = try #require(stage.labels(in: size).first { $0.id == "gpu" })
+        #expect(abs(gpu.point.x - 500) < 120 && abs(gpu.point.y - 350) < 120, "the camera should centre what you pick")
+    }
+
+    @Test func onlyRealFansAreShown() async throws {
+        let body = try #require(MacBodies.body(model: "MacBookPro18,2", marketingName: ""))
+        let stage = try await MacStage(body: body, finish: .matching(artwork: nil), chip: "M4", fanCount: 1)
+        stage.reduceMotion = true
+        stage.goInside()
+        stage.step(1)
+        // The Mac decides how many fans there are, not the file.
+        #expect(stage.labels(in: CGSize(width: 1000, height: 700)).filter { $0.fan != nil }.count == 1)
+    }
+
+    @Test func drawingStopsWhenNothingMoves() async throws {
+        let body = try #require(MacBodies.body(model: "MacBookPro18,2", marketingName: ""))
+        let stage = try await MacStage(body: body, finish: .matching(artwork: nil), chip: "M1 Max", fanCount: 2)
+        #expect(stage.step(0.03) == .still)
+        stage.reading.fans = (0..<2).map { Fan(id: $0, rpm: 1500, minimum: 1500, maximum: 5500) }
+        #expect(stage.step(0.03) == .ambient)
+        stage.orbit(dx: 40, dy: 0)
+        #expect(stage.step(0.03) == .full)
+        stage.reduceMotion = true
+        stage.step(0.03)
+        #expect(stage.step(0.03) == .still)
+    }
+}

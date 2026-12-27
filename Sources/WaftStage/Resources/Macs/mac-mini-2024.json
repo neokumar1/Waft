@@ -1,0 +1,36 @@
+{
+  "name": "Mac mini, 2024 and later",
+  "kind": "box",
+  "models": ["Mac16,10", "Mac16,11", "Mac17,16", "Mac18,5"],
+  "verified": [],
+  "source": "https://support.apple.com/en-us/121555",
+  "match": ["Mac mini"],
+  "shell": { "width": 127, "depth": 127, "height": 50, "cornerRadius": 29 },
+  "cover": "top",
+  "outside": { "yaw": 26, "pitch": 24 },
+  "inside": { "yaw": 18, "pitch": 52 },
+  "ports": [
+    { "side": "front", "at": -24, "y": 16, "width": 9, "height": 3.2 },
+    { "side": "front", "at": -8, "y": 16, "width": 9, "height": 3.2 },
+    { "side": "front", "at": 26, "y": 16, "width": 4, "height": 4 },
+    { "side": "back", "at": 38, "y": 19, "width": 14, "height": 8 },
+    { "side": "back", "at": 18, "y": 19, "width": 13, "height": 11 },
+    { "side": "back", "at": 0, "y": 19, "width": 14, "height": 5 },
+    { "side": "back", "at": -16, "y": 19, "width": 9, "height": 3.2 },
+    { "side": "back", "at": -29, "y": 19, "width": 9, "height": 3.2 },
+    { "side": "back", "at": -42, "y": 19, "width": 9, "height": 3.2 }
+  ],
+  "parts": [
+    { "id": "board", "kind": "board", "at": [0, 6, 0], "size": [112, 1.2, 110] },
+    { "id": "chip", "kind": "chip", "group": "cpu", "at": [-27, 7.2, -2], "size": [38, 2, 28] },
+    { "id": "pipe", "kind": "pipe", "group": "cpu", "at": [0, 9.2, 0], "size": [80, 2.2, 9], "path": [[-27, -2], [-27, 34]] },
+    { "id": "heatsink", "kind": "heatsink", "group": "cpu", "at": [-28, 7.2, 34], "size": [42, 15, 30] },
+    { "id": "fan", "kind": "fan", "fan": 0, "at": [25, 7, 18], "size": [58, 15, 58] },
+    { "id": "storage", "kind": "storage", "label": "SSD", "group": "storage", "at": [24, 7.2, -20], "size": [32, 1.6, 12] },
+    { "id": "power", "kind": "power", "label": "Power", "at": [0, 7.2, -42], "size": [92, 26, 22] }
+  ],
+  "flows": [
+    { "role": "intake", "fan": 0, "width": 62, "path": [[40, 4, 190], [34, 3, 120], [30, 4, 72], [26, 14, 24]] },
+    { "role": "exhaust", "fan": 0, "width": 74, "path": [[20, 18, 12], [4, 8, -34], [0, 4, -72], [-4, 6, -120], [-8, 16, -190]] }
+  ]
+}

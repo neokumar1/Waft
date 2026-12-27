@@ -1,0 +1,19 @@
+import Foundation
+
+/// Opens Waft in a chosen state for screenshots and checks, without taking focus
+/// or touching the fans. Debug builds only, for example:
+///
+///     open -n build/Waft.app --env WAFT_SHOW=inside,smart
+///
+/// Words: inside, inspector, settings, prompt, system, smart, manual, max, dark,
+/// private (hides the computer's name), menubar (no window) and closes (shuts the window after six seconds).
+enum DebugState {
+    #if DEBUG
+    private static let words = Set((ProcessInfo.processInfo.environment["WAFT_SHOW"] ?? "").split(separator: ",").map(String.init))
+    static let isOn = !words.isEmpty
+    static func shows(_ word: String) -> Bool { words.contains(word) }
+    #else
+    static let isOn = false
+    static func shows(_ word: String) -> Bool { false }
+    #endif
+}

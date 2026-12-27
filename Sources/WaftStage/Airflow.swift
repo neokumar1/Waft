@@ -61,7 +61,7 @@ final class Airflow {
 
     private func write(level: Float) {
         let width = flow.width / 2 * Meshes.mm
-        let stretch = 0.6 + 1.5 * level
+        let stretch = 0.9 + 1.3 * level
         instances.replaceMutableTransforms { buffer in
             for index in buffer.indices {
                 let seed = seeds[index]

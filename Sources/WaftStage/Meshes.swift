@@ -14,7 +14,9 @@ enum Meshes {
 
     /// Raises a flat outline into a solid whose underside sits at y = 0.
     /// The outline's x and y become the stage's x and z.
-    static func raise(_ outline: Path, height: Float, chamfer: Float = 0, topOnly: Bool = false, segments: Int = 10) async -> Entity {
+    /// - Parameter taper: The share of the full height to keep at a given z, for wedge shapes.
+    static func raise(_ outline: Path, height: Float, chamfer: Float = 0, topOnly: Bool = false, segments: Int = 10,
+                      taper: ((Float) -> Float)? = nil) async -> Entity {
         // Extrusion works along +z, so stand the outline up and then lay the result down.
         let flip = CGAffineTransform(scaleX: CGFloat(mm), y: CGFloat(-mm))
         var options = MeshResource.ShapeExtrusionOptions()
@@ -30,7 +32,7 @@ enum Meshes {
         let mesh: MeshResource
         do {
             // Mirroring reverses the winding, which would turn some shapes inside out.
-            mesh = try await MeshResource(extruding: outline.applying(flip).normalized(eoFill: false), extrusionOptions: options)
+            mesh = try await merged(MeshResource(extruding: outline.applying(flip).normalized(eoFill: false), extrusionOptions: options), taper: taper)
         } catch {
             assertionFailure("Couldn't extrude \(outline.boundingRect): \(error)")
             return holder
@@ -40,6 +42,29 @@ enum Meshes {
         model.position.y = -mesh.bounds.min.z
         holder.addChild(model)
         return holder
+    }
+
+    /// Extruding makes several pieces per shape, and each one is a separate draw call.
+    /// A keyboard alone comes to 390, so join them into one.
+    private static func merged(_ mesh: MeshResource, taper: ((Float) -> Float)?) async throws -> MeshResource {
+        var positions: [SIMD3<Float>] = [], normals: [SIMD3<Float>] = [], indices: [UInt32] = []
+        for part in mesh.contents.models.flatMap({ Array($0.parts) }) {
+            guard let triangles = part.triangleIndices, let partNormals = part.normals, partNormals.count == part.positions.count else { return mesh }
+            let start = UInt32(positions.count)
+            positions += part.positions.elements
+            normals += partNormals.elements
+            indices += triangles.elements.map { $0 + start }
+        }
+        if let taper {
+            // Before it's laid down, a solid's height runs along z and the stage's z along -y.
+            let base = mesh.bounds.min.z
+            for index in positions.indices { positions[index].z = base + (positions[index].z - base) * taper(-positions[index].y / mm) }
+        }
+        var descriptor = MeshDescriptor(name: "solid")
+        descriptor.positions = MeshBuffer(positions)
+        descriptor.normals = MeshBuffer(normals)
+        descriptor.primitives = .triangles(indices)
+        return try await MeshResource(from: [descriptor])
     }
 
     static func slab(width: Float, depth: Float, height: Float, radius: Float, chamfer: Float = 0.6) async -> Entity {

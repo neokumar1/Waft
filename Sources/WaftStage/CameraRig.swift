@@ -15,11 +15,16 @@ public struct CameraRig {
 
     var current: Pose
     var goal: Pose
+    /// Moves the picture up by this share of the view's height, clear of controls below it.
+    var lift: Float = 0
+    var liftGoal: Float = 0
+    /// Steps the camera back when there is less room. Doesn't count as zooming.
+    var backOff: Float = 1
+    var backOffGoal: Float = 1
     let home: Pose
     let inside: Pose
     let closest: Float
     let farthest: Float
-    private var hasOpened = false
 
     init(home: Pose, inside: Pose) {
         self.home = home
@@ -81,19 +86,24 @@ public struct CameraRig {
         current.pitch += (goal.pitch - current.pitch) * blend
         current.distance += (goal.distance - current.distance) * blend
         current.target += (goal.target - current.target) * blend
-        let rest = abs(goal.yaw - current.yaw) + abs(goal.pitch - current.pitch)
+        lift += (liftGoal - lift) * blend
+        backOff += (backOffGoal - backOff) * blend
+        let rest = abs(liftGoal - lift) + abs(backOffGoal - backOff) + abs(goal.yaw - current.yaw) + abs(goal.pitch - current.pitch)
             + abs(goal.distance - current.distance) * 4 + distance(goal.target, current.target) * 4
-        if rest < 0.0005 { current = goal; return false }
+        if rest < 0.0005 { current = goal; lift = liftGoal; backOff = backOffGoal; return false }
         return true
     }
 
-    var position: SIMD3<Float> {
-        current.target + current.distance * SIMD3(
-            sin(current.yaw) * cos(current.pitch), sin(current.pitch), cos(current.yaw) * cos(current.pitch))
+    /// The point in the middle of the picture.
+    var center: SIMD3<Float> {
+        current.target - axes.up * lift * 2 * current.distance * backOff * tan(Self.fieldOfView * .pi / 360)
     }
 
+    var position: SIMD3<Float> { center - axes.forward * current.distance * backOff }
+
     private var axes: (right: SIMD3<Float>, up: SIMD3<Float>, forward: SIMD3<Float>) {
-        let forward = normalize(current.target - position)
+        let forward = -SIMD3(
+            sin(current.yaw) * cos(current.pitch), sin(current.pitch), cos(current.yaw) * cos(current.pitch))
         let right = normalize(cross(forward, [0, 1, 0]))
         return (right, cross(right, forward), forward)
     }

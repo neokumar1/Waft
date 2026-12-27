@@ -1,0 +1,70 @@
+import Observation
+import SwiftUI
+import WaftCore
+import WaftStage
+
+/// Connects the 3D stage to SwiftUI. Labels change every frame while the camera
+/// moves, so only the label layer observes them.
+@MainActor @Observable
+final class StageModel {
+    private(set) var stage: MacStage?
+    private(set) var labels: [StageLabel] = []
+    private(set) var isInside = false
+    private(set) var selection: String?
+    /// Asks the view to draw again after it has gone idle.
+    @ObservationIgnored var wake: () -> Void = {}
+
+    func load(body: MacBody, finish: Finish, mac: MacIdentity) async {
+        guard stage == nil else { return }
+        stage = try? await MacStage(body: body, finish: finish, chip: mac.chip, fanCount: mac.fanCount)
+    }
+
+    /// Frees the scene, which is most of the app's memory, when the window closes.
+    func unload() {
+        if let old = stage { Task { await old.shrink() } }
+        stage = nil
+        labels = []
+        isInside = false
+        selection = nil
+    }
+
+    func toggleInside() {
+        guard let stage else { return }
+        if stage.rig.isInside { stage.goHome() } else { stage.goInside() }
+        sync()
+    }
+
+    func focus(on id: String?) {
+        guard let stage else { return }
+        if let id, id != stage.selection { stage.focus(on: id) } else { stage.goHome(); stage.goInside() }
+        sync()
+    }
+
+    func reset() {
+        stage?.goHome()
+        sync()
+    }
+
+    /// Copies camera state out of the stage, only when it has really changed.
+    func sync() {
+        guard let stage else { return }
+        if isInside != stage.rig.isInside { isInside = stage.rig.isInside }
+        if selection != stage.selection { selection = stage.selection }
+        wake()
+    }
+
+    /// - Parameter covered: The height of the fan control and the gap below it.
+    func makeRoom(covered: CGFloat, size: CGSize) {
+        if stage?.fit(size: size, coveredTop: 90, coveredBottom: covered) == true { wake() }
+    }
+
+    func updateLabels(size: CGSize) {
+        guard let stage else { return }
+        let next = stage.labels(in: size)
+        guard next != labels else { return }
+        let isSame = next.count == labels.count && zip(next, labels).allSatisfy {
+            $0.id == $1.id && abs($0.point.x - $1.point.x) < 0.4 && abs($0.point.y - $1.point.y) < 0.4
+        }
+        if !isSame { labels = next }
+    }
+}

@@ -1,0 +1,195 @@
+import SwiftUI
+import WaftCore
+import WaftStage
+
+struct MainView: View {
+    @Environment(AppModel.self) private var model
+    @State private var stage = StageModel()
+    @State private var showsInspector = false
+    @State private var barHeight: CGFloat = 0
+    @State private var stageSize = CGSize.zero
+
+    var body: some View {
+        @Bindable var model = model
+        ZStack {
+            Color(nsColor: .windowBackgroundColor)
+            if let mac = model.mac {
+                if let current = stage.stage {
+                    StageView(model: stage, stage: current, reading: model.stageReading, name: mac.marketingName)
+                        .transition(.opacity)
+                    StageLabels(stage: stage)
+                } else if model.body == nil {
+                    PlainArtwork()
+                }
+            }
+        }
+        // The Mac runs under the toolbar but stops at the inspector, so nothing hides behind it.
+        .ignoresSafeArea(edges: [.top, .bottom, .leading])
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { stageSize = $0 }
+        .overlay(alignment: .topLeading) { IdentityHeader().padding(.horizontal, 24).padding(.top, 8) }
+        .overlay(alignment: .bottom) {
+            if model.hasFans {
+                FanBar()
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barHeight = $0 + 24 }
+                    .padding(.bottom, 24)
+            }
+        }
+        .inspector(isPresented: $showsInspector) {
+            SensorInspector(stage: stage).inspectorColumnWidth(min: 260, ideal: 290, max: 360)
+        }
+        .toolbar {
+            ToolbarSpacer(.flexible)
+            ToolbarItemGroup {
+                if stage.stage != nil {
+                    Button(stage.isInside ? "Close Case" : "Look Inside", systemImage: stage.isInside ? "square.3.layers.3d.down.right" : "square.3.layers.3d.top.filled") {
+                        stage.toggleInside()
+                    }
+                    .help(stage.isInside ? "Close the case" : "Look inside this Mac")
+                    .keyboardShortcut("i")
+                }
+                Button("Temperatures", systemImage: "sidebar.trailing") { showsInspector.toggle() }
+                    .help("Show or hide temperatures")
+            }
+        }
+        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+        .sheet(isPresented: $model.isShowingHelperPrompt) { HelperPrompt() }
+        .task(id: model.body?.id) {
+            guard let body = model.body, let mac = model.mac else { return }
+            await stage.load(body: body, finish: model.artwork?.finish ?? .matching(artwork: nil), mac: mac)
+            if DebugState.shows("inside") { stage.toggleInside() }
+        }
+        .animation(.smooth(duration: 0.6), value: stage.stage == nil)
+        .onChange(of: [barHeight, stageSize.width, stageSize.height, stage.stage == nil ? 0 : 1]) {
+            stage.makeRoom(covered: barHeight, size: stageSize)
+        }
+        .onAppear {
+            // Waft lives in the menu bar and joins the Dock only while its window is open.
+            if DebugState.isOn { showsInspector = DebugState.shows("inspector"); return }
+            NSApp.setActivationPolicy(.regular)
+            NSApp.activate()
+        }
+        .onDisappear {
+            stage.unload()
+            NSApp.setActivationPolicy(.accessory)
+        }
+    }
+}
+
+/// Which Mac this is.
+struct IdentityHeader: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if let mac = model.mac {
+            HStack(alignment: .top, spacing: 14) {
+                if let artwork = model.artwork {
+                    Image(nsImage: artwork.image).resizable().scaledToFit().frame(width: 60, height: 60).accessibilityHidden(true)
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(mac.computerName).font(.title2.weight(.semibold))
+                    Text(mac.marketingName).foregroundStyle(.secondary)
+                    HStack(spacing: 14) {
+                        ForEach(specs(mac), id: \.self) { Text($0) }
+                    }
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .padding(.top, 3)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            .allowsHitTesting(false)
+        }
+    }
+
+    private func specs(_ mac: MacIdentity) -> [String] {
+        [mac.chip, "\(mac.cpuCores)-core CPU", mac.gpuCores.map { "\($0)-core GPU" }, "\(mac.memoryGB) GB", mac.fanSummary].compactMap { $0 }
+    }
+}
+
+/// Shown when Waft has no 3D model for this Mac yet.
+struct PlainArtwork: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if let image = model.artwork?.image {
+            Image(nsImage: image).resizable().scaledToFit().frame(maxWidth: 420).accessibilityHidden(true)
+        }
+    }
+}
+
+/// Names and readings that follow the parts inside the Mac.
+struct StageLabels: View {
+    let stage: StageModel
+    @Environment(AppModel.self) private var model
+    /// Measured once per label, because the text width decides how far a label sits from its part.
+    @State private var widths: [String: CGFloat] = [:]
+
+    var body: some View {
+        let places = LabelLayout.offsets(for: stage.labels.map(\.point), widths: stage.labels.map { widths[$0.id] ?? 110 })
+        ZStack(alignment: .topLeading) {
+            Path { path in
+                for (label, offset) in zip(stage.labels, places) {
+                    path.move(to: label.point)
+                    path.addLine(to: CGPoint(x: label.point.x + offset.width, y: label.point.y + offset.height))
+                }
+            }
+            .stroke(.secondary, lineWidth: 1)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            ForEach(Array(zip(stage.labels, places)), id: \.0.id) { label, offset in
+                Button { stage.focus(on: label.id) } label: { pill(label) }
+                    .buttonStyle(.plain)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { widths[label.id] = $0 }
+                    .position(x: label.point.x + offset.width, y: label.point.y + offset.height)
+                    .accessibilityLabel("\(name(label)), \(spoken(label))")
+            }
+        }
+        .animation(.smooth(duration: 0.25), value: stage.labels.isEmpty)
+    }
+
+    private func pill(_ label: StageLabel) -> some View {
+        HStack(spacing: 5) {
+            Text(name(label))
+            Text(value(label)).fontWeight(.semibold).monospacedDigit()
+        }
+        .font(.callout)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 4)
+        .background(.regularMaterial, in: .capsule)
+        .overlay { if stage.selection == label.id { Capsule().strokeBorder(.tint, lineWidth: 1.5) } }
+        .fixedSize()
+    }
+
+    private func name(_ label: StageLabel) -> String {
+        label.fan.map { FanNames.name($0, of: model.fans.count) } ?? label.name
+    }
+
+    private func value(_ label: StageLabel) -> String {
+        if let fan = label.fan { return model.fans.first { $0.id == fan }.map { FanNames.speed($0.rpm) } ?? "–" }
+        return model.preferences.format(label.group.flatMap(model.hottest))
+    }
+
+    private func spoken(_ label: StageLabel) -> String {
+        label.fan != nil ? value(label) : model.preferences.spoken(label.group.flatMap(model.hottest))
+    }
+}
+
+/// Puts each label beside its part, pointing away from its neighbours. The result
+/// changes smoothly with the camera, so labels glide instead of jumping.
+enum LabelLayout {
+    static func offsets(for points: [CGPoint], widths: [CGFloat]) -> [CGSize] {
+        points.indices.map { index in
+            // On its own, a label sits above its part.
+            var x = 0.0, y = -0.3
+            for other in points.indices where other != index {
+                let dx = points[index].x - points[other].x, dy = points[index].y - points[other].y
+                let distance = max(hypot(dx, dy), 1)
+                let weight = max(0, 1 - distance / 150)
+                x += dx / distance * weight
+                y += dy / distance * weight
+            }
+            let length = max(hypot(x, y), 0.001)
+            return CGSize(width: x / length * (widths[index] / 2 + 22), height: y / length * 34)
+        }
+    }
+}

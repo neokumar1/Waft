@@ -1,0 +1,40 @@
+{
+  "name": "MacBook Air 15-inch",
+  "kind": "laptop",
+  "models": ["Mac14,15", "Mac15,13", "Mac16,13", "Mac17,4"],
+  "verified": [],
+  "source": "https://support.apple.com/en-us/122210",
+  "match": ["MacBook Air", "15-inch"],
+  "shell": {
+    "width": 340.4,
+    "depth": 237.6,
+    "height": 11.5,
+    "cornerRadius": 12,
+    "lid": 3.9,
+    "trackpad": [151, 94],
+    "notch": true
+  },
+  "cover": "top",
+  "outside": { "yaw": 28, "pitch": 20 },
+  "inside": { "yaw": 0, "pitch": 62 },
+  "ports": [
+    { "side": "left", "at": -96, "y": 4.5, "width": 17, "height": 2.6 },
+    { "side": "left", "at": -76, "y": 4.5, "width": 9, "height": 2.8 },
+    { "side": "left", "at": -61, "y": 4.5, "width": 9, "height": 2.8 },
+    { "side": "right", "at": -96, "y": 4.5, "width": 3.8, "height": 3.8 }
+  ],
+  "parts": [
+    { "id": "board", "kind": "board", "at": [0, 2.4, 0], "size": [280.4, 0.8, 50], "path": [[-136.2, -106.8], [136.2, -106.8], [136.2, -58.8], [-136.2, -58.8]] },
+    { "id": "chip", "kind": "chip", "group": "cpu", "at": [-44.3, 3.2, -81.8], "size": [36, 1.4, 25.9] },
+    { "id": "spreader", "kind": "spreader", "group": "cpu", "at": [40.8, 3.3, -82.8], "size": [91.9, 0.6, 38] },
+    { "id": "pipe", "kind": "pipe", "group": "cpu", "at": [0, 4, 0], "size": [60, 0.6, 14], "path": [[-33.5, -81.8], [6.8, -81.8]] },
+    { "id": "storage", "kind": "storage", "label": "SSD", "group": "storage", "at": [-98.7, 3.2, -82.8], "size": [13, 1.1, 28] },
+    { "id": "battery-1", "kind": "battery", "group": "battery", "at": [-124.2, 2.4, 29], "size": [66, 3.4, 151.6] },
+    { "id": "battery-2", "kind": "battery", "group": "battery", "at": [-44.5, 2.4, 29], "size": [84.9, 3.4, 151.6] },
+    { "id": "battery", "kind": "battery", "label": "Battery", "group": "battery", "at": [44.5, 2.4, 29], "size": [84.9, 3.4, 151.6] },
+    { "id": "battery-4", "kind": "battery", "group": "battery", "at": [124.2, 2.4, 29], "size": [66, 3.4, 151.6] },
+    { "id": "speaker-left", "kind": "speaker", "at": [-151.2, 2.4, -78.8], "size": [22, 3.4, 50] },
+    { "id": "speaker-right", "kind": "speaker", "at": [151.2, 2.4, -78.8], "size": [22, 3.4, 50] }
+  ],
+  "flows": []
+}

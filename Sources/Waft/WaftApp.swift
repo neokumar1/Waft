@@ -1,2 +1,88 @@
 import SwiftUI
-@main struct WaftApp: App { var body: some Scene { WindowGroup { Text("Waft") } } }
+import WaftCore
+
+@main
+struct WaftApp: App {
+    @NSApplicationDelegateAdaptor private var delegate: AppDelegate
+    @State private var model = AppModel()
+
+    var body: some Scene {
+        Window("Waft", id: "main") {
+            MainView()
+                .environment(model)
+                .frame(minWidth: 820, minHeight: 600)
+        }
+        .defaultSize(width: 1080, height: 740)
+        .windowToolbarStyle(.unified(showsTitle: false))
+        // Waft decides when to open its window, so logging in never brings it up.
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
+        .commands { WaftCommands(model: model) }
+
+        MenuBarExtra {
+            MenuBarView().environment(model)
+        } label: {
+            MenuBarLabel(delegate: delegate).environment(model)
+        }
+        .menuBarExtraStyle(.window)
+
+        Settings {
+            SettingsView().environment(model)
+        }
+    }
+}
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    var model: AppModel?
+    var openMain: (() -> Void)?
+    private(set) var launchedAtLogin = false
+
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        if DebugState.shows("dark") { NSApp.appearance = NSAppearance(named: .darkAqua) }
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        launchedAtLogin = event?.eventID == kAEOpenApplication
+            && event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
+        // At login Waft starts quietly, as a menu bar item only.
+        if launchedAtLogin { NSApp.setActivationPolicy(.accessory) }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        if !hasVisibleWindows { openMain?() }
+        return true
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let model else { return .terminateNow }
+        Task {
+            await model.shutDown()
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
+}
+
+struct WaftCommands: Commands {
+    let model: AppModel
+
+    var body: some Commands {
+        CommandGroup(replacing: .newItem) {}
+        CommandGroup(replacing: .saveItem) {
+            Button("Export History…", systemImage: "square.and.arrow.up") { HistoryExport.run(model.history) }
+                .keyboardShortcut("e")
+                .disabled(model.history.samples.isEmpty)
+        }
+        CommandMenu("Fans") {
+            ForEach(Array(FanMode.allCases.enumerated()), id: \.element) { index, mode in
+                Toggle(mode.title, isOn: Binding(get: { model.mode == mode }, set: { if $0 { model.select(mode) } }))
+                    .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")))
+            }
+            .disabled(!model.hasFans)
+        }
+        InspectorCommands()
+        // Everything is explained where it's used, so there's no separate help book.
+        CommandGroup(replacing: .help) {}
+    }
+}

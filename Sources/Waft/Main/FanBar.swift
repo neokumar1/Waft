@@ -1,0 +1,293 @@
+import SwiftUI
+import WaftCore
+
+/// The app's one control: who decides how fast the fans run.
+struct FanBar: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        VStack(spacing: 14) {
+            switch model.mode {
+            case .smart: CurveEditor()
+            case .manual: ManualSliders()
+            case .system, .max: EmptyView()
+            }
+            FanModePicker()
+            status
+        }
+        .padding(18)
+        .frame(width: 400)
+        .glassEffect(.regular, in: .rect(cornerRadius: 28))
+        .animation(.smooth(duration: 0.3), value: model.mode)
+    }
+
+    private var status: some View {
+        VStack(spacing: 3) {
+            HStack(spacing: 16) {
+                ForEach(model.fans) { fan in
+                    Label(FanNames.speed(fan.rpm), systemImage: "fan")
+                        .monospacedDigit()
+                        .accessibilityLabel("\(FanNames.name(fan.id, of: model.fans.count)), \(FanNames.speed(fan.rpm))")
+                }
+            }
+            .fontWeight(.medium)
+            FanStatusText()
+        }
+        .font(.callout)
+    }
+}
+
+enum FanNames {
+    static func speed(_ rpm: Double) -> String { rpm < 1 ? "Off" : "\(Int(rpm.rounded()).formatted()) rpm" }
+
+    static func name(_ index: Int, of count: Int) -> String {
+        switch count {
+        case 1: "Fan"
+        case 2: index == 0 ? "Left fan" : "Right fan"
+        default: "Fan \(index + 1)"
+        }
+    }
+}
+
+struct FanModePicker: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Picker("Fan mode", selection: Binding(get: { model.mode }, set: { model.select($0) })) {
+            ForEach(FanMode.allCases) { Text($0.title).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .disabled(model.helper.isWorking)
+    }
+}
+
+/// One plain sentence about what's happening, or what went wrong.
+struct FanStatusText: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Text(text)
+            .foregroundStyle(model.notice == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var text: String {
+        if let notice = model.notice { return notice }
+        if let error = model.helper.error { return error }
+        if model.isTakingOver { return "Taking over from macOS. This can take a few seconds." }
+        if model.control == .protecting { return "Too hot. Running at full speed until it cools." }
+        switch model.mode {
+        case .system: return "macOS decides"
+        case .smart where model.preferences.systemOnBattery && model.isOnBattery: return "macOS decides while on battery"
+        case .smart where model.isResting: return "Cool enough for macOS to decide"
+        case .smart: return "Follows the temperature"
+        case .manual: return "Stays at the speed you set"
+        case .max: return "Full speed"
+        }
+    }
+}
+
+struct ManualSliders: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        @Bindable var preferences = model.preferences
+        VStack(spacing: 10) {
+            if preferences.fansLinked || model.fans.count < 2 {
+                slider(0, name: model.fans.count > 1 ? "All fans" : "Fan")
+            } else {
+                ForEach(model.fans) { slider($0.id, name: FanNames.name($0.id, of: model.fans.count)) }
+            }
+            if model.fans.count > 1 {
+                Toggle("Same speed for all fans", isOn: $preferences.fansLinked)
+                    .toggleStyle(.checkbox)
+                    .font(.callout)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func slider(_ index: Int, name: String) -> some View {
+        if model.fans.indices.contains(index), model.manualLevels.indices.contains(index) {
+            let fan = model.fans[index]
+            let rpm = Int((fan.rpm(atLevel: model.manualLevels[index]) / 10).rounded()) * 10
+            VStack(spacing: 4) {
+                HStack {
+                    Text(name)
+                    Spacer()
+                    Text("\(rpm.formatted()) rpm").monospacedDigit().foregroundStyle(.secondary)
+                }
+                .font(.callout)
+                Slider(value: Binding(get: { model.manualLevels[index] }, set: { model.setManualLevel($0, fan: index) })) {
+                    Text(name)
+                } onEditingChanged: { isEditing in
+                    if !isEditing { model.applyManualLevels() }
+                }
+                .labelsHidden()
+                .accessibilityValue("\(rpm) rpm")
+            }
+        }
+    }
+}
+
+/// Temperature along the bottom, fan speed up the side. Drag the points.
+struct CurveEditor: View {
+    @Environment(AppModel.self) private var model
+    @State private var dragging: Int?
+
+    var body: some View {
+        @Bindable var preferences = model.preferences
+        VStack(spacing: 8) {
+            GeometryReader { geometry in
+                let size = geometry.size
+                ZStack {
+                    grid(size)
+                    Text("Full speed")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .padding(.top, 3)
+                    curvePath(size).stroke(.tint, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+                    if let temperature = model.hottestCore { now(temperature, size) }
+                    ForEach(preferences.curve.points) { handle($0, size) }
+                }
+            }
+            .frame(height: 104)
+            .padding(.top, 14)
+            HStack {
+                Text(model.preferences.format(FanCurve.temperatures.lowerBound))
+                Spacer()
+                Text("Temperature")
+                Spacer()
+                Text(model.preferences.format(FanCurve.temperatures.upperBound))
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            HStack {
+                // On a desktop there's no battery to save.
+                if model.hasBattery {
+                    Toggle("Use System on battery", isOn: $preferences.systemOnBattery).toggleStyle(.checkbox)
+                }
+                Spacer()
+                if preferences.curve != .standard {
+                    Button("Reset") { withAnimation(.smooth) { preferences.curve = .standard } }.controlSize(.small)
+                }
+            }
+            .font(.callout)
+            .frame(height: model.hasBattery || preferences.curve != .standard ? 20 : 0)
+        }
+    }
+
+    private func x(_ temperature: Double, _ size: CGSize) -> CGFloat {
+        let range = FanCurve.temperatures
+        return size.width * (temperature.clamped(to: range) - range.lowerBound) / (range.upperBound - range.lowerBound)
+    }
+
+    private func y(_ speed: Double, _ size: CGSize) -> CGFloat { size.height * (1 - speed) }
+
+    private func grid(_ size: CGSize) -> some View {
+        Path { path in
+            for step in 0...4 {
+                let y = size.height * CGFloat(step) / 4
+                path.move(to: CGPoint(x: 0, y: y))
+                path.addLine(to: CGPoint(x: size.width, y: y))
+            }
+        }
+        .stroke(.quaternary, lineWidth: 1)
+    }
+
+    private func curvePath(_ size: CGSize) -> Path {
+        Path { path in
+            let points = model.preferences.curve.points
+            guard let first = points.first, let last = points.last else { return }
+            path.move(to: CGPoint(x: 0, y: y(first.speed, size)))
+            for point in points { path.addLine(to: CGPoint(x: x(point.temperature, size), y: y(point.speed, size))) }
+            path.addLine(to: CGPoint(x: size.width, y: y(last.speed, size)))
+        }
+    }
+
+    /// Where the Mac is on the curve at this moment.
+    private func now(_ temperature: Double, _ size: CGSize) -> some View {
+        Path { path in
+            path.move(to: CGPoint(x: x(temperature, size), y: 0))
+            path.addLine(to: CGPoint(x: x(temperature, size), y: size.height))
+        }
+        .stroke(.secondary, style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+        .accessibilityHidden(true)
+    }
+
+    private func handle(_ point: FanCurve.Point, _ size: CGSize) -> some View {
+        let place = CGPoint(x: x(point.temperature, size), y: y(point.speed, size))
+        let text = "\(model.preferences.format(point.temperature)), \(Int((point.speed * 100).rounded()))%"
+        return Circle()
+            .fill(.background)
+            .overlay { Circle().strokeBorder(.tint, lineWidth: 3) }
+            .frame(width: 16, height: 16)
+            .scaleEffect(dragging == point.id ? 1.25 : 1)
+            .overlay(alignment: .bottom) {
+                if dragging == point.id {
+                    Text(text).font(.caption.weight(.medium)).monospacedDigit().fixedSize().offset(y: -22)
+                }
+            }
+            .contentShape(Circle().inset(by: -10))
+            .position(place)
+            .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .local).onChanged { value in
+                dragging = point.id
+                let range = FanCurve.temperatures
+                model.preferences.curve.move(
+                    point.id,
+                    temperature: (range.lowerBound + (range.upperBound - range.lowerBound) * value.location.x / size.width).rounded(),
+                    speed: 1 - value.location.y / size.height)
+            }.onEnded { _ in dragging = nil })
+            .animation(.snappy(duration: 0.15), value: dragging)
+            .focusable()
+            .onMoveCommand { move(point, $0) }
+            .accessibilityElement()
+            .accessibilityLabel("Curve point \(point.id + 1)")
+            .accessibilityValue("\(model.preferences.spoken(point.temperature)), \(Int((point.speed * 100).rounded())) percent speed")
+            .accessibilityAdjustableAction { move(point, $0 == .increment ? .up : .down) }
+    }
+
+    private func move(_ point: FanCurve.Point, _ direction: MoveCommandDirection) {
+        let (temperature, speed): (Double, Double) = switch direction {
+        case .left: (-1, 0)
+        case .right: (1, 0)
+        case .up: (0, 0.05)
+        case .down: (0, -0.05)
+        @unknown default: (0, 0)
+        }
+        model.preferences.curve.move(point.id, temperature: point.temperature + temperature, speed: point.speed + speed)
+    }
+}
+
+/// Asked once, the first time someone picks a mode that changes the fans.
+struct HelperPrompt: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "fan").font(.system(size: 44, weight: .light)).foregroundStyle(.tint).accessibilityHidden(true)
+            Text(model.helper.state == .outdated ? "Update the fan helper" : "Allow Waft to change fan speeds?").font(.title3.weight(.semibold))
+            Text("""
+            macOS only lets an administrator do this, so Waft installs a small helper. \
+            It can set fan speeds and nothing else, and it gives the fans back to macOS whenever Waft quits.
+            """)
+            .multilineTextAlignment(.center)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Button("Not Now", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(model.helper.state == .outdated ? "Update Helper…" : "Install Helper…") { Task { await model.installHelper() } }
+                    .keyboardShortcut(.defaultAction)
+            }
+            .controlSize(.large)
+            .padding(.top, 6)
+        }
+        .padding(28)
+        .frame(width: 380)
+    }
+}

@@ -6,7 +6,8 @@ public enum Thermal {
     static let stops: [(temperature: Double, color: SIMD3<Double>)] = [
         (25, [0.25, 0.55, 0.92]),
         (45, [0.30, 0.72, 0.78]),
-        (62, [0.96, 0.74, 0.30]),
+        (54, [0.72, 0.78, 0.45]),
+        (64, [0.96, 0.74, 0.30]),
         (80, [0.95, 0.47, 0.22]),
         (98, [0.88, 0.18, 0.20]),
     ]
@@ -19,6 +20,12 @@ public enum Thermal {
             return low.color + (high.color - low.color) * t
         }
         return last.color
+    }
+
+    /// Air leaving the Mac is always warmer than the room, so it starts at amber.
+    static func warmAir(_ temperature: Double) -> SIMD3<Double> {
+        let t = min(max((temperature - 34) / 44, 0), 1)
+        return SIMD3(0.95, 0.70, 0.36) + (SIMD3(0.90, 0.28, 0.18) - SIMD3(0.95, 0.70, 0.36)) * t
     }
 
     public static func color(_ temperature: Double) -> Color {

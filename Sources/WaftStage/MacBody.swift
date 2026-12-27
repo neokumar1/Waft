@@ -52,8 +52,10 @@ public struct MacBody: Codable, Sendable, Identifiable {
         public var path: [Vector]?
         /// Fans: which fan this is, counting from zero.
         public var fan: Int?
-        /// Extra rotation in degrees around x, for parts that stand upright.
+        /// Degrees around x. 90 makes a part face the front, -90 the back.
         public var tilt: Float?
+        /// Degrees around z. 90 makes a part face left.
+        public var roll: Float?
     }
 
     public struct Flow: Codable, Sendable {

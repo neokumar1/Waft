@@ -59,7 +59,7 @@ final class HelperService: NSObject, NSXPCListenerDelegate, FanHelperProtocol, @
 
     private func tick() {
         controller.tick(now: Date())
-        if clients > 0 || controller.isControlling {
+        if clients > 0 || controller.isControlling || controller.isReleasePending {
             idleSince = Date()
         } else if Date().timeIntervalSince(idleSince) > Self.idleExit {
             exit(EXIT_SUCCESS)
@@ -105,8 +105,9 @@ final class HelperService: NSObject, NSXPCListenerDelegate, FanHelperProtocol, @
         signal(SIGTERM, SIG_IGN)
         let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: queue)
         source.setEventHandler { [self] in
-            if controller.isControlling { controller.release() }
-            exit(EXIT_SUCCESS)
+            if controller.isControlling || controller.isReleasePending { controller.release() }
+            // A failed exit makes launchd start the helper again to finish the job.
+            exit(controller.isReleasePending ? EXIT_FAILURE : EXIT_SUCCESS)
         }
         source.activate()
         signalSource = source

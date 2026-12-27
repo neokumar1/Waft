@@ -71,6 +71,8 @@ final class MacBuilder {
     let root = Entity()
     /// The part of the case that lifts away.
     let cover = Entity()
+    /// Everything that can only be seen with the case open.
+    let insides = Entity()
     private(set) var parts: [PartNode] = []
     private(set) var fans: [FanNode] = []
 
@@ -86,13 +88,14 @@ final class MacBuilder {
 
     func build() async {
         root.addChild(cover)
+        root.addChild(insides)
         switch body.kind {
         case .laptop: await buildLaptop()
         case .box: await buildBox()
         case .display: await buildDisplay()
         case .tower: await buildTower()
         }
-        addPorts()
+        await addPorts()
         for part in body.parts { await add(part) }
         addShadow()
     }
@@ -114,9 +117,29 @@ final class MacBuilder {
         let liner = await Meshes.raise(hollow, height: 0.2)
         liner.paint(Self.liner)
         root.addChild(liner.placed(0, feet + 1.2, 0))
-        let rim = await Meshes.raise(whole.subtracting(hollow), height: base - 3, chamfer: 0)
+        // Wedge shapes keep their full height at the back and lose it towards the front.
+        let front = shell.frontHeight ?? base
+        let slope = (base - front) / d
+        func remaining(_ full: Float) -> ((Float) -> Float)? {
+            shell.frontHeight == nil ? nil : { z in max((full - slope * (z + d / 2)) / full, 0.05) }
+        }
+        let rim = await Meshes.raise(whole.subtracting(hollow), height: base - 3, chamfer: 0, taper: remaining(base - 3))
         rim.paint(metal)
         root.addChild(rim.placed(0, feet + 1.2, 0))
+        // The cut edge under the top case. Matte, so it doesn't glare when seen from above.
+        let edge = await Meshes.raise(whole.subtracting(hollow), height: 0.15, chamfer: 0)
+        edge.paint(Self.edge)
+        let deckTilt = simd_quatf(angle: atan(slope), axis: [1, 0, 0])
+        func onDeck(_ entity: Entity, in parent: Entity) {
+            // Tip the deck forwards around its back edge.
+            let pivot = Entity().placed(0, feet + base - 1.8, -d / 2)
+            pivot.orientation = deckTilt
+            pivot.addChild(entity)
+            entity.position.y -= pivot.position.y
+            entity.position.z -= pivot.position.z
+            parent.addChild(pivot)
+        }
+        onDeck(edge.placed(0, feet + base - 1.8, 0), in: insides)
         for x in [-1, 1] as [Float] {
             for z in [-1, 1] as [Float] {
                 let foot = ModelEntity(mesh: .generateCylinder(height: feet * Meshes.mm, radius: 8 * Meshes.mm), materials: [Materials.darkPlastic])
@@ -126,28 +149,35 @@ final class MacBuilder {
 
         // Top case with real cut-outs for the keyboard and trackpad.
         let top = feet + base - 1.8
-        let keyboard = CGSize(width: 279, height: 114)
-        let keyboardZ = -d / 2 + 18 + Float(keyboard.height) / 2 + (shell.height > 14 ? 6 : 0)
-        let pad = shell.trackpad ?? [130, 82]
+        let pad = shell.trackpad ?? [130, 80]
+        // Smaller notebooks have slightly shorter keys, to leave room for the trackpad.
+        let squeeze: Float = d < 220 ? 0.92 : 1
+        let keyboard = CGSize(width: 279, height: CGFloat(114 * squeeze))
+        let keyboardGap = min(shell.height > 14 ? 24 : 18, d - Float(keyboard.height) - pad[1] - 13)
+        let keyboardZ = -d / 2 + keyboardGap + Float(keyboard.height) / 2
         let padZ = min(d / 2 - 5 - pad[1] / 2, d / 2 - pad[1] / 2 - 4)
         let well = Meshes.outline(width: Float(keyboard.width) + 5, depth: Float(keyboard.height) + 5, radius: 4)
             .offsetBy(dx: 0, dy: CGFloat(keyboardZ))
         let padHole = Meshes.outline(width: pad[0], depth: pad[1], radius: 5).offsetBy(dx: 0, dy: CGFloat(padZ))
         let deck = await Meshes.raise(whole.subtracting(well).subtracting(padHole), height: 1.8, chamfer: 0.5, topOnly: true)
         deck.paint(metal)
-        cover.addChild(deck.placed(0, top, 0))
+        onDeck(deck.placed(0, top, 0), in: cover)
 
         let light = shell.lightKeyboard == true
         let wellFloor = await Meshes.raise(well, height: 0.6)
         wellFloor.paint(light ? metal : Materials.opening)
-        cover.addChild(wellFloor.placed(0, top + 0.1, 0))
-        let keys = await Meshes.raise(Self.keyboardPath(center: keyboardZ), height: 1.0, chamfer: 0.25, segments: 4)
+        onDeck(wellFloor.placed(0, top + 0.1, 0), in: cover)
+        let keys = await Meshes.raise(
+            Self.keyboardPath(center: 0)
+                .applying(CGAffineTransform(scaleX: 1, y: CGFloat(squeeze)))
+                .offsetBy(dx: 0, dy: CGFloat(keyboardZ)),
+            height: 1.0, chamfer: 0.25, segments: 2)
         keys.paint(light ? Materials.surface([0.82, 0.82, 0.82], roughness: 0.6) : Materials.keys)
-        cover.addChild(keys.placed(0, top + 0.7, 0))
+        onDeck(keys.placed(0, top + 0.7, 0), in: cover)
 
         let trackpad = await Meshes.slab(width: pad[0] - 0.7, depth: pad[1] - 0.7, height: 1.5, radius: 4.7, chamfer: 0.2)
         trackpad.paint(Materials.surface([finish.red, finish.green, finish.blue], metallic: 0.55, roughness: 0.34))
-        cover.addChild(trackpad.placed(0, top + 0.2, padZ))
+        onDeck(trackpad.placed(0, top + 0.2, padZ), in: cover)
 
         if shell.speakerGrilles == true, let holes = Textures.holes(width: 20, height: 112, pitch: 1.5, radius: 0.42) {
             for side in [-1, 1] as [Float] {
@@ -160,7 +190,7 @@ final class MacBuilder {
         // Lid, open at a comfortable angle.
         let hinge = Entity().placed(0, feet + base + 0.4, -d / 2 + 5)
         hinge.orientation = simd_quatf(angle: -112 * .pi / 180, axis: [1, 0, 0])
-        root.addChild(hinge)
+        cover.addChild(hinge)
         let lidDepth = d - 3
         let back = await Meshes.slab(width: w, depth: lidDepth, height: lid - 0.8, radius: r, chamfer: 1.1)
         back.paint(metal)
@@ -195,6 +225,9 @@ final class MacBuilder {
         let liner = await Meshes.raise(inner, height: 0.3)
         liner.paint(Self.liner)
         root.addChild(liner.placed(0, 5, 0))
+        let edge = await Meshes.raise(outer.subtracting(inner), height: 0.15)
+        edge.paint(Self.edge)
+        insides.addChild(edge.placed(0, 5, 0))
         let top = await Meshes.raise(outer, height: 5, chamfer: 2.4, topOnly: true)
         top.paint(metal)
         cover.addChild(top.placed(0, h - 5, 0))
@@ -227,6 +260,9 @@ final class MacBuilder {
         let glass = await Meshes.raise(outer, height: 1.5, chamfer: 0.4)
         glass.paint(Materials.surface([0.93, 0.93, 0.93], roughness: 0.2))
         root.addChild(upright(glass, y: middle, z: thickness / 2 - 1.5))
+        let liner = await Meshes.raise(inner, height: 0.3)
+        liner.paint(Self.liner)
+        insides.addChild(upright(liner, y: middle, z: thickness / 2 - 1.9))
         let light = SIMD3(finish.red, finish.green, finish.blue) * 0.55 + SIMD3(repeating: 0.42)
         let chinPlate = await Meshes.raise(
             outer.intersection(Path(CGRect(x: CGFloat(-w / 2), y: CGFloat(panelHeight / 2 - chin), width: CGFloat(w), height: CGFloat(chin)))),
@@ -267,6 +303,9 @@ final class MacBuilder {
         let walls = await Meshes.raise(outer.subtracting(inner), height: caseHeight - 10)
         walls.paint(metal)
         cover.addChild(walls.placed(0, lift + 5, 0))
+        let liner = await Meshes.raise(inner, height: 0.3)
+        liner.paint(Self.liner)
+        insides.addChild(liner.placed(0, lift + 5, 0))
         let top = await Meshes.raise(outer, height: 5, chamfer: 1.4)
         top.paint(metal)
         cover.addChild(top.placed(0, lift + caseHeight - 5, 0))
@@ -304,22 +343,28 @@ final class MacBuilder {
         return material
     }
 
-    private func addPorts() {
+    private func addPorts() async {
         for port in body.ports {
-            let onSide = port.side == .left || port.side == .right
-            let box = ModelEntity(
-                mesh: .generateBox(width: (onSide ? 0.5 : port.width) * Meshes.mm, height: port.height * Meshes.mm,
-                                   depth: (onSide ? port.width : 0.5) * Meshes.mm, cornerRadius: min(port.height, port.width) * 0.24 * Meshes.mm),
-                materials: [Materials.opening])
-            let halfWidth = shell.width / 2 - 0.12, halfDepth = shell.depth / 2 - 0.12
+            let outline = Meshes.outline(width: port.width, depth: port.height, radius: min(port.height, port.width) * 0.3)
+            let opening = await Meshes.raise(outline, height: 0.5, segments: 3)
+            opening.paint(Materials.opening)
+            // Lying flat, an opening faces up. Tip it forwards, then turn it to its side of the case.
+            let turn: Float = switch port.side {
+            case .front: 0
+            case .right: .pi / 2
+            case .back: .pi
+            case .left: -.pi / 2
+            }
+            opening.orientation = simd_quatf(angle: turn, axis: [0, 1, 0]) * simd_quatf(angle: .pi / 2, axis: [1, 0, 0])
+            let halfWidth = shell.width / 2 - 0.37, halfDepth = shell.depth / 2 - 0.37
             switch port.side {
-            case .left: _ = box.placed(-halfWidth, port.y, port.at)
-            case .right: _ = box.placed(halfWidth, port.y, port.at)
-            case .front: _ = box.placed(port.at, port.y, halfDepth)
-            case .back: _ = box.placed(port.at, port.y, -halfDepth)
+            case .left: _ = opening.placed(-halfWidth, port.y, port.at)
+            case .right: _ = opening.placed(halfWidth, port.y, port.at)
+            case .front: _ = opening.placed(port.at, port.y, halfDepth)
+            case .back: _ = opening.placed(port.at, port.y, -halfDepth)
             }
             // Box and tower ports are cut into the part that lifts away.
-            (body.kind == .laptop ? root : cover).addChild(box)
+            (body.kind == .laptop ? root : cover).addChild(opening)
         }
     }
 
@@ -332,6 +377,7 @@ final class MacBuilder {
     }
 
     /// The inside of the case, darker than the outside so the parts stand out.
+    private static let edge = Materials.surface([0.44, 0.44, 0.46], roughness: 0.8)
     private static let liner = Materials.surface([0.21, 0.215, 0.225], metallic: 0.4, roughness: 0.6)
 
     /// A standard notebook keyboard, as one outline.
@@ -374,8 +420,9 @@ final class MacBuilder {
     private func add(_ part: MacBody.Part) async {
         guard part.at.count == 3, part.size.count == 3 else { return }
         let holder = Entity().placed(part.at[0], part.at[1], part.at[2])
-        if let tilt = part.tilt { holder.orientation = simd_quatf(angle: tilt * .pi / 180, axis: [1, 0, 0]) }
-        root.addChild(holder)
+        holder.orientation = simd_quatf(angle: (part.roll ?? 0) * .pi / 180, axis: [0, 0, 1])
+            * simd_quatf(angle: (part.tilt ?? 0) * .pi / 180, axis: [1, 0, 0])
+        insides.addChild(holder)
         let w = part.size[0], h = part.size[1], d = part.size[2]
 
         func bounds(_ x: Float, _ z: Float, _ width: Float, _ depth: Float, _ height: Float? = nil) -> BoundingBox {
@@ -401,18 +448,21 @@ final class MacBuilder {
                 let place = CGPoint(x: CGFloat(point[0]), y: CGFloat(point[1]))
                 if index == 0 { outline.move(to: place) } else { outline.addLine(to: place) }
             }
-            if part.path == nil { outline = Meshes.outline(width: w, depth: d, radius: 3) } else { outline.closeSubpath() }
+            if part.path == nil {
+                // Follow the case's round corners in a desktop Mac.
+                let radius = body.kind == .box ? max(shell.cornerRadius - (shell.width - w) / 2, 3) : 3
+                outline = Meshes.outline(width: w, depth: d, radius: radius)
+            } else { outline.closeSubpath() }
             // Leave room for the fans.
-            for fan in body.parts where fan.kind == .fan && fan.tilt == part.tilt {
+            for fan in body.parts where (fan.kind == .fan || fan.kind == .blower) && fan.tilt == part.tilt && fan.roll == part.roll {
                 let radius = CGFloat(fan.size[0] / 2 + 3)
-                let across = part.tilt == nil ? fan.at[2] - part.at[2] : -(fan.at[1] - part.at[1])
-                outline = outline.subtracting(Path(ellipseIn: CGRect(
-                    x: CGFloat(fan.at[0] - part.at[0]) - radius, y: CGFloat(across) - radius, width: radius * 2, height: radius * 2)))
+                let place = Self.position(of: fan, on: part)
+                outline = outline.subtracting(Path(ellipseIn: CGRect(x: place.x - radius, y: place.y - radius, width: radius * 2, height: radius * 2)))
             }
             let board = await Meshes.raise(outline, height: h)
             board.paint(Materials.circuit)
             holder.addChild(board)
-            await addComponents(on: outline, height: h, to: holder)
+            await addComponents(on: outline, board: part, to: holder)
 
         case .chip:
             await addChip(part, to: holder, bounds: bounds)
@@ -488,14 +538,24 @@ final class MacBuilder {
         }
     }
 
+    /// Where a part sits on a board, in the board's own flat coordinates.
+    private static func position(of part: MacBody.Part, on board: MacBody.Part) -> CGPoint {
+        let offset = SIMD3(part.at[0] - board.at[0], part.at[1] - board.at[1], part.at[2] - board.at[2])
+        if let roll = board.roll { return CGPoint(x: CGFloat(roll > 0 ? offset.y : -offset.y), y: CGFloat(offset.z)) }
+        if let tilt = board.tilt { return CGPoint(x: CGFloat(offset.x), y: CGFloat(tilt > 0 ? -offset.y : offset.y)) }
+        return CGPoint(x: CGFloat(offset.x), y: CGFloat(offset.z))
+    }
+
     /// Small packages scattered over a board, so it reads as electronics.
-    private func addComponents(on outline: Path, height: Float, to holder: Entity) async {
+    private func addComponents(on outline: Path, board: MacBody.Part, to holder: Entity) async {
+        let height = board.size[1]
         let box = outline.boundingRect
         var random = SplitMix(state: 7)
         var chips = Path(), passives = Path()
-        let reserved = body.parts.filter { ![.board, .pipe, .speaker, .spreader].contains($0.kind) }.map { part in
-            CGRect(x: CGFloat(part.at[0] - part.size[0] / 2 - 2), y: CGFloat(part.at[2] - part.size[2] / 2 - 2),
-                   width: CGFloat(part.size[0] + 4), height: CGFloat(part.size[2] + 4))
+        let reserved = body.parts.filter { ![.board, .pipe, .speaker].contains($0.kind) }.map { part in
+            let place = Self.position(of: part, on: board)
+            return CGRect(x: place.x - CGFloat(part.size[0] / 2 + 2), y: place.y - CGFloat(part.size[2] / 2 + 2),
+                          width: CGFloat(part.size[0] + 4), height: CGFloat(part.size[2] + 4))
         }
         for _ in 0..<260 {
             let x = CGFloat(random.next(in: Float(box.minX)...Float(box.maxX)))
@@ -555,6 +615,8 @@ final class MacBuilder {
                               bounds: bounds(w * 0.375, 0, w * 0.17, dieDepth, nil), base: [0.055, 0.055, 0.06], roughness: 0.35))
     }
 
+    static let blades = 13
+
     private func addFan(_ part: MacBody.Part, to holder: Entity, bounds: BoundingBox) async {
         let index = part.fan ?? 0
         // The body file describes the fullest layout; the Mac knows how many it really has.
@@ -573,7 +635,7 @@ final class MacBuilder {
         let hub = ModelEntity(mesh: .generateCylinder(height: (h - 1) * Meshes.mm, radius: radius * 0.34 * Meshes.mm),
                               materials: [Materials.surface([0.10, 0.10, 0.11], metallic: 0.3, roughness: 0.35)])
         rotor.addChild(hub.placed(0, (h - 1) / 2, 0))
-        if let mesh = Meshes.impeller(radius: radius - 2.6, hub: radius * 0.34, height: h - 1.6, blades: 13) {
+        if let mesh = Meshes.impeller(radius: radius - 2.6, hub: radius * 0.34, height: h - 1.6, blades: Self.blades) {
             rotor.addChild(ModelEntity(mesh: mesh, materials: [Materials.surface([0.34, 0.35, 0.37], metallic: 0.5, roughness: 0.38)]))
         }
         holder.addChild(rotor)

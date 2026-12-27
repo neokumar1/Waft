@@ -1,0 +1,39 @@
+{
+  "name": "iMac 24-inch",
+  "kind": "display",
+  "models": ["iMac21,1", "iMac21,2", "Mac15,4", "Mac15,5", "Mac16,2", "Mac16,3"],
+  "verified": [],
+  "source": "https://support.apple.com/en-us/121557",
+  "match": ["iMac"],
+  "shell": {
+    "width": 547,
+    "depth": 147,
+    "height": 461,
+    "cornerRadius": 14,
+    "lid": 11.5,
+    "panelHeight": 372,
+    "chin": 58
+  },
+  "cover": "back",
+  "outside": { "yaw": 24, "pitch": 9 },
+  "inside": { "yaw": 172, "pitch": 10 },
+  "ports": [],
+  "parts": [
+    { "id": "board", "kind": "board", "at": [0, 146, 3.4], "size": [330, 1, 92], "tilt": -90 },
+    { "id": "chip", "kind": "chip", "group": "cpu", "at": [0, 150, 2.4], "size": [46, 1.8, 34], "tilt": -90 },
+    { "id": "pipe", "kind": "pipe", "group": "cpu", "at": [0, 0, 0.6], "size": [300, 1.4, 8], "path": [[-118, 184], [-50, 184], [-24, 150], [24, 150], [50, 184], [118, 184]], "tilt": -90 },
+    { "id": "fan-left", "kind": "fan", "fan": 0, "at": [118, 140, 3.4], "size": [62, 6, 62], "tilt": -90 },
+    { "id": "fan-right", "kind": "fan", "fan": 1, "at": [-118, 140, 3.4], "size": [62, 6, 62], "tilt": -90 },
+    { "id": "fins-left", "kind": "fins", "group": "cpu", "at": [118, 184, 3.4], "size": [66, 4.6, 11], "tilt": -90 },
+    { "id": "fins-right", "kind": "fins", "group": "cpu", "at": [-118, 184, 3.4], "size": [66, 4.6, 11], "tilt": -90 },
+    { "id": "storage", "kind": "storage", "label": "SSD", "group": "storage", "at": [52, 122, 2.4], "size": [36, 1.4, 12], "tilt": -90 },
+    { "id": "speaker-left", "kind": "speaker", "at": [212, 140, 3.4], "size": [80, 5.4, 70], "tilt": -90 },
+    { "id": "speaker-right", "kind": "speaker", "at": [-212, 140, 3.4], "size": [80, 5.4, 70], "tilt": -90 }
+  ],
+  "flows": [
+    { "role": "intake", "fan": 0, "width": 56, "path": [[190, 8, 60], [160, 40, 20], [130, 80, 2], [118, 136, -2]] },
+    { "role": "intake", "fan": 1, "width": 56, "path": [[-190, 8, 60], [-160, 40, 20], [-130, 80, 2], [-118, 136, -2]] },
+    { "role": "exhaust", "fan": 0, "width": 60, "path": [[118, 160, -3], [118, 190, -5], [122, 222, -24], [134, 262, -70], [150, 310, -120]] },
+    { "role": "exhaust", "fan": 1, "width": 60, "path": [[-118, 160, -3], [-118, 190, -5], [-122, 222, -24], [-134, 262, -70], [-150, 310, -120]] }
+  ]
+}

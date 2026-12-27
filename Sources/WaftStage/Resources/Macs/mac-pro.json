@@ -1,0 +1,39 @@
+{
+  "name": "Mac Pro",
+  "kind": "tower",
+  "models": ["Mac14,8"],
+  "verified": [],
+  "source": "https://support.apple.com/en-us/111343",
+  "match": ["Mac Pro"],
+  "shell": { "width": 218, "depth": 450, "height": 529, "cornerRadius": 16 },
+  "cover": "top",
+  "outside": { "yaw": 34, "pitch": 14 },
+  "inside": { "yaw": -58, "pitch": 16 },
+  "ports": [
+    { "side": "back", "at": -40, "y": 440, "width": 9, "height": 3.2 },
+    { "side": "back", "at": -26, "y": 440, "width": 9, "height": 3.2 },
+    { "side": "back", "at": -6, "y": 440, "width": 15, "height": 6 },
+    { "side": "back", "at": 14, "y": 440, "width": 15, "height": 6 },
+    { "side": "back", "at": 40, "y": 440, "width": 16, "height": 13 }
+  ],
+  "parts": [
+    { "id": "board", "kind": "board", "at": [92, 258, -10], "size": [420, 1.6, 380], "roll": 90 },
+    { "id": "chip", "kind": "chip", "group": "cpu", "at": [90, 300, 70], "size": [66, 3, 86], "roll": 90 },
+    { "id": "pipe-1", "kind": "pipe", "group": "cpu", "at": [86.5, 0, 0], "size": [180, 4, 12], "path": [[286, 70], [286, -60]], "roll": 90 },
+    { "id": "pipe-2", "kind": "pipe", "group": "cpu", "at": [86.5, 0, 0], "size": [180, 4, 12], "path": [[314, 70], [314, -60]], "roll": 90 },
+    { "id": "heatsink", "kind": "heatsink", "group": "cpu", "at": [90, 300, -60], "size": [150, 84, 120], "roll": 90 },
+    { "id": "fan-1", "kind": "fan", "fan": 0, "at": [-14, 108, 176], "size": [118, 24, 118], "tilt": 90 },
+    { "id": "fan-2", "kind": "fan", "fan": 1, "at": [-14, 232, 176], "size": [118, 24, 118], "tilt": 90 },
+    { "id": "fan-3", "kind": "fan", "fan": 2, "at": [-14, 356, 176], "size": [118, 24, 118], "tilt": 90 },
+    { "id": "storage", "kind": "storage", "label": "SSD", "group": "storage", "at": [90, 120, 40], "size": [26, 3, 80], "roll": 90 },
+    { "id": "power", "kind": "power", "label": "Power", "at": [10, 396, -120], "size": [150, 70, 150] }
+  ],
+  "flows": [
+    { "role": "intake", "fan": 0, "width": 104, "path": [[-14, 108, 420], [-14, 108, 330], [-14, 108, 250], [-14, 108, 196]] },
+    { "role": "intake", "fan": 1, "width": 104, "path": [[-14, 232, 420], [-14, 232, 330], [-14, 232, 250], [-14, 232, 196]] },
+    { "role": "intake", "fan": 2, "width": 104, "path": [[-14, 356, 420], [-14, 356, 330], [-14, 356, 250], [-14, 356, 196]] },
+    { "role": "exhaust", "fan": 0, "width": 104, "path": [[-14, 108, 120], [-14, 108, -60], [-14, 108, -225], [-14, 116, -320], [-14, 134, -420]] },
+    { "role": "exhaust", "fan": 1, "width": 104, "path": [[-14, 232, 120], [-14, 232, -60], [-14, 232, -225], [-14, 240, -320], [-14, 258, -420]] },
+    { "role": "exhaust", "fan": 2, "width": 104, "path": [[-14, 356, 120], [-14, 356, -60], [-14, 356, -225], [-14, 364, -320], [-14, 382, -420]] }
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "name": "MacBook Neo",
+  "kind": "laptop",
+  "models": ["Mac17,5"],
+  "verified": [],
+  "source": "https://support.apple.com/en-us/126322",
+  "match": ["MacBook Neo"],
+  "shell": {
+    "width": 297.5,
+    "depth": 206.4,
+    "height": 12.7,
+    "cornerRadius": 13,
+    "lid": 4.4,
+    "trackpad": [122, 74],
+    "lightKeyboard": true
+  },
+  "cover": "top",
+  "outside": { "yaw": 28, "pitch": 20 },
+  "inside": { "yaw": 0, "pitch": 62 },
+  "ports": [
+    { "side": "left", "at": -76, "y": 5, "width": 9, "height": 2.8 },
+    { "side": "left", "at": -60, "y": 5, "width": 9, "height": 2.8 },
+    { "side": "left", "at": -45, "y": 5, "width": 3.8, "height": 3.8 }
+  ],
+  "parts": [
+    { "id": "board", "kind": "board", "at": [0, 2.4, 0], "size": [237.5, 0.8, 50], "path": [[-114.8, -91.2], [114.8, -91.2], [114.8, -43.2], [-114.8, -43.2]] },
+    { "id": "chip", "kind": "chip", "group": "cpu", "at": [-38.7, 3.2, -66.2], "size": [28, 1.4, 20.2] },
+    { "id": "spreader", "kind": "spreader", "group": "cpu", "at": [35.7, 3.3, -67.2], "size": [80.3, 0.6, 38] },
+    { "id": "pipe", "kind": "pipe", "group": "cpu", "at": [0, 4, 0], "size": [60, 0.6, 14], "path": [[-30.3, -66.2], [6, -66.2]] },
+    { "id": "storage", "kind": "storage", "label": "SSD", "group": "storage", "at": [-86.3, 3.2, -67.2], "size": [13, 1.1, 28] },
+    { "id": "battery-1", "kind": "battery", "group": "battery", "at": [-107.2, 2.4, 29], "size": [57, 3.4, 120.4] },
+    { "id": "battery-2", "kind": "battery", "group": "battery", "at": [-38.5, 2.4, 29], "size": [73.3, 3.4, 120.4] },
+    { "id": "battery", "kind": "battery", "label": "Battery", "group": "battery", "at": [38.5, 2.4, 29], "size": [73.3, 3.4, 120.4] },
+    { "id": "battery-4", "kind": "battery", "group": "battery", "at": [107.2, 2.4, 29], "size": [57, 3.4, 120.4] },
+    { "id": "speaker-left", "kind": "speaker", "at": [-129.8, 2.4, -63.2], "size": [22, 3.4, 50] },
+    { "id": "speaker-right", "kind": "speaker", "at": [129.8, 2.4, -63.2], "size": [22, 3.4, 50] }
+  ],
+  "flows": []
+}

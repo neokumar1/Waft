@@ -24,6 +24,16 @@ public struct StageLabel: Identifiable, Equatable, Sendable {
     public var point: CGPoint
 }
 
+/// How much is moving, so the app can pick a frame rate.
+public enum StageMotion: Comparable, Sendable {
+    /// Nothing. Drawing can stop.
+    case still
+    /// Slow ambient movement, which looks the same at half the frame rate.
+    case ambient
+    /// The camera, or fans too fast for a low frame rate.
+    case full
+}
+
 /// The 3D Mac: scene, camera and renderer. Draws into any Metal texture, so the
 /// app and the snapshot tool share it.
 @MainActor
@@ -45,6 +55,11 @@ public final class MacStage {
     private let heat: ModelEntity?
     private var shownHeat: (Double, Float)?
     private var levels: [Int: Float] = [:]
+    private var shownOpenness: Float?
+
+    /// Fans turn this many times slower than the hardware. At real speed they would
+    /// strobe, and any faster than this the blades can appear to spin backwards.
+    static let fanSlowdown: Float = 100
 
     public init(body: MacBody, finish: Finish, chip: String, fanCount: Int) async throws {
         self.body = body
@@ -58,10 +73,17 @@ public final class MacStage {
         let radius = sqrt(shell.width * shell.width + shell.depth * shell.depth + height * height) / 2 * Meshes.mm
         let degrees = Float.pi / 180
         let fit = radius / tan(CameraRig.fieldOfView * degrees / 2)
+        // Bounding spheres overstate flat and tall shapes, so frame each kind by eye.
+        let (outside, inside): (Float, Float) = switch body.kind {
+        case .laptop: (1.26, 0.72)
+        case .box: (1.16, 0.80)
+        case .display: (0.98, 0.50)
+        case .tower: (1.12, 0.86)
+        }
         rig = CameraRig(
-            home: .init(yaw: body.outside.yaw * degrees, pitch: body.outside.pitch * degrees, distance: fit * 1.02,
-                        target: SIMD3(0, height * (isLaptop ? 0.44 : 0.47), isLaptop ? -shell.depth * 0.12 : 0) * Meshes.mm),
-            inside: .init(yaw: body.inside.yaw * degrees, pitch: body.inside.pitch * degrees, distance: fit * 0.72,
+            home: .init(yaw: body.outside.yaw * degrees, pitch: body.outside.pitch * degrees, distance: fit * outside,
+                        target: SIMD3(0, height * (isLaptop ? 0.30 : 0.38), isLaptop ? -shell.depth * 0.12 : 0) * Meshes.mm),
+            inside: .init(yaw: body.inside.yaw * degrees, pitch: body.inside.pitch * degrees, distance: fit * inside,
                           target: Self.interiorCenter(body)))
 
         // Fanless Macs warm up as a whole instead of moving air.
@@ -94,22 +116,33 @@ public final class MacStage {
         sun.light.intensity = 700
         sun.look(at: .zero, from: [-0.5, 1.2, 0.8], relativeTo: nil)
         renderer.entities.append(sun)
+        if body.kind == .display || body.kind == .tower {
+            // These open at the back or side, where the main light doesn't reach.
+            let fill = DirectionalLight()
+            fill.light.intensity = 1400
+            fill.look(at: .zero, from: body.kind == .display ? [0.4, 0.6, -1] : [-1, 0.5, 0.5], relativeTo: nil)
+            renderer.entities.append(fill)
+        }
         _ = step(0)
     }
 
     private static func interiorCenter(_ body: MacBody) -> SIMD3<Float> {
         guard let chip = body.parts.first(where: { $0.kind == .chip }), chip.at.count == 3 else { return .zero }
         // Between the chip and the middle of the case, so both stay in view.
-        let middle = SIMD3<Float>(0, body.kind == .laptop ? 4 : body.shell.height * 0.42, 0)
-        return (SIMD3(chip.at[0], chip.at[1], chip.at[2]) * 0.4 + middle * 0.6) * Meshes.mm
+        let middle = SIMD3<Float>(0, body.kind == .laptop ? 4 : body.shell.height * (body.kind == .box ? 0.2 : 0.45), 0)
+        let weight: Float = switch body.kind {
+        case .laptop: 0.4
+        case .box, .tower: 0.15
+        case .display: 0.9
+        }
+        return (SIMD3(chip.at[0], chip.at[1], chip.at[2]) * weight + middle * (1 - weight)) * Meshes.mm
     }
 
     // MARK: - Frame
 
-    /// Advances the scene. Returns false when nothing is moving, so drawing can stop.
     @discardableResult
-    public func step(_ dt: Float) -> Bool {
-        var isMoving = rig.step(dt, animated: !reduceMotion)
+    public func step(_ dt: Float) -> StageMotion {
+        let isCameraMoving = rig.step(dt, animated: !reduceMotion)
         let open = rig.openness
 
         // Lift the case away while fading it out.
@@ -119,35 +152,42 @@ public final class MacStage {
         case .back: [0, 0, -open * travel]
         case .side: [open * travel, 0, 0]
         }
-        builder.cover.isEnabled = open < 0.995
-        if open > 0 {
-            builder.cover.components.set(OpacityComponent(opacity: 1 - open))
-        } else {
-            builder.cover.components.remove(OpacityComponent.self)
+        if shownOpenness != open {
+            shownOpenness = open
+            builder.cover.isEnabled = open < 0.995
+            builder.insides.isEnabled = open > 0
+            if open > 0 {
+                builder.cover.components.set(OpacityComponent(opacity: 1 - open))
+            } else {
+                builder.cover.components.remove(OpacityComponent.self)
+            }
         }
 
-        for part in builder.parts {
-            part.tint(part.group.flatMap { reading.temperatures[$0] }, selected: part.id == selection)
+        var motion = max(isCameraMoving ? .full : .still, moveAir(dt))
+        if open > 0 {
+            for part in builder.parts {
+                part.tint(part.group.flatMap { reading.temperatures[$0] }, selected: part.id == selection)
+            }
+            motion = max(motion, spinFans(dt))
         }
-        isMoving = spinFans(dt) || isMoving
-        isMoving = moveAir(dt, open: open) || isMoving
         warmCase(open: open)
 
-        camera.look(at: rig.current.target, from: rig.position, relativeTo: nil)
-        return isMoving
+        camera.look(at: rig.center, from: rig.position, relativeTo: nil)
+        return motion
     }
 
-    private func spinFans(_ dt: Float) -> Bool {
-        var isSpinning = false
+    private func spinFans(_ dt: Float) -> StageMotion {
+        var motion = StageMotion.still
         for fan in builder.fans {
             guard let state = reading.fans.first(where: { $0.id == fan.index }) else { continue }
             let rpm = Float(state.rpm)
-            // Real speeds would strobe on screen, so turn 40 times slower than the hardware.
             if rpm > 1, !reduceMotion {
-                fan.angle -= rpm / 60 * 2 * .pi / 40 * dt
+                let turnsPerSecond = rpm / 60 / Self.fanSlowdown
+                fan.angle -= turnsPerSecond * 2 * .pi * dt
                 fan.angle.formTruncatingRemainder(dividingBy: 2 * .pi)
                 fan.rotor.orientation = simd_quatf(angle: fan.angle, axis: [0, 1, 0])
-                isSpinning = true
+                // Keep each step at 30 fps well under the gap between two blades.
+                motion = max(motion, turnsPerSecond / 30 * Float(MacBuilder.blades) > 0.33 ? .full : .ambient)
             }
             let blur = min(max(rpm / Float(max(state.maximum, 1)), 0), 1) * 0.45
             let bucket = (blur * 40).rounded() / 40
@@ -160,11 +200,11 @@ public final class MacStage {
                 fan.blur.model?.materials = [material]
             }
         }
-        return isSpinning
+        return motion
     }
 
-    private func moveAir(_ dt: Float, open: Float) -> Bool {
-        var isFlowing = false
+    private func moveAir(_ dt: Float) -> StageMotion {
+        var motion = StageMotion.still
         let chip = max(reading.temperatures[.cpu] ?? 40, reading.temperatures[.gpu] ?? 40)
         // Air leaves cooler than the chip, and warmer the harder the Mac is working.
         let load = min(max((reading.watts ?? 15) / 90, 0), 1)
@@ -172,11 +212,11 @@ public final class MacStage {
         for airflow in flows {
             guard let fan = reading.fans.first(where: { $0.id == airflow.flow.fan ?? 0 }) else { continue }
             let level = Float(min(max(fan.rpm / max(fan.maximum, 1), 0), 1))
-            let color = Thermal.rgb(airflow.flow.role == .intake ? 24 : exhaust)
+            let color = airflow.flow.role == .intake ? Thermal.rgb(25) : Thermal.warmAir(exhaust)
             airflow.update(level: level, color: color, opacity: 1, dt: reduceMotion ? 0 : dt)
-            if level > 0.005, !reduceMotion { isFlowing = true }
+            if level > 0.005, !reduceMotion { motion = .ambient }
         }
-        return isFlowing
+        return motion
     }
 
     private func warmCase(open: Float) {
@@ -196,9 +236,37 @@ public final class MacStage {
         try renderer.updateAndRender(deltaTime: dt, cameraOutput: output, onComplete: { _ in completed?() })
     }
 
+    /// Call before letting go of the stage. RealityKit keeps its full-size render
+    /// targets for the next scene, about 250 MB on a Retina display, so draw a few
+    /// tiny frames to make it swap them for small ones.
+    public func shrink() async {
+        let size = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm_srgb, width: 16, height: 16, mipmapped: false)
+        size.usage = [.renderTarget, .shaderRead]
+        guard let texture = MTLCreateSystemDefaultDevice()?.makeTexture(descriptor: size) else { return }
+        builder.root.isEnabled = false
+        for _ in 0..<8 {
+            await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+                do { try render(to: texture, dt: 1.0 / 60) { done.resume() } } catch { done.resume() }
+            }
+        }
+    }
+
     // MARK: - Interaction
 
     public var openness: Float { rig.openness }
+    /// Fits the Mac into the part of the view that controls don't cover.
+    /// - Returns: False if that's how it was already.
+    public func fit(size: CGSize, coveredTop: CGFloat, coveredBottom: CGFloat) -> Bool {
+        guard size.width > 1, size.height > 1 else { return false }
+        let free = max(size.height - coveredTop - coveredBottom, 120)
+        let lift = Float((coveredBottom - coveredTop) / 2 / size.height)
+        // The home view needs about 63% of the height, in a view 1.4 times as wide as it is tall.
+        let backOff = Float(max(1, 0.63 * size.height / free, 1.4 * size.height / size.width))
+        guard abs(rig.liftGoal - lift) > 0.002 || abs(rig.backOffGoal - backOff) > 0.005 else { return false }
+        rig.liftGoal = lift
+        rig.backOffGoal = backOff
+        return true
+    }
     public func orbit(dx: Float, dy: Float) { rig.orbit(dx: dx, dy: dy) }
     public func fling(vx: Float, vy: Float) { if !reduceMotion { rig.fling(vx: vx, vy: vy) } }
     public func zoom(by factor: Float) { rig.zoom(by: factor) }
@@ -240,5 +308,17 @@ public final class MacStage {
         let a = (box.min - ray.origin) * inverse, b = (box.max - ray.origin) * inverse
         let near = simd_min(a, b).max(), far = simd_max(a, b).min()
         return near <= far && far > 0 ? near : nil
+    }
+}
+
+extension MacStage {
+    /// How much the renderer has to draw. Pieces cost CPU time on every frame, so keep them low.
+    public var cost: (pieces: Int, triangles: Int) {
+        func add(_ entity: Entity, _ total: (Int, Int)) -> (Int, Int) {
+            let parts = entity.components[ModelComponent.self]?.mesh.contents.models.flatMap { Array($0.parts) } ?? []
+            let own = (total.0 + parts.count, total.1 + parts.reduce(0) { $0 + ($1.triangleIndices?.count ?? 0) / 3 })
+            return entity.children.reduce(own) { add($1, $0) }
+        }
+        return add(builder.root, (0, 0))
     }
 }

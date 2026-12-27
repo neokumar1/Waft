@@ -1,0 +1,43 @@
+{
+  "name": "Mac Studio",
+  "kind": "box",
+  "models": ["Mac13,1", "Mac13,2", "Mac14,13", "Mac14,14", "Mac15,14", "Mac16,9", "Mac17,14", "Mac17,15"],
+  "verified": [],
+  "source": "https://support.apple.com/en-us/111835",
+  "match": ["Mac Studio"],
+  "shell": { "width": 197, "depth": 197, "height": 95, "cornerRadius": 31 },
+  "cover": "top",
+  "outside": { "yaw": 26, "pitch": 20 },
+  "inside": { "yaw": 14, "pitch": 46 },
+  "ports": [
+    { "side": "front", "at": -62, "y": 20, "width": 9, "height": 3.2 },
+    { "side": "front", "at": -46, "y": 20, "width": 9, "height": 3.2 },
+    { "side": "front", "at": -14, "y": 20, "width": 25, "height": 2.6 },
+    { "side": "back", "at": 72, "y": 20, "width": 9, "height": 3.2 },
+    { "side": "back", "at": 58, "y": 20, "width": 9, "height": 3.2 },
+    { "side": "back", "at": 44, "y": 20, "width": 9, "height": 3.2 },
+    { "side": "back", "at": 30, "y": 20, "width": 9, "height": 3.2 },
+    { "side": "back", "at": 10, "y": 20, "width": 15, "height": 12 },
+    { "side": "back", "at": -14, "y": 20, "width": 16, "height": 13 },
+    { "side": "back", "at": -36, "y": 20, "width": 14, "height": 6 },
+    { "side": "back", "at": -54, "y": 20, "width": 15, "height": 6 },
+    { "side": "back", "at": -72, "y": 20, "width": 4, "height": 4 }
+  ],
+  "parts": [
+    { "id": "board", "kind": "board", "at": [0, 6, 0], "size": [176, 1.4, 176] },
+    { "id": "chip", "kind": "chip", "group": "cpu", "at": [0, 7.4, 56], "size": [62, 3, 46] },
+    { "id": "pipe-1", "kind": "pipe", "group": "cpu", "at": [0, 10.4, 0], "size": [90, 3, 10], "path": [[-14, 56], [-14, -20]] },
+    { "id": "pipe-2", "kind": "pipe", "group": "cpu", "at": [0, 10.4, 0], "size": [90, 3, 10], "path": [[14, 56], [14, -20]] },
+    { "id": "heatsink", "kind": "heatsink", "group": "cpu", "at": [0, 7.4, -24], "size": [164, 44, 92] },
+    { "id": "fan-left", "kind": "blower", "fan": 0, "at": [-43, 52, -22], "size": [82, 20, 82] },
+    { "id": "fan-right", "kind": "blower", "fan": 1, "at": [43, 52, -22], "size": [82, 20, 82] },
+    { "id": "storage", "kind": "storage", "label": "SSD", "group": "storage", "at": [66, 7.4, 56], "size": [13, 2, 52] },
+    { "id": "power", "kind": "power", "label": "Power", "at": [-64, 7.4, 56], "size": [30, 22, 56] }
+  ],
+  "flows": [
+    { "role": "intake", "fan": 0, "width": 64, "path": [[-76, 4, 236], [-72, 3, 164], [-66, 14, 108], [-47, 58, 0]] },
+    { "role": "exhaust", "fan": 0, "width": 70, "path": [[-47, 62, -20], [-47, 62, -70], [-47, 62, -110], [-56, 66, -170], [-70, 78, -240]] },
+    { "role": "intake", "fan": 1, "width": 64, "path": [[76, 4, 236], [72, 3, 164], [66, 14, 108], [47, 58, 0]] },
+    { "role": "exhaust", "fan": 1, "width": 70, "path": [[47, 62, -20], [47, 62, -70], [47, 62, -110], [56, 66, -170], [70, 78, -240]] }
+  ]
+}

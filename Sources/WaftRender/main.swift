@@ -36,6 +36,15 @@ func snapshot(_ stage: MacStage, size: Int, to url: URL) async throws {
     try png.write(to: url)
 }
 
+/// The chip only changes how the package is drawn.
+func chip(for body: MacBody) -> String {
+    switch body.name {
+    case let name where name.contains("Mac Pro"): "M2 Ultra"
+    case let name where name.contains("Studio") || name.contains("14") || name.contains("16"): "M4 Max"
+    default: "M4"
+    }
+}
+
 let arguments = CommandLine.arguments
 guard arguments.count > 1 else {
     print("Usage: WaftRender <folder> [name filter]")
@@ -48,7 +57,7 @@ Task { @MainActor in
     do {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         for body in MacBodies.all where filter.isEmpty || body.name.contains(filter) {
-            let stage = try await MacStage(body: body, finish: .matching(artwork: "-silver"), chip: "M1 Max", fanCount: body.fanCount)
+            let stage = try await MacStage(body: body, finish: .matching(artwork: "-silver"), chip: chip(for: body), fanCount: body.fanCount)
             stage.reading = StageReading(
                 temperatures: [.cpu: 78, .gpu: 64, .memory: 55, .battery: 33, .storage: 41],
                 fans: (0..<body.fanCount).map { Fan(id: $0, rpm: 3600, minimum: 1500, maximum: 5500) }, watts: 45)
@@ -63,7 +72,7 @@ Task { @MainActor in
             stage.goHome()
             for _ in 0..<120 { stage.step(1.0 / 30) }
             try await snapshot(stage, size: 900, to: folder.appending(path: "\(name)-dark.png"))
-            print("\(body.name): rendered")
+            print("\(body.name): \(stage.cost.pieces) pieces, \(stage.cost.triangles) triangles")
         }
         exit(EXIT_SUCCESS)
     } catch {

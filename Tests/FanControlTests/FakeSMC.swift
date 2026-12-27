@@ -12,6 +12,8 @@ final class FakeSMC: SMCPort {
     /// How many attempts macOS takes to let go after the unlock.
     var attemptsUntilUnlocked = 40
     var rejectsTargets = false
+    /// How many times the firmware ignores being told to go back to automatic.
+    var ignoredReleases = 0
 
     var mode: (Int) -> FourCC { { [generation] in FanKeys(index: $0).modes[generation == .m5 ? 1 : 0] } }
 
@@ -45,6 +47,10 @@ final class FakeSMC: SMCPort {
             guard values["Ftst"] == 1 else { throw SMCError.rejected(0x82) }
             attemptsUntilUnlocked -= 1
             guard attemptsUntilUnlocked < 0 else { throw SMCError.rejected(0x82) }
+        }
+        if number == 0, key.description.lowercased().hasSuffix("md"), ignoredReleases > 0 {
+            ignoredReleases -= 1
+            return
         }
         values[key] = number
     }

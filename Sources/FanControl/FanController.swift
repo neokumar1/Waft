@@ -20,6 +20,7 @@ public final class FanController {
     static let conflictPause: TimeInterval = 10
     static let conflictWindow: TimeInterval = 60
     static let conflictLimit = 3
+    static let releaseLimit = 30
 
     private struct Control {
         var keys: FanKeys
@@ -46,6 +47,11 @@ public final class FanController {
 
     public private(set) var state: FanControlState = .system
     public var isControlling: Bool { !controls.isEmpty }
+    /// True when the hardware hasn't confirmed that macOS has the fans back. `tick` keeps trying.
+    public private(set) var isReleasePending = false
+    /// Time spent waiting for macOS to let go, which doesn't count as lost contact.
+    private var waited: TimeInterval = 0
+    private var releaseAttempts = 0
 
     /// - Parameters:
     ///   - hottest: The hottest CPU or GPU reading, or nil if none can be read.
@@ -72,21 +78,25 @@ public final class FanController {
     public func setSpeeds(_ speeds: [Double], now: Date) -> FanControlState {
         guard !isAsleep else { return .asleep }
         guard now >= conflictUntil else { return .otherApp }
+        if isReleasePending { release() }
         guard !speeds.isEmpty, speeds.allSatisfy(\.isFinite) else {
-            release()
+            releaseIfControlling()
             return .refused
         }
         guard let temperature = hottest() else {
             // Without a temperature there is no way to protect the Mac, so don't start.
-            release()
+            releaseIfControlling()
             return .refused
         }
         lastTemperature = now
         lastContact = now
 
         if !isControlling {
+            waited = 0
             switch acquire(count: speeds.count, now: now) {
-            case .waft: break
+            case .waft:
+                lastContact = now.addingTimeInterval(waited)
+                lastTemperature = lastContact
             case let failure:
                 state = failure == .otherApp ? .otherApp : .system
                 return failure
@@ -105,6 +115,7 @@ public final class FanController {
 
     /// Call about once a second while controlling.
     public func tick(now: Date) {
+        if isReleasePending { release() }
         guard isControlling else { return }
         if now.timeIntervalSince(lastContact) > HelperInfo.contactTimeout {
             release()
@@ -135,17 +146,33 @@ public final class FanController {
     /// Gives every fan back to macOS.
     public func release() {
         let count = Int(smc.number("FNum") ?? 0).clamped(to: 0...9)
-        for index in 0..<count {
-            guard let mode = modeKey(FanKeys(index: index)) else { continue }
-            if smc.number(mode) == 1 { try? smc.write(mode, number: 0) }
+        var held = (0..<count).compactMap { modeKey(FanKeys(index: $0)) }
+        if usedUnlock { held.append("Ftst") }
+        for _ in 0..<3 {
+            held = held.filter { smc.number($0) == 1 }
+            for key in held { try? smc.write(key, number: 0) }
         }
-        if usedUnlock, smc.number("Ftst") == 1 { try? smc.write("Ftst", number: 0) }
+        let hadUnlock = usedUnlock
+        let isStuck = held.contains { smc.number($0) == 1 }
+        releaseAttempts = isStuck ? releaseAttempts + 1 : 0
+        // After this long, whatever holds the fans is more likely another app than a missed write.
+        isReleasePending = isStuck && releaseAttempts < Self.releaseLimit
         forget()
+        if isReleasePending {
+            // Remember, even if this process dies, that the fans still have to go back.
+            marker.isSet = true
+            usedUnlock = hadUnlock
+        }
+    }
+
+    /// Fans that Waft isn't holding may belong to another app, so leave those alone.
+    private func releaseIfControlling() {
+        if isControlling { release() }
     }
 
     public func systemWillSleep() {
         isAsleep = true
-        if isControlling { release() }
+        releaseIfControlling()
         state = .asleep
     }
 
@@ -191,6 +218,7 @@ public final class FanController {
         usedUnlock = true
         for _ in 0..<Int(Self.unlockTimeout / Self.unlockRetry) {
             pause(Self.unlockRetry)
+            waited += Self.unlockRetry
             if (try? smc.write(mode, number: 1)) != nil, smc.number(mode) == 1 { return true }
         }
         return false

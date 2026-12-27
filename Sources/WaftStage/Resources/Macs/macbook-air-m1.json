@@ -1,0 +1,39 @@
+{
+  "name": "MacBook Air 13-inch, M1",
+  "kind": "laptop",
+  "models": ["MacBookAir10,1"],
+  "verified": [],
+  "source": "https://support.apple.com/en-us/111883",
+  "match": ["MacBook Air", "2020"],
+  "shell": {
+    "width": 304.1,
+    "depth": 212.4,
+    "height": 16.1,
+    "cornerRadius": 12,
+    "lid": 4.2,
+    "trackpad": [122, 78],
+    "frontHeight": 3.2
+  },
+  "cover": "top",
+  "outside": { "yaw": 28, "pitch": 20 },
+  "inside": { "yaw": 0, "pitch": 62 },
+  "ports": [
+    { "side": "left", "at": -84, "y": 6.4, "width": 9, "height": 3 },
+    { "side": "left", "at": -68, "y": 6.2, "width": 9, "height": 3 },
+    { "side": "right", "at": -84, "y": 6.2, "width": 4, "height": 4 }
+  ],
+  "parts": [
+    { "id": "board", "kind": "board", "at": [0, 2.4, 0], "size": [244.1, 0.8, 50], "path": [[-118.1, -94.2], [118.1, -94.2], [118.1, -46.2], [-118.1, -46.2]] },
+    { "id": "chip", "kind": "chip", "group": "cpu", "at": [-39.5, 3.2, -69.2], "size": [36, 1.4, 25.9] },
+    { "id": "spreader", "kind": "spreader", "group": "cpu", "at": [36.5, 3.3, -70.2], "size": [82.1, 0.6, 38] },
+    { "id": "pipe", "kind": "pipe", "group": "cpu", "at": [0, 4, 0], "size": [60, 0.6, 14], "path": [[-28.7, -69.2], [6.1, -69.2]] },
+    { "id": "storage", "kind": "storage", "label": "SSD", "group": "storage", "at": [-88.2, 3.2, -70.2], "size": [13, 1.1, 28] },
+    { "id": "battery-1", "kind": "battery", "group": "battery", "at": [-109.8, 2.4, 29], "size": [58.4, 2.2, 126.4] },
+    { "id": "battery-2", "kind": "battery", "group": "battery", "at": [-39.4, 2.4, 29], "size": [75.1, 2.2, 126.4] },
+    { "id": "battery", "kind": "battery", "label": "Battery", "group": "battery", "at": [39.4, 2.4, 29], "size": [75.1, 2.2, 126.4] },
+    { "id": "battery-4", "kind": "battery", "group": "battery", "at": [109.8, 2.4, 29], "size": [58.4, 2.2, 126.4] },
+    { "id": "speaker-left", "kind": "speaker", "at": [-133.1, 2.4, -66.2], "size": [22, 3.4, 50] },
+    { "id": "speaker-right", "kind": "speaker", "at": [133.1, 2.4, -66.2], "size": [22, 3.4, 50] }
+  ],
+  "flows": []
+}

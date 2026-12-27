@@ -20,4 +20,6 @@ fi
 
 command=$1
 shift
+# Plain scripts don't take build flags.
+[[ $command == *.swift ]] && exec swift "$command" "$@"
 exec swift "$command" ${flags[@]+"${flags[@]}"} "$@"

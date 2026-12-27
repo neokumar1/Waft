@@ -191,3 +191,49 @@ import WaftCore
         #expect(rig.controller.state == .waft)
     }
 }
+
+@Suite struct GivingFansBack {
+    @Test func keepsTryingUntilTheHardwareConfirms() {
+        let rig = Rig()
+        rig.set(3000, 3000)
+        rig.smc.ignoredReleases = 9
+        rig.controller.release()
+        #expect(rig.controller.isReleasePending && rig.marker.isSet, "a restart must know the job isn't done")
+        rig.advance(3)
+        #expect(!rig.smc.isManual(0) && !rig.smc.isManual(1))
+        #expect(!rig.controller.isReleasePending && !rig.marker.isSet)
+    }
+
+    @Test func doesNotFightAnotherAppForever() {
+        let rig = Rig()
+        rig.set(3000, 3000)
+        rig.smc.ignoredReleases = .max
+        rig.controller.release()
+        rig.advance(60)
+        #expect(!rig.controller.isReleasePending)
+        let writes = rig.smc.writes.count
+        rig.advance(10)
+        #expect(rig.smc.writes.count == writes)
+    }
+
+    @Test func aSlowUnlockIsNotLostContact() {
+        let smc = FakeSMC(.m4)
+        smc.attemptsUntilUnlocked = 96
+        let rig = Rig(smc)
+        #expect(rig.set(3000, 3000) == .waft)
+        // The request was sent this long ago by the time it succeeds.
+        rig.now.addTimeInterval(rig.waited)
+        rig.advance(2)
+        #expect(rig.controller.isControlling)
+    }
+
+    @Test func aFailedRequestLeavesAnotherAppsFansAlone() {
+        let rig = Rig()
+        rig.smc.values["F0Md"] = 1
+        rig.temperature = nil
+        #expect(rig.set(3000, 3000) == .refused)
+        rig.temperature = 60
+        #expect(rig.controller.setSpeeds([.nan], now: rig.now) == .refused)
+        #expect(rig.smc.isManual(0) && rig.smc.writes.isEmpty)
+    }
+}
