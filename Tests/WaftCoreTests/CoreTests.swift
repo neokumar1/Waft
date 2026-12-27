@@ -1,0 +1,127 @@
+import Foundation
+import Testing
+@testable import WaftCore
+
+@Suite struct Decoding {
+    @Test func readsEachType() {
+        #expect(SMCValue(type: "flt ", bytes: [0x00, 0x00, 0x48, 0x42]).number == 50)
+        #expect(SMCValue(type: "ui8 ", bytes: [2]).number == 2)
+        #expect(SMCValue(type: "ui16", bytes: [0x01, 0x02]).number == 513)
+        #expect(SMCValue(type: "ioft", bytes: [0, 0x80, 0x32, 0, 0, 0, 0, 0]).number == 50.5)
+    }
+
+    @Test func ignoresUnusableValues() {
+        #expect(SMCValue(type: "flt ", bytes: [0, 0, 0xC0, 0x7F]).number == nil)
+        #expect(SMCValue(type: "flt ", bytes: [0]).number == nil)
+        #expect(SMCValue(type: "ch8*", bytes: [1, 2, 3, 4]).number == nil)
+    }
+
+    @Test func roundTrips() {
+        let float = SMCValue(type: "flt ", bytes: [0, 0, 0, 0])
+        #expect(float.replacing(with: 3200)?.number == 3200)
+        #expect(float.replacing(with: .nan) == nil)
+        #expect(SMCValue(type: "ui8 ", bytes: [0]).replacing(with: 256) == nil)
+    }
+
+    @Test func namesKeys() {
+        for (text, isValid) in [("F0Tg", true), ("toolong", false), ("", false)] {
+            #expect(FourCC(text)?.description == (isValid ? text : nil))
+        }
+    }
+}
+
+@Suite struct Curve {
+    @Test func risesBetweenPoints() {
+        let curve = FanCurve.standard
+        #expect(curve.speed(at: 20) == 0)
+        #expect(abs(curve.speed(at: 60) - 0.175) < 0.0001)
+        #expect(curve.speed(at: 88) == 1)
+        #expect(curve.speed(at: 120) == 1)
+        let speeds = stride(from: 20.0, through: 110, by: 1).map(curve.speed)
+        #expect(zip(speeds, speeds.dropFirst()).allSatisfy { $0 <= $1 })
+    }
+
+    @Test func pointsCannotCrossOrLeaveTheChart() {
+        var curve = FanCurve.standard
+        curve.move(1, temperature: 200, speed: 5)
+        #expect(curve.points[1].temperature == 85 && curve.points[1].speed == 1)
+        curve.move(0, temperature: -10, speed: -1)
+        #expect(curve.points[0].temperature == 30 && curve.points[0].speed == 0)
+        curve.move(2, temperature: 0, speed: 0)
+        #expect(curve.points[2].temperature == 88 && curve.points[2].speed == 1)
+    }
+
+    @Test func smootherRisesFasterThanItFalls() {
+        var up = FanSmoother(), down = FanSmoother()
+        _ = up.update(target: 0, elapsed: 0)
+        _ = down.update(target: 1, elapsed: 0)
+        let rise = up.update(target: 1, elapsed: 2)
+        let fall = 1 - down.update(target: 0, elapsed: 2)
+        #expect(rise > fall * 3)
+        for _ in 0..<200 { _ = down.update(target: 0, elapsed: 2) }
+        #expect(down.update(target: 0, elapsed: 2) == 0)
+    }
+}
+
+@Suite struct Identity {
+    private func mac(_ name: String, chip: String, fans: Int, color: Int?) -> MacIdentity {
+        MacIdentity(computerName: "Test", marketingName: name, modelIdentifier: "Mac14,2", chip: chip,
+                    cpuCores: 8, gpuCores: 10, memoryGB: 16, fanCount: fans, colorCode: color)
+    }
+
+    @Test func describesFansAndYear() {
+        let air = mac("MacBook Air (13-inch, M2, 2022)", chip: "M2", fans: 0, color: 8)
+        #expect(air.fanSummary == "Fanless" && air.year == 2022 && air.chipGeneration == 2)
+        #expect(air.deviceModelCodes == ["Mac14,2@ECOLOR=8", "Mac14,2"])
+        #expect(mac("Mac Studio", chip: "M3 Ultra", fans: 2, color: nil).fanSummary == "2 fans")
+        #expect(mac("Mac", chip: "M12 Pro", fans: 1, color: nil).chipGeneration == 12)
+    }
+
+    @Test func decodesTheEnclosureColour() {
+        #expect(MacIdentity.decodeHousingColor(Data([1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0])) == 1)
+        #expect(MacIdentity.decodeHousingColor(Data()) == nil)
+        #expect(MacIdentity.decodeHousingColor(Data([0, 0, 0, 0])) == nil)
+    }
+
+    @Test func readsThisMac() throws {
+        let mac = MacIdentity.current(smc: try? SMCConnection())
+        #expect(!mac.computerName.isEmpty && mac.cpuCores > 0 && mac.memoryGB > 0)
+    }
+}
+
+@Suite struct Sensors {
+    @Test(arguments: ["M1", "M2 Pro", "M3 Max", "M4", "M5 Ultra", "M6", "A18 Pro"])
+    func tablesHaveValidUniqueKeys(chip: String) {
+        let sensors = SensorCatalog.named(chip: chip)
+        #expect(Set(sensors.map(\.key)).count == sensors.count)
+        #expect(sensors.contains { $0.group == .cpu } && sensors.contains { $0.group == .gpu })
+    }
+
+    @Test func unknownChipsStillGroupCoreSensors() {
+        let sensors = SensorCatalog.resolve(present: ["Tp99", "Tg42", "Tz00"], chip: "M99")
+        #expect(sensors.map(\.group) == [.cpu, .gpu, .other])
+        #expect(sensors.allSatisfy { !$0.isNamed })
+    }
+
+    @Test func knownChipsKeepUnknownKeysInOther() {
+        let sensors = SensorCatalog.resolve(present: ["Tp01", "Tg05", "Tp02"], chip: "M1 Max")
+        #expect(sensors.last == Sensor(key: "Tp02", name: "Tp02", group: .other, isNamed: false))
+    }
+}
+
+@Suite struct HistoryTests {
+    @Test func keepsOneHour() {
+        var history = History()
+        let start = Date(timeIntervalSinceReferenceDate: 0)
+        for second in stride(from: 0.0, through: 7200, by: 2) {
+            history.append(Sample(date: start + second, cpu: 50, gpu: nil, fanRPM: [1500], watts: 10))
+        }
+        #expect(history.samples.count <= 1832 && history.samples.count >= 1800)
+    }
+
+    @Test func exportsCSV() {
+        var history = History()
+        history.append(Sample(date: Date(timeIntervalSince1970: 0), cpu: 51.25, gpu: nil, fanRPM: [1500, 1600], watts: 12))
+        #expect(history.csv == "Time,CPU °C,GPU °C,Fan 1 rpm,Fan 2 rpm,Power W\n1970-01-01T00:00:00Z,51.2,,1500,1600,12.0\n")
+    }
+}

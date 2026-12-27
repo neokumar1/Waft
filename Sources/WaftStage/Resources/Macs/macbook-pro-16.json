@@ -1,0 +1,47 @@
+{
+  "name": "MacBook Pro 16-inch",
+  "kind": "laptop",
+  "models": ["MacBookPro18,1", "MacBookPro18,2", "Mac14,6", "Mac14,10", "Mac15,7", "Mac15,9", "Mac15,11", "Mac16,5", "Mac16,7", "Mac17,6", "Mac17,8"],
+  "verified": [],
+  "source": "https://support.apple.com/en-us/121554",
+  "match": ["MacBook Pro", "16-inch"],
+  "shell": { "width": 355.7, "depth": 248.1, "height": 16.8, "cornerRadius": 13, "lid": 4.6, "trackpad": [160, 100], "notch": true, "speakerGrilles": true },
+  "cover": "top",
+  "outside": { "yaw": 28, "pitch": 20 },
+  "inside": { "yaw": 0, "pitch": 62 },
+  "ports": [
+    { "side": "left", "at": -92, "y": 7.6, "width": 19, "height": 3.4 },
+    { "side": "left", "at": -68, "y": 7.6, "width": 9, "height": 3 },
+    { "side": "left", "at": -52, "y": 7.6, "width": 9, "height": 3 },
+    { "side": "left", "at": -36, "y": 7.6, "width": 4, "height": 4 },
+    { "side": "right", "at": -88, "y": 7.6, "width": 15, "height": 5 },
+    { "side": "right", "at": -66, "y": 7.6, "width": 9, "height": 3 },
+    { "side": "right", "at": -40, "y": 7.6, "width": 25, "height": 2.4 }
+  ],
+  "parts": [
+    { "id": "board", "kind": "board", "at": [0, 3, 0], "size": [336, 1, 110],
+      "path": [[-168, -112], [168, -112], [168, -28], [92, -28], [84, -14], [-84, -14], [-92, -28], [-168, -28]] },
+    { "id": "chip", "kind": "chip", "group": "cpu", "at": [0, 4, -62], "size": [58, 2.4, 44] },
+    { "id": "pipe-back", "kind": "pipe", "group": "cpu", "at": [0, 6.7, 0], "size": [300, 1.6, 8],
+      "path": [[-142, -112], [-60, -112], [-38, -90], [38, -90], [60, -112], [142, -112]] },
+    { "id": "fan-left", "kind": "fan", "label": "Left Fan", "fan": 0, "at": [-104, 2.6, -66], "size": [70, 6.4, 70] },
+    { "id": "fan-right", "kind": "fan", "label": "Right Fan", "fan": 1, "at": [104, 2.6, -66], "size": [70, 6.4, 70] },
+    { "id": "fins-left", "kind": "fins", "group": "cpu", "at": [-104, 2.6, -112], "size": [78, 5, 12] },
+    { "id": "fins-right", "kind": "fins", "group": "cpu", "at": [104, 2.6, -112], "size": [78, 5, 12] },
+    { "id": "storage", "kind": "storage", "label": "SSD", "group": "storage", "at": [50, 4, -30], "size": [44, 1.4, 13] },
+    { "id": "battery-1", "kind": "battery", "group": "battery", "at": [-117, 2.6, 24], "size": [62, 6, 84] },
+    { "id": "battery-2", "kind": "battery", "group": "battery", "at": [-42, 2.6, 24], "size": [80, 6, 64] },
+    { "id": "battery", "kind": "battery", "label": "Battery", "group": "battery", "at": [42, 2.6, 24], "size": [80, 6, 64] },
+    { "id": "battery-4", "kind": "battery", "group": "battery", "at": [117, 2.6, 24], "size": [62, 6, 84] },
+    { "id": "battery-5", "kind": "battery", "group": "battery", "at": [-42, 2.6, 87], "size": [80, 4.4, 56] },
+    { "id": "battery-6", "kind": "battery", "group": "battery", "at": [42, 2.6, 87], "size": [80, 4.4, 56] },
+    { "id": "speaker-left", "kind": "speaker", "at": [-128, 2.6, 94], "size": [78, 5.5, 44] },
+    { "id": "speaker-right", "kind": "speaker", "at": [128, 2.6, 94], "size": [78, 5.5, 44] }
+  ],
+  "flows": [
+    { "role": "intake", "fan": 0, "width": 46, "path": [[-275, 10, 30], [-215, 7, -10], [-165, 6, -44], [-108, 8, -64]] },
+    { "role": "intake", "fan": 1, "width": 46, "path": [[275, 10, 30], [215, 7, -10], [165, 6, -44], [108, 8, -64]] },
+    { "role": "exhaust", "fan": 0, "width": 66, "path": [[-104, 8, -90], [-112, 8, -122], [-160, 34, -168], [-235, 92, -200], [-300, 150, -215]] },
+    { "role": "exhaust", "fan": 1, "width": 66, "path": [[104, 8, -90], [112, 8, -122], [160, 34, -168], [235, 92, -200], [300, 150, -215]] }
+  ]
+}

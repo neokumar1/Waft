@@ -1,0 +1,74 @@
+// Renders Macs to PNG files: WaftRender <folder> [name filter]
+
+import AppKit
+import CoreImage
+import Metal
+import WaftCore
+import WaftStage
+
+@MainActor
+func snapshot(_ stage: MacStage, size: Int, to url: URL) async throws {
+    guard let device = MTLCreateSystemDefaultDevice() else { throw CocoaError(.featureUnsupported) }
+    let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm_srgb, width: size * 8 / 5, height: size, mipmapped: false)
+    descriptor.usage = [.renderTarget, .shaderRead]
+    descriptor.storageMode = .shared
+    guard let texture = device.makeTexture(descriptor: descriptor) else { throw CocoaError(.featureUnsupported) }
+    for _ in 0..<3 {
+        stage.step(1.0 / 60)
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            do { try stage.render(to: texture, dt: 1.0 / 60) { done.resume() } } catch { done.resume() }
+        }
+    }
+    let space = CGColorSpace(name: CGColorSpace.sRGB)!
+    let bytes = texture.width * 4
+    var data = Data(count: bytes * texture.height)
+    data.withUnsafeMutableBytes {
+        texture.getBytes($0.baseAddress!, bytesPerRow: bytes, from: MTLRegionMake2D(0, 0, texture.width, texture.height), mipmapLevel: 0)
+    }
+    let info = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue).union(.byteOrder32Little)
+    let render = CGImage(width: texture.width, height: texture.height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: bytes, space: space,
+                         bitmapInfo: info, provider: CGDataProvider(data: data as CFData)!, decode: nil, shouldInterpolate: false, intent: .defaultIntent)!
+    let canvas = CGContext(data: nil, width: texture.width, height: texture.height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                           bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    let frame = CGRect(x: 0, y: 0, width: texture.width, height: texture.height)
+    canvas.draw(render, in: frame)
+    let png = NSBitmapImageRep(cgImage: canvas.makeImage()!).representation(using: .png, properties: [:])!
+    try png.write(to: url)
+}
+
+let arguments = CommandLine.arguments
+guard arguments.count > 1 else {
+    print("Usage: WaftRender <folder> [name filter]")
+    exit(EXIT_FAILURE)
+}
+let folder = URL(filePath: arguments[1])
+let filter = arguments.count > 2 ? arguments[2] : ""
+
+Task { @MainActor in
+    do {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for body in MacBodies.all where filter.isEmpty || body.name.contains(filter) {
+            let stage = try await MacStage(body: body, finish: .matching(artwork: "-silver"), chip: "M1 Max", fanCount: body.fanCount)
+            stage.reading = StageReading(
+                temperatures: [.cpu: 78, .gpu: 64, .memory: 55, .battery: 33, .storage: 41],
+                fans: (0..<body.fanCount).map { Fan(id: $0, rpm: 3600, minimum: 1500, maximum: 5500) }, watts: 45)
+            let name = body.name.replacingOccurrences(of: " ", with: "-").lowercased()
+            stage.background = CGColor(srgbRed: 0.95, green: 0.95, blue: 0.96, alpha: 1)
+            for _ in 0..<90 { stage.step(1.0 / 30) }
+            try await snapshot(stage, size: 900, to: folder.appending(path: "\(name)-outside.png"))
+            stage.goInside()
+            for _ in 0..<120 { stage.step(1.0 / 30) }
+            try await snapshot(stage, size: 900, to: folder.appending(path: "\(name)-inside.png"))
+            stage.background = CGColor(srgbRed: 0.11, green: 0.11, blue: 0.12, alpha: 1)
+            stage.goHome()
+            for _ in 0..<120 { stage.step(1.0 / 30) }
+            try await snapshot(stage, size: 900, to: folder.appending(path: "\(name)-dark.png"))
+            print("\(body.name): rendered")
+        }
+        exit(EXIT_SUCCESS)
+    } catch {
+        print("Failed: \(error)")
+        exit(EXIT_FAILURE)
+    }
+}
+RunLoop.main.run()
