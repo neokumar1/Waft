@@ -1,13 +1,103 @@
 import Foundation
 import RealityKit
 
+/// All the air in one Mac.
+///
+/// RealityKit does some bookkeeping for every mesh that changes, which costs far more than
+/// working out the air itself. So every flow shares one mesh, as a part with its own bounds,
+/// and nothing is moved unless the camera is.
+@MainActor
+final class Air {
+    let entity = ModelEntity()
+    let flows: [Airflow]
+    private let mesh: LowLevelMesh
+    /// Where each flow's strands start in the mesh.
+    private let starts: [Int]
+    private var shown: [Bool]
+    private var eye: SIMD3<Float>?
+
+    init?(_ flows: [Airflow]) {
+        let strands = flows.map(\.strandCount)
+        guard !flows.isEmpty, let mesh = try? Self.makeMesh(strands: strands.reduce(0, +)), let resource = try? MeshResource(from: mesh) else { return nil }
+        self.flows = flows
+        self.mesh = mesh
+        starts = strands.indices.map { strands[..<$0].reduce(0, +) }
+        shown = flows.map { _ in false }
+        entity.components.set(ModelComponent(mesh: resource, materials: []))
+        entity.isEnabled = false
+    }
+
+    func paint(_ material: UnlitMaterial) { entity.model?.materials = [material] }
+
+    /// Draws every flow as it is now, seen from `eye`.
+    func update(eye: SIMD3<Float>) {
+        let visible = flows.map(\.isVisible)
+        if visible != shown {
+            shown = visible
+            mesh.parts.replaceAll(flows.indices.filter { visible[$0] }.map { index in
+                .init(indexOffset: starts[index] * Self.indicesPerStrand * MemoryLayout<UInt32>.stride,
+                      indexCount: flows[index].strandCount * Self.indicesPerStrand, topology: .triangle, bounds: flows[index].bounds)
+            })
+            entity.isEnabled = visible.contains(true)
+            self.eye = nil
+        }
+        guard entity.isEnabled else { return }
+        let drawn = zip(flows, starts).filter { $0.0.isVisible }
+        if self.eye != eye {
+            self.eye = eye
+            mesh.replaceUnsafeMutableBytes(bufferIndex: 0) { raw in
+                let positions = raw.bindMemory(to: SIMD3<Float>.self)
+                for (flow, start) in drawn { flow.place(in: positions, from: start * Airflow.samples * 3, eye: eye) }
+            }
+        }
+        mesh.replaceUnsafeMutableBytes(bufferIndex: 1) { raw in
+            let looks = raw.bindMemory(to: SIMD2<Float>.self)
+            for (flow, start) in drawn { flow.light(in: looks, from: start * Airflow.samples * 3) }
+        }
+    }
+
+    private static let indicesPerStrand = (Airflow.samples - 1) * 24
+
+    private static func makeMesh(strands: Int) throws -> LowLevelMesh {
+        var indices: [UInt32] = []
+        indices.reserveCapacity(strands * indicesPerStrand)
+        for strand in 0..<strands {
+            for step in 0..<(Airflow.samples - 1) {
+                let a = UInt32((strand * Airflow.samples + step) * 3), b = a + 3
+                for side in 0...1 as ClosedRange<UInt32> {
+                    let quad = [a + side, a + side + 1, b + side, b + side + 1]
+                    // Both sides, because a ribbon can turn over as it bends.
+                    indices += [quad[0], quad[1], quad[3], quad[0], quad[3], quad[2]]
+                    indices += [quad[0], quad[3], quad[1], quad[0], quad[2], quad[3]]
+                }
+            }
+        }
+        var descriptor = LowLevelMesh.Descriptor()
+        descriptor.vertexCapacity = strands * Airflow.samples * 3
+        descriptor.indexCapacity = indices.count
+        descriptor.indexType = .uint32
+        // Two buffers, because brightness changes on every frame and positions only with the camera.
+        descriptor.vertexAttributes = [
+            .init(semantic: .position, format: .float3, layoutIndex: 0, offset: 0),
+            .init(semantic: .uv0, format: .float2, layoutIndex: 1, offset: 0),
+        ]
+        descriptor.vertexLayouts = [
+            .init(bufferIndex: 0, bufferStride: MemoryLayout<SIMD3<Float>>.stride),
+            .init(bufferIndex: 1, bufferStride: MemoryLayout<SIMD2<Float>>.stride),
+        ]
+        let mesh = try LowLevelMesh(descriptor: descriptor)
+        mesh.replaceUnsafeMutableIndices { raw in indices.withUnsafeBytes { raw.copyMemory(from: $0) } }
+        return mesh
+    }
+}
+
 /// Fine strands of moving air, in the manner of Apple's own films: short and dense where air
 /// is drawn into a vent, neat and parallel through the machine, wound around each fan, and
 /// a fast spray where it leaves. Illustrative: the shapes come from the body file, the speed
 /// and amount from the fan and the colour from the temperature.
 ///
-/// Each flow is one mesh. Its strands never change shape, so a frame only has to update
-/// how bright each point is and turn the ribbons towards the camera.
+/// The strands never change shape. Only how bright each point is does, and which way the
+/// ribbons face.
 @MainActor
 final class Airflow {
     static let samples = 22
@@ -27,19 +117,18 @@ final class Airflow {
         var heat: Float, warming: Float
     }
 
-    private struct Vertex {
-        var position: SIMD3<Float> = .zero
-        var uv: SIMD2<Float> = .zero
-    }
-
     let flow: MacBody.Flow
     /// Air that never leaves the machine.
     var isInside: Bool { flow.shape != .slot && flow.shape != .ring }
-    let entity = ModelEntity()
-    private let mesh: LowLevelMesh
+    /// The renderer sorts see-through things by their bounds, so these have to be honest.
+    let bounds: BoundingBox
     private let strands: [Strand]
     private let points: [Point]
     private var travelled: Float = 0
+    private var level: Float = 0, warmth: Float = 0, opacity: Float = 1
+
+    var strandCount: Int { strands.count }
+    var isVisible: Bool { level > 0.004 }
 
     /// - Parameters:
     ///   - clockwise: Which way the fan turns, seen from its inlet.
@@ -89,61 +178,65 @@ final class Airflow {
                                     heat: heat, warming: warming))
             }
         }
-        // The renderer sorts see-through things by their bounds, so these have to be honest.
-        var bounds = points.reduce(BoundingBox()) { $0.union($1.place) }
-        bounds = BoundingBox(min: bounds.min - 0.004, max: bounds.max + 0.004)
-        guard !strands.isEmpty, let mesh = try? Self.makeMesh(strands: strands.count, bounds: bounds),
-              let resource = try? MeshResource(from: mesh) else { return nil }
+        guard !strands.isEmpty else { return nil }
+        let tight = points.reduce(BoundingBox()) { $0.union($1.place) }
+        bounds = BoundingBox(min: tight.min - 0.004, max: tight.max + 0.004)
         self.flow = flow
-        self.mesh = mesh
         self.strands = strands
         self.points = points
-        entity.components.set(ModelComponent(mesh: resource, materials: []))
-        entity.isEnabled = false
     }
-
-    func paint(_ material: UnlitMaterial) { entity.model?.materials = [material] }
 
     /// - Parameters:
     ///   - level: 0 when the fan is stopped, 1 at full speed.
     ///   - warmth: How hot the leaving air is, from 0 to 1.
     ///   - opacity: Below 1 while something behind this air is being looked at.
-    func update(level: Float, warmth: Float, opacity: Float = 1, eye: SIMD3<Float>, dt: Float) {
-        let isVisible = level > 0.004
-        if entity.isEnabled != isVisible { entity.isEnabled = isVisible }
-        guard isVisible else { return }
+    func update(level: Float, warmth: Float, opacity: Float = 1, dt: Float) {
+        self.level = level
+        self.warmth = warmth
+        self.opacity = opacity
         // Metres per second on the model. Slow enough to follow by eye, even at full speed.
-        travelled += dt * (0.02 + (flow.role == .exhaust ? 0.20 : 0.13) * level)
+        if isVisible { travelled += dt * (0.02 + (flow.role == .exhaust ? 0.20 : 0.13) * level) }
+    }
+
+    /// Turns the ribbons towards the camera. Each point is three vertices, side by side.
+    func place(in positions: UnsafeMutableBufferPointer<SIMD3<Float>>, from start: Int, eye: SIMD3<Float>) {
+        for (index, point) in points.enumerated() {
+            let facing = cross(point.along, eye - point.place)
+            let size = simd_length(facing)
+            let reach = size > 0.0001 ? facing * (point.reach / size) : .zero
+            let at = start + index * 3
+            positions[at] = point.place - reach
+            positions[at + 1] = point.place
+            positions[at + 2] = point.place + reach
+        }
+    }
+
+    /// How bright and how warm each point is, which is also where to look in the strand texture.
+    func light(in looks: UnsafeMutableBufferPointer<SIMD2<Float>>, from start: Int) {
         // Long streaks running along a faint, steady line.
         let wavelength: Float = 0.052
         let arriving = Self.smooth(level / 0.06), force = (0.72 + 0.28 * level) * opacity
         let count = Self.samples
         points.withUnsafeBufferPointer { points in
-            mesh.replaceUnsafeMutableBytes(bufferIndex: 0) { raw in
-                let vertices = raw.bindMemory(to: Vertex.self)
-                for (index, strand) in strands.enumerated() {
-                    let present = Self.smooth((level + 0.12 - strand.joins) / 0.2) * arriving * force
-                    let start = index * count
-                    let shift = strand.offset - travelled * strand.pace / wavelength
-                    let step = strand.length / wavelength / Float(count - 1)
-                    for sample in 0..<count {
-                        let point = points[start + sample]
-                        var strength: Float = 0
-                        if present > 0.001 {
-                            let place = Float(sample) * step + shift
-                            let wave = place - place.rounded(.down)
-                            let streak = strand.isGlow ? 0.7 : Self.smooth(wave / 0.7) * Self.smooth((1 - wave) / 0.3)
-                            strength = present * point.solid * (0.42 + 0.58 * streak)
-                        }
-                        let facing = cross(point.along, eye - point.place)
-                        let size = simd_length(facing)
-                        let reach = size > 0.0001 ? facing * (point.reach / size) : .zero
-                        let heat = min(point.heat + point.warming * warmth, 0.98)
-                        let at = (start + sample) * 3
-                        vertices[at] = Vertex(position: point.place - reach, uv: [0.02, heat])
-                        vertices[at + 1] = Vertex(position: point.place, uv: [max(strength, 0.02), heat])
-                        vertices[at + 2] = Vertex(position: point.place + reach, uv: [0.02, heat])
+            for (index, strand) in strands.enumerated() {
+                let present = Self.smooth((level + 0.12 - strand.joins) / 0.2) * arriving * force
+                let first = index * count
+                let shift = strand.offset - travelled * strand.pace / wavelength
+                let step = strand.length / wavelength / Float(count - 1)
+                for sample in 0..<count {
+                    let point = points[first + sample]
+                    var strength: Float = 0
+                    if present > 0.001 {
+                        let place = Float(sample) * step + shift
+                        let wave = place - place.rounded(.down)
+                        let streak = strand.isGlow ? 0.7 : Self.smooth(wave / 0.7) * Self.smooth((1 - wave) / 0.3)
+                        strength = present * point.solid * (0.42 + 0.58 * streak)
                     }
+                    let heat = min(point.heat + point.warming * warmth, 0.98)
+                    let at = start + (first + sample) * 3
+                    looks[at] = [0.02, heat]
+                    looks[at + 1] = [max(strength, 0.02), heat]
+                    looks[at + 2] = [0.02, heat]
                 }
             }
         }
@@ -276,35 +369,6 @@ final class Airflow {
     private static func smooth(_ value: Float) -> Float {
         let t = min(max(value, 0), 1)
         return t * t * (3 - 2 * t)
-    }
-
-    private static func makeMesh(strands: Int, bounds: BoundingBox) throws -> LowLevelMesh {
-        var indices: [UInt32] = []
-        indices.reserveCapacity(strands * (samples - 1) * 24)
-        for strand in 0..<strands {
-            for step in 0..<(samples - 1) {
-                let a = UInt32((strand * samples + step) * 3), b = a + 3
-                for side in 0...1 as ClosedRange<UInt32> {
-                    let quad = [a + side, a + side + 1, b + side, b + side + 1]
-                    // Both sides, because a ribbon can turn over as it bends.
-                    indices += [quad[0], quad[1], quad[3], quad[0], quad[3], quad[2]]
-                    indices += [quad[0], quad[3], quad[1], quad[0], quad[2], quad[3]]
-                }
-            }
-        }
-        var descriptor = LowLevelMesh.Descriptor()
-        descriptor.vertexCapacity = strands * samples * 3
-        descriptor.indexCapacity = indices.count
-        descriptor.indexType = .uint32
-        descriptor.vertexAttributes = [
-            .init(semantic: .position, format: .float3, offset: 0),
-            .init(semantic: .uv0, format: .float2, offset: MemoryLayout<Vertex>.offset(of: \.uv) ?? 16),
-        ]
-        descriptor.vertexLayouts = [.init(bufferIndex: 0, bufferStride: MemoryLayout<Vertex>.stride)]
-        let mesh = try LowLevelMesh(descriptor: descriptor)
-        mesh.replaceUnsafeMutableIndices { raw in raw.copyBytes(from: indices.withUnsafeBytes { Array($0) }) }
-        mesh.parts.replaceAll([.init(indexCount: indices.count, topology: .triangle, bounds: bounds)])
-        return mesh
     }
 
     /// Evenly spaced points on a smooth curve through the given ones.

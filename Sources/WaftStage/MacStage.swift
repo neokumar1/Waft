@@ -28,8 +28,10 @@ public struct StageLabel: Identifiable, Equatable, Sendable {
 public enum StageMotion: Comparable, Sendable {
     /// Nothing. Drawing can stop.
     case still
-    /// Slow ambient movement, which looks the same at half the frame rate.
-    case ambient
+    /// Air and fans at the speeds of everyday use, which hardly change between frames.
+    case gentle
+    /// Air and fans at high speed.
+    case brisk
     /// The camera, or fans too fast for a low frame rate.
     case full
 }
@@ -54,7 +56,7 @@ public final class MacStage {
     private let renderer: RealityRenderer
     private let camera = PerspectiveCamera()
     private let builder: MacBuilder
-    private var flows: [Airflow] = []
+    private let air: Air?
     private var airOnDark: UnlitMaterial?
     private var airOnLight: UnlitMaterial?
     private var isOnDark: Bool?
@@ -119,14 +121,13 @@ public final class MacStage {
         case .display: 1.5
         case .tower: 2.2
         }
-        for (index, flow) in body.flows.enumerated() where (flow.fan ?? 0) < fanCount {
+        air = Air(body.flows.enumerated().filter { ($0.element.fan ?? 0) < fanCount }.compactMap { index, flow in
             let clockwise = body.parts.first { $0.fan == flow.fan && $0.fan != nil }?.clockwise ?? true
-            guard let airflow = Airflow(flow: flow, clockwise: clockwise, scale: thickness, seed: UInt64(index + 1)) else { continue }
-            builder.root.addChild(airflow.entity)
-            flows.append(airflow)
-        }
+            return Airflow(flow: flow, clockwise: clockwise, scale: thickness, seed: UInt64(index + 1))
+        })
 
-        if !flows.isEmpty {
+        if let air {
+            builder.root.addChild(air.entity)
             airOnLight = Textures.airOnLight.map { MacBuilder.decal($0) }
             // On a dark background strands add their light together, as they do on film.
             var adding = UnlitMaterial.Program.Descriptor()
@@ -181,7 +182,7 @@ public final class MacStage {
         isOnDark = isDark
         renderer.lighting.intensityExponent = isDark ? -1.05 : -0.45
         guard let material = isDark ? airOnDark : airOnLight else { return }
-        for flow in flows { flow.paint(material) }
+        air?.paint(material)
     }
 
     private static func interiorCenter(_ body: MacBody) -> SIMD3<Float> {
@@ -277,8 +278,10 @@ public final class MacStage {
                 fan.angle -= turnsPerSecond * 2 * .pi * dt * fan.direction
                 fan.angle.formTruncatingRemainder(dividingBy: 2 * .pi)
                 fan.rotor.orientation = simd_quatf(angle: fan.angle, axis: [0, 1, 0])
-                // Keep each step at 30 fps well under the gap between two blades.
-                motion = max(motion, turnsPerSecond / 30 * Float(MacBuilder.blades) > 0.33 ? .full : .ambient)
+                // Blades seem to turn backwards unless each frame moves them well under the gap
+                // between two. A third of it is safe, so 10 a second needs 30 frames, and 5 needs 15.
+                let gapsPerSecond = turnsPerSecond * Float(MacBuilder.blades)
+                motion = max(motion, gapsPerSecond > 10 ? .full : gapsPerSecond > 5 ? .brisk : .gentle)
             }
             let blur = min(max(rpm / Float(max(state.maximum, 1)), 0), 1) * 0.45
             let bucket = (blur * 40).rounded() / 40
@@ -295,20 +298,22 @@ public final class MacStage {
     }
 
     private func moveAir(_ dt: Float) -> StageMotion {
+        guard let air else { return .still }
         var motion = StageMotion.still
         let chip = max(reading.temperatures[.cpu] ?? 40, reading.temperatures[.gpu] ?? 40)
         // Air leaves cooler than the chip, and warmer the harder the Mac is working.
         let load = min(max((reading.watts ?? 15) / 90, 0), 1)
         let exhaust = 30 + (chip - 30) * (0.62 + 0.3 * load)
         let warmth = Float(min(max((exhaust - 34) / 44, 0), 1))
-        for airflow in flows {
+        for airflow in air.flows {
             guard let fan = reading.fans.first(where: { $0.id == airflow.flow.fan ?? 0 }) else { continue }
             let level = min((shownRPM[fan.id] ?? 0) / Float(max(fan.maximum, 1)), 1)
             // Nothing inside can be seen while the case is solid.
             airflow.update(level: airflow.isInside && rig.openness == 0 ? 0 : level, warmth: warmth, opacity: airflow.isInside ? 1 - 0.85 * veil : 1,
-                           eye: rig.position, dt: reduceMotion ? 0 : dt)
-            if level > 0.004, !reduceMotion { motion = .ambient }
+                           dt: reduceMotion ? 0 : dt)
+            if level > 0.004, !reduceMotion { motion = max(motion, level > 0.5 ? .brisk : .gentle) }
         }
+        air.update(eye: rig.position)
         return motion
     }
 

@@ -95,10 +95,15 @@ final class StageNSView: NSView {
 
     private var isVisible: Bool { DebugState.isOn || window?.occlusionState.contains(.visible) == true }
 
-    /// 60 frames a second while you're moving the Mac, 30 for the air, and 20 when
-    /// you're working in another app.
+    /// 60 frames a second while you're moving the Mac. For the air, only as many as its speed
+    /// needs, and fewer while you're working in another app.
     private func setFrameRate(for motion: StageMotion) {
-        let rate: Float = motion == .full ? (savesPower ? 30 : 60) : (window?.isMainWindow == true ? 30 : 20)
+        let isInFront = window?.isMainWindow == true || DebugState.shows("front")
+        let rate: Float = switch motion {
+        case .full: savesPower ? 30 : 60
+        case .brisk: isInFront ? 30 : 20
+        case .gentle, .still: isInFront ? 20 : 15
+        }
         guard link?.preferredFrameRateRange.preferred != rate else { return }
         link?.preferredFrameRateRange = CAFrameRateRange(minimum: rate / 2, maximum: rate, preferred: rate)
     }

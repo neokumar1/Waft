@@ -295,7 +295,10 @@ private extension NotebookBase {
         stage.reading.fans = (0..<2).map { Fan(id: $0, rpm: 1500, minimum: 1500, maximum: 5500) }
         #expect(stage.step(0.03) == .full, "speeding up deserves the full frame rate")
         for _ in 0..<150 { stage.step(0.03) }
-        #expect(stage.step(0.03) == .ambient)
+        #expect(stage.step(0.03) == .gentle, "everyday speeds need few frames")
+        stage.reading.fans = (0..<2).map { Fan(id: $0, rpm: 5500, minimum: 1500, maximum: 5500) }
+        for _ in 0..<250 { stage.step(0.03) }
+        #expect(stage.step(0.03) == .brisk)
         stage.orbit(dx: 40, dy: 0)
         #expect(stage.step(0.03) == .full)
         stage.reduceMotion = true
