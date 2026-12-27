@@ -98,6 +98,10 @@ struct IdentityHeader: View {
                     .padding(.top, 3)
                 }
             }
+            // Clears the air behind the words. Invisible otherwise, because it matches the window.
+            .background {
+                Color(nsColor: .windowBackgroundColor).opacity(0.9).padding(.horizontal, -14).padding(.vertical, -8).blur(radius: 16)
+            }
             .accessibilityElement(children: .combine)
             .allowsHitTesting(false)
         }

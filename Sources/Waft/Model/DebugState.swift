@@ -6,7 +6,7 @@ import Foundation
 ///     open -n build/Waft.app --env WAFT_SHOW=inside,smart
 ///
 /// Words: inside, inspector, settings, prompt, system, smart, manual, max, dark,
-/// private (hides the computer's name), menubar (no window), menu (the menu's contents in a window), cards (every part's details) and closes (shuts the window after six seconds).
+/// air (draws the fans at full speed), private (hides the computer's name), menubar (no window), menu (the menu's contents in a window), cards (every part's details) and closes (shuts the window after six seconds).
 enum DebugState {
     #if DEBUG
     private static let words = Set((ProcessInfo.processInfo.environment["WAFT_SHOW"] ?? "").split(separator: ",").map(String.init))

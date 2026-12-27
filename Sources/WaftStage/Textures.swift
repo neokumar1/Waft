@@ -19,11 +19,17 @@ enum Textures {
     }
 
     /// Colours for moving air. Left to right is how solid it is, bottom to top how warm.
-    static let air: TextureResource? = {
-        let stops: [(CGFloat, SIMD3<Double>)] = [
-            (0, [0.20, 0.52, 0.98]), (0.18, [0.42, 0.56, 0.96]), (0.36, [0.86, 0.56, 0.66]),
-            (0.55, [0.98, 0.62, 0.30]), (0.78, [0.97, 0.42, 0.20]), (1, [0.90, 0.20, 0.17]),
-        ]
+    /// Bright on a dark background, where strands add light. Deeper on a light one, where they can't.
+    static let airOnDark = air([
+        (0, [0.10, 0.50, 1.00]), (0.22, [0.36, 0.52, 1.00]), (0.42, [0.78, 0.62, 0.92]),
+        (0.62, [1.00, 0.48, 0.42]), (0.80, [1.00, 0.33, 0.28]), (1, [1.00, 0.20, 0.18]),
+    ])
+    static let airOnLight = air([
+        (0, [0.05, 0.42, 0.98]), (0.22, [0.27, 0.42, 0.96]), (0.42, [0.66, 0.46, 0.86]),
+        (0.62, [0.95, 0.40, 0.38]), (0.80, [0.95, 0.26, 0.23]), (1, [0.88, 0.12, 0.13]),
+    ])
+
+    private static func air(_ stops: [(CGFloat, SIMD3<Double>)]) -> TextureResource? {
         // A lookup table, not a picture: smaller copies would mix warm air into cool.
         return texture(draw(128, 128) { context in
             for x in 0..<128 {
@@ -39,7 +45,7 @@ enum Textures {
                 context.restoreGState()
             }
         }, mipmaps: false)
-    }()
+    }
 
     /// A calm gradient for the Mac's screen, with its rounded corners and camera housing.
     /// - Parameters:

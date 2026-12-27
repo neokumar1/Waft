@@ -84,9 +84,19 @@ Task { @MainActor in
             for _ in 0..<120 { stage.step(1.0 / 30) }
             try await snapshot(stage, size: 900, to: folder.appending(path: "\(name)-inside.png"))
             stage.background = CGColor(srgbRed: 0.11, green: 0.11, blue: 0.12, alpha: 1)
+            try await snapshot(stage, size: 900, to: folder.appending(path: "\(name)-inside-dark.png"))
+            stage.orbit(dx: -90, dy: -75)
+            for _ in 0..<120 { stage.step(1.0 / 30) }
+            try await snapshot(stage, size: 900, to: folder.appending(path: "\(name)-inside-low.png"))
             stage.goHome()
             for _ in 0..<120 { stage.step(1.0 / 30) }
             try await snapshot(stage, size: 900, to: folder.appending(path: "\(name)-dark.png"))
+            // The left side, where a notebook's ports and vents are.
+            stage.orbit(dx: 130, dy: -30)
+            for _ in 0..<120 { stage.step(1.0 / 30) }
+            try await snapshot(stage, size: 900, to: folder.appending(path: "\(name)-side-dark.png"))
+            stage.background = CGColor(srgbRed: 0.95, green: 0.95, blue: 0.96, alpha: 1)
+            try await snapshot(stage, size: 900, to: folder.appending(path: "\(name)-side.png"))
             let start = ContinuousClock.now
             for _ in 0..<600 { stage.step(1.0 / 30) }
             let each = (ContinuousClock.now - start) / .milliseconds(1) / 600

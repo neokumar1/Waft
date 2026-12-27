@@ -44,7 +44,10 @@ public final class MacStage {
     public var reduceMotion = false
     /// Opaque, because translucent wisps don't blend correctly onto a clear background.
     public var background = CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1) {
-        didSet { renderer.cameraSettings.colorBackground = .color(background) }
+        didSet {
+            renderer.cameraSettings.colorBackground = .color(background)
+            paintAir()
+        }
     }
     public internal(set) var rig: CameraRig
 
@@ -52,6 +55,9 @@ public final class MacStage {
     private let camera = PerspectiveCamera()
     private let builder: MacBuilder
     private var flows: [Airflow] = []
+    private var airOnDark: UnlitMaterial?
+    private var airOnLight: UnlitMaterial?
+    private var isAirOnDark: Bool?
     private let heat: ModelEntity?
     private var shownHeat: (Double, Float)?
     private var levels: [Int: Float] = [:]
@@ -61,7 +67,7 @@ public final class MacStage {
 
     /// Fans turn this many times slower than the hardware. At real speed they would
     /// strobe, and any faster than this the blades can appear to spin backwards.
-    static let fanSlowdown: Float = 100
+    static let fanSlowdown: Float = 130
 
     public init(body: MacBody, finish: Finish, chip: String, fanCount: Int) async throws {
         self.body = body
@@ -103,6 +109,21 @@ public final class MacStage {
             flows.append(airflow)
         }
 
+        if !flows.isEmpty {
+            airOnLight = Textures.airOnLight.map { MacBuilder.decal($0) }
+            // On a dark background strands add their light together, as they do on film.
+            var adding = UnlitMaterial.Program.Descriptor()
+            adding.blendMode = .add
+            airOnDark = Textures.airOnDark.map { MacBuilder.decal($0) }
+            if let texture = airOnDark {
+                var material = UnlitMaterial(program: await .init(descriptor: adding))
+                material.color = texture.color
+                material.blending = texture.blending
+                material.writesDepth = false
+                airOnDark = material
+            }
+        }
+
         renderer.entities.append(builder.root)
         camera.camera.fieldOfViewInDegrees = CameraRig.fieldOfView
         camera.camera.near = 0.01
@@ -125,7 +146,16 @@ public final class MacStage {
             fill.look(at: .zero, from: body.kind == .display ? [0.4, 0.6, -1] : [-1, 0.5, 0.5], relativeTo: nil)
             renderer.entities.append(fill)
         }
+        paintAir()
         _ = step(0)
+    }
+
+    private func paintAir() {
+        let parts = background.converted(to: CGColorSpace(name: CGColorSpace.sRGB)!, intent: .defaultIntent, options: nil)?.components ?? [1]
+        let isDark = parts[0] < 0.5
+        guard isDark != isAirOnDark, let material = isDark ? airOnDark : airOnLight else { return }
+        isAirOnDark = isDark
+        for flow in flows { flow.paint(material) }
     }
 
     private static func interiorCenter(_ body: MacBody) -> SIMD3<Float> {
@@ -147,21 +177,21 @@ public final class MacStage {
         let isCameraMoving = rig.step(dt, animated: !reduceMotion)
         let open = rig.openness
 
-        // Lift the case away while fading it out.
-        let travel = Float(body.kind == .laptop ? 60 : body.kind == .display ? 90 : body.shell.height * 0.7) * Meshes.mm
-        builder.cover.position = switch body.cover {
-        case .top: [0, open * travel, 0]
-        case .back: [0, 0, -open * travel]
-        case .side: [open * travel, 0, 0]
-        }
+        // The case turns to smoky glass where it stands, so the vents stay where they belong.
         if shownOpenness != open {
             shownOpenness = open
             builder.cover.isEnabled = open < 0.995
             builder.insides.isEnabled = open > 0
+            builder.glass.isEnabled = open > 0
             if open > 0 {
                 builder.cover.components.set(OpacityComponent(opacity: 1 - open))
             } else {
                 builder.cover.components.remove(OpacityComponent.self)
+            }
+            if open > 0, open < 0.995 {
+                builder.glass.components.set(OpacityComponent(opacity: open))
+            } else {
+                builder.glass.components.remove(OpacityComponent.self)
             }
         }
 
@@ -232,7 +262,8 @@ public final class MacStage {
         for airflow in flows {
             guard let fan = reading.fans.first(where: { $0.id == airflow.flow.fan ?? 0 }) else { continue }
             let level = min((shownRPM[fan.id] ?? 0) / Float(max(fan.maximum, 1)), 1)
-            airflow.update(level: level, warmth: warmth, eye: rig.position, dt: reduceMotion ? 0 : dt)
+            // Nothing inside can be seen while the case is solid.
+            airflow.update(level: airflow.isInside && rig.openness == 0 ? 0 : level, warmth: warmth, eye: rig.position, dt: reduceMotion ? 0 : dt)
             if level > 0.004, !reduceMotion { motion = .ambient }
         }
         return motion
@@ -331,13 +362,16 @@ public final class MacStage {
 }
 
 extension MacStage {
-    /// How much the renderer has to draw. Pieces cost CPU time on every frame, so keep them low.
+    /// How much the renderer has to draw, with the case solid or see-through, whichever is
+    /// more. Pieces cost CPU time on every frame, so keep them low.
     public var cost: (pieces: Int, triangles: Int) {
         func add(_ entity: Entity, _ total: (Int, Int)) -> (Int, Int) {
             let parts = entity.components[ModelComponent.self]?.mesh.contents.models.flatMap { Array($0.parts) } ?? []
             let own = (total.0 + parts.count, total.1 + parts.reduce(0) { $0 + ($1.triangleIndices?.count ?? 0) / 3 })
             return entity.children.reduce(own) { add($1, $0) }
         }
-        return add(builder.root, (0, 0))
+        let all = add(builder.root, (0, 0)), cover = add(builder.cover, (0, 0)), open = add(builder.glass, (0, 0)), insides = add(builder.insides, (0, 0))
+        let whenOpen = (all.0 - cover.0, all.1 - cover.1), whenClosed = (all.0 - open.0 - insides.0, all.1 - open.1 - insides.1)
+        return (max(whenOpen.0, whenClosed.0), max(whenOpen.1, whenClosed.1))
     }
 }

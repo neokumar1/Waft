@@ -67,6 +67,29 @@ enum Meshes {
         return try await MeshResource(from: [descriptor])
     }
 
+    /// Joins solids into one, so parts that share a material cost one draw call between them.
+    static func join(_ entities: [Entity], in space: Entity) async -> ModelEntity? {
+        var positions: [SIMD3<Float>] = [], normals: [SIMD3<Float>] = [], indices: [UInt32] = []
+        func gather(_ entity: Entity) {
+            for part in entity.components[ModelComponent.self]?.mesh.contents.models.flatMap({ Array($0.parts) }) ?? [] {
+                guard let triangles = part.triangleIndices, let own = part.normals, own.count == part.positions.count else { continue }
+                let start = UInt32(positions.count)
+                let matrix = entity.transformMatrix(relativeTo: space)
+                positions += part.positions.elements.map { let p = matrix * SIMD4($0, 1); return SIMD3(p.x, p.y, p.z) }
+                normals += own.elements.map { let n = matrix * SIMD4($0, 0); return normalize(SIMD3(n.x, n.y, n.z)) }
+                indices += triangles.elements.map { $0 + start }
+            }
+            for child in entity.children { gather(child) }
+        }
+        entities.forEach(gather)
+        guard !indices.isEmpty else { return nil }
+        var descriptor = MeshDescriptor(name: "joined")
+        descriptor.positions = MeshBuffer(positions)
+        descriptor.normals = MeshBuffer(normals)
+        descriptor.primitives = .triangles(indices)
+        return (try? await MeshResource(from: [descriptor])).map { ModelEntity(mesh: $0, materials: []) }
+    }
+
     static func slab(width: Float, depth: Float, height: Float, radius: Float, chamfer: Float = 0.6) async -> Entity {
         await raise(outline(width: width, depth: depth, radius: radius), height: height, chamfer: chamfer)
     }

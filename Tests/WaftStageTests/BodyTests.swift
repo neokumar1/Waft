@@ -31,7 +31,13 @@ private extension Bundle {
             #expect((part.kind == .fan || part.kind == .blower) == (part.fan != nil), "\(part.id)")
         }
         for flow in body.flows {
-            #expect(flow.path.count >= 2 && flow.path.allSatisfy { $0.count == 3 })
+            #expect(flow.path.allSatisfy { $0.count == 3 })
+            switch flow.shape ?? .stream {
+            case .stream: #expect(flow.path.count >= 2)
+            case .slot: #expect(flow.path.count == 2 && flow.out?.count == 3)
+            case .ring: #expect(flow.path.count == 1 && flow.radius != nil)
+            case .swirl: #expect(flow.path.count == 1 && flow.radius != nil)
+            }
         }
     }
 
@@ -51,6 +57,24 @@ private extension Bundle {
         for role in [MacBody.Flow.Role.intake, .exhaust] {
             #expect(Set(body.flows.filter { $0.role == role }.map { $0.fan ?? 0 }) == fans)
         }
+    }
+
+    /// Measured from an X-ray: the slots run from 64 to 85% of the way from hinge to front.
+    @Test(arguments: ["macbook-pro-14", "macbook-pro-16", "macbook-pro-14-proled", "macbook-pro-16-proled"])
+    func notebooksBreatheInNearTheFront(_ name: String) throws {
+        let body = try MacBodies.load(#require(files.first { $0.lastPathComponent == "\(name).json" }))
+        let depth = body.shell.depth
+        let slots = body.flows.filter { $0.shape == .slot && $0.role == .intake }
+        #expect(slots.count == 2)
+        for slot in slots {
+            let ends = slot.path.map { ($0[2] + depth / 2) / depth }
+            #expect(ends.allSatisfy { (0.62...0.87).contains($0) }, "\(name): \(ends)")
+            // There has to be an opening where the air goes in.
+            let side: MacBody.Port.Side = slot.path[0][0] < 0 ? .left : .right
+            #expect(body.ports.contains { $0.side == side && abs($0.at - (slot.path[0][2] + slot.path[1][2]) / 2) < 1 && $0.width > 40 })
+        }
+        // And everything warm leaves at the hinge.
+        #expect(body.flows.filter { $0.shape == .slot && $0.role == .exhaust }.allSatisfy { flow in flow.path.allSatisfy { $0[2] < -depth / 2 + 2 } })
     }
 
     @Test func modelsAreListedOnce() throws {

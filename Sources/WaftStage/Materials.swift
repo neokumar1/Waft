@@ -26,8 +26,28 @@ enum Materials {
         return material
     }()
     static let copper = surface([0.80, 0.47, 0.32], metallic: 1, roughness: 0.34)
-    static let circuit = surface([0.055, 0.10, 0.095], roughness: 0.6)
-    static let chipPackage = surface([0.06, 0.065, 0.07], roughness: 0.4)
+    static let circuit = surface([0.026, 0.030, 0.034], roughness: 0.5)
+    static let gold = surface([0.72, 0.56, 0.28], metallic: 0.9, roughness: 0.35)
+    static let chipPackage = surface([0.085, 0.088, 0.094], roughness: 0.3)
+    static let coil = surface([0.27, 0.275, 0.28], metallic: 0.3, roughness: 0.5)
+    static let shield = surface([0.50, 0.50, 0.51], metallic: 0.85, roughness: 0.36)
+    static let speck = surface([0.46, 0.40, 0.32], metallic: 0.2, roughness: 0.5)
+    static let ribbon = surface([0.03, 0.03, 0.032], roughness: 0.38)
+
+    static let black = surface([0.17, 0.173, 0.18], metallic: 0.75, roughness: 0.36)
+    static let pale = surface([0.66, 0.64, 0.59], metallic: 0.7, roughness: 0.45)
+
+    /// The case once it's see-through.
+    static let smoke = smoke(0.10)
+    static let faintSmoke = smoke(0.045)
+    private static func smoke(_ opacity: Float) -> PhysicallyBasedMaterial {
+        var material = surface([0.16, 0.165, 0.18], roughness: 0.25)
+        material.blending = .transparent(opacity: .init(floatLiteral: opacity))
+        material.writesDepth = false
+        // A strong reflection would lay a grey veil over the parts below.
+        material.specular = .init(floatLiteral: 0.08)
+        return material
+    }
     static let darkPlastic = surface([0.055, 0.055, 0.06], roughness: 0.6)
     static let hinge = surface([0.03, 0.03, 0.032], roughness: 0.7)
     static let opening = surface([0.01, 0.01, 0.01], roughness: 0.9)
@@ -36,15 +56,11 @@ enum Materials {
     static func heated(_ base: SIMD3<Double>, metallic: Float, roughness: Float, temperature: Double?, selected: Bool) -> PhysicallyBasedMaterial {
         guard let temperature else { return surface(base, metallic: metallic, roughness: roughness) }
         let heat = Thermal.rgb(temperature)
-        // Cool parts keep their own colour. Heat is what should catch the eye.
-        let warmth = min(max((temperature - 28) / 52, 0), 1)
-        let amount = 0.10 + 0.72 * warmth
-        // Keep hot colours below the point where the lights would wash them out.
-        let lit = heat * (1 - 0.42 * warmth)
-        var material = surface(base + (lit - base) * amount, metallic: metallic * Float(1 - amount), roughness: max(roughness, 0.45))
-        material.specular = .init(floatLiteral: 0.2)
+        // Parts keep their own look. Heat is a glow on top of it, strongest where it matters.
+        let warmth = min(max((temperature - 42) / 48, 0), 1)
+        var material = surface(base + (heat * 0.6 - base) * 0.72 * warmth, metallic: metallic * Float(1 - 0.5 * warmth), roughness: roughness)
         material.emissiveColor = .init(color: color(heat))
-        material.emissiveIntensity = Float(0.02 + 0.22 * warmth * warmth) + (selected ? 0.3 : 0)
+        material.emissiveIntensity = Float(0.008 + 0.42 * warmth * warmth) + (selected ? 0.3 : 0)
         return material
     }
 }

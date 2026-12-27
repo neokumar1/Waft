@@ -114,6 +114,7 @@ final class AppModel {
         let snapshot = await reader.read(visibleSensors.map(\.key))
         temperatures = snapshot.temperatures
         fans = snapshot.fans
+        if DebugState.shows("air") { fans = fans.map { Fan(id: $0.id, rpm: $0.maximum, minimum: $0.minimum, maximum: $0.maximum) } }
         watts = snapshot.watts
         for (key, value) in snapshot.temperatures where value > highs[key] ?? 0 { highs[key] = value }
         history.append(Sample(date: .now, cpu: hottest(.cpu), gpu: hottest(.gpu), fanRPM: fans.map(\.rpm), watts: watts))

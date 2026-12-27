@@ -52,7 +52,13 @@ public struct MacBody: Codable, Sendable, Identifiable {
     public struct Part: Codable, Sendable, Identifiable {
         public enum Kind: String, Codable, Sendable {
             case board, chip, pipe, fins, fan, blower, battery, storage, speaker, power, heatsink, spreader
+            /// Several small metal boxes, such as the ports' housings. Listed in `cells`.
+            case cans
+            /// A flat black ribbon that follows `path`.
+            case cable
         }
+        /// What a part is made of, where it isn't obvious from its kind.
+        public enum Tone: String, Codable, Sendable { case black, copper, silver, pale }
         public var id: String
         public var kind: Kind
         public var label: String?
@@ -67,14 +73,37 @@ public struct MacBody: Codable, Sendable, Identifiable {
         public var tilt: Float?
         /// Degrees around z. 90 makes a part face left.
         public var roll: Float?
+        public var tone: Tone?
+        /// Fans: how far the housing reaches towards the heatsink, from the fan's centre, as [x, z].
+        public var outlet: Vector?
+        /// Cans: [x, z, width, depth] for each.
+        public var cells: [Vector]?
     }
 
     public struct Flow: Codable, Sendable {
         public enum Role: String, Codable, Sendable { case intake, exhaust }
+        /// A stream follows its path through the machine. A slot is a straight vent between two
+        /// points and a ring is a round one, both with the air outside. A swirl winds into a fan.
+        public enum Shape: String, Codable, Sendable { case stream, slot, ring, swirl }
         public var role: Role
+        public var shape: Shape?
         public var fan: Int?
+        /// Streams: how wide they are, and how wide they end if that's different.
         public var width: Float
+        public var widthEnd: Float?
+        /// Streams: every point. Slots: both ends. Rings and swirls: the centre.
         public var path: [Vector]
+        public var height: Float?
+        /// Slots: which way is out of the machine, and how much the ends fan out.
+        public var out: Vector?
+        public var splay: Float?
+        /// Slots and rings: how far from the vent the air can be seen.
+        public var reach: Float?
+        /// Rings and swirls.
+        public var radius: Float?
+        public var inner: Float?
+        /// Rings: from and to, in degrees. 0 is the front and 90 the right.
+        public var arc: Vector?
     }
 
     public struct View: Codable, Sendable {
