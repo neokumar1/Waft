@@ -15,18 +15,18 @@ enum Meshes {
     /// Raises a flat outline into a solid whose underside sits at y = 0.
     /// The outline's x and y become the stage's x and z.
     /// - Parameter taper: The share of the full height to keep at a given z, for wedge shapes.
-    static func raise(_ outline: Path, height: Float, chamfer: Float = 0, topOnly: Bool = false, segments: Int = 10,
+    static func raise(_ outline: Path, height: Float, chamfer: Float = 0, topOnly: Bool = false, bottomOnly: Bool = false, segments: Int = 10,
                       taper: ((Float) -> Float)? = nil) async -> Entity {
         // Extrusion works along +z, so stand the outline up and then lay the result down.
         let flip = CGAffineTransform(scaleX: CGFloat(mm), y: CGFloat(-mm))
         var options = MeshResource.ShapeExtrusionOptions()
         // Chamfers are added to the depth, so take them off to keep the height exact.
         let bevel = min(chamfer, height * 0.45)
-        options.extrusionMethod = .linear(depth: (height - bevel * (topOnly ? 1 : 2)) * mm)
+        options.extrusionMethod = .linear(depth: (height - bevel * (topOnly || bottomOnly ? 1 : 2)) * mm)
         options.boundaryResolution = .uniformSegmentsPerSpan(segmentCount: segments)
         if bevel > 0 {
             options.chamferRadius = bevel * mm
-            options.chamferMode = topOnly ? .front : .both
+            options.chamferMode = topOnly ? .front : bottomOnly ? .back : .both
         }
         let holder = Entity()
         let mesh: MeshResource
@@ -69,6 +69,33 @@ enum Meshes {
 
     static func slab(width: Float, depth: Float, height: Float, radius: Float, chamfer: Float = 0.6) async -> Entity {
         await raise(outline(width: width, depth: depth, radius: radius), height: height, chamfer: chamfer)
+    }
+
+    /// An upright ring facing outwards, with its texture repeated every `repeating` millimetres.
+    static func band(radius: Float, height: Float, repeating: Float) -> MeshResource? {
+        let steps = 96
+        // A whole number of repeats, so the ends meet.
+        let repeats = (2 * .pi * radius / repeating).rounded()
+        var positions: [SIMD3<Float>] = [], normals: [SIMD3<Float>] = [], uvs: [SIMD2<Float>] = [], indices: [UInt32] = []
+        for step in 0...steps {
+            let share = Float(step) / Float(steps), angle = share * 2 * .pi
+            let out = SIMD3<Float>(sin(angle), 0, cos(angle))
+            for (y, v) in [(Float(0), Float(0)), (height, 1)] {
+                positions.append((out * radius + [0, y, 0]) * mm)
+                normals.append(out)
+                uvs.append([share * repeats, v])
+            }
+            if step < steps {
+                let a = UInt32(step * 2)
+                indices += [a, a + 2, a + 3, a, a + 3, a + 1]
+            }
+        }
+        var descriptor = MeshDescriptor(name: "band")
+        descriptor.positions = MeshBuffer(positions)
+        descriptor.normals = MeshBuffer(normals)
+        descriptor.textureCoordinates = MeshBuffer(uvs)
+        descriptor.primitives = .triangles(indices)
+        return try? MeshResource.generate(from: [descriptor])
     }
 
     /// Fan blades with a swept, slightly curved shape, as one mesh centred on the hub.

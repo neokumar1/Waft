@@ -29,6 +29,7 @@ enum Materials {
     static let circuit = surface([0.055, 0.10, 0.095], roughness: 0.6)
     static let chipPackage = surface([0.06, 0.065, 0.07], roughness: 0.4)
     static let darkPlastic = surface([0.055, 0.055, 0.06], roughness: 0.6)
+    static let hinge = surface([0.03, 0.03, 0.032], roughness: 0.7)
     static let opening = surface([0.01, 0.01, 0.01], roughness: 0.9)
 
     /// A material that starts out as itself and glows with its temperature.

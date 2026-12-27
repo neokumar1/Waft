@@ -13,7 +13,8 @@ func snapshot(_ stage: MacStage, size: Int, to url: URL) async throws {
     descriptor.usage = [.renderTarget, .shaderRead]
     descriptor.storageMode = .shared
     guard let texture = device.makeTexture(descriptor: descriptor) else { throw CocoaError(.featureUnsupported) }
-    for _ in 0..<3 {
+    // Large scenes take a few frames to reach the GPU.
+    for _ in 0..<12 {
         stage.step(1.0 / 60)
         await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
             do { try stage.render(to: texture, dt: 1.0 / 60) { done.resume() } } catch { done.resume() }
@@ -47,11 +48,13 @@ func chip(for body: MacBody) -> String {
 
 let arguments = CommandLine.arguments
 guard arguments.count > 1 else {
-    print("Usage: WaftRender <folder> [name filter]")
+    print("Usage: WaftRender <folder> [name filter] [--stopping]")
     exit(EXIT_FAILURE)
 }
 let folder = URL(filePath: arguments[1])
 let filter = arguments.count > 2 ? arguments[2] : ""
+/// Draws the moments after the fans stop, to check that nothing jumps.
+let drawsStopping = arguments.contains("--stopping")
 
 Task { @MainActor in
     do {
@@ -69,13 +72,25 @@ Task { @MainActor in
             for _ in 0..<90 { stage.step(1.0 / 30) }
             try await snapshot(stage, size: 900, to: folder.appending(path: "\(name)-above.png"))
             stage.goInside()
+            if drawsStopping {
+                for _ in 0..<120 { stage.step(1.0 / 30) }
+                stage.reading.fans = stage.reading.fans.map { Fan(id: $0.id, rpm: 0, minimum: $0.minimum, maximum: $0.maximum) }
+                for index in 0..<6 {
+                    try await snapshot(stage, size: 900, to: folder.appending(path: "\(name)-stopping-\(index).png"))
+                    for _ in 0..<14 { stage.step(1.0 / 30) }
+                }
+                continue
+            }
             for _ in 0..<120 { stage.step(1.0 / 30) }
             try await snapshot(stage, size: 900, to: folder.appending(path: "\(name)-inside.png"))
             stage.background = CGColor(srgbRed: 0.11, green: 0.11, blue: 0.12, alpha: 1)
             stage.goHome()
             for _ in 0..<120 { stage.step(1.0 / 30) }
             try await snapshot(stage, size: 900, to: folder.appending(path: "\(name)-dark.png"))
-            print("\(body.name): \(stage.cost.pieces) pieces, \(stage.cost.triangles) triangles")
+            let start = ContinuousClock.now
+            for _ in 0..<600 { stage.step(1.0 / 30) }
+            let each = (ContinuousClock.now - start) / .milliseconds(1) / 600
+            print("\(body.name): \(stage.cost.pieces) pieces, \(stage.cost.triangles) triangles, \(each.formatted(.number.precision(.fractionLength(2)))) ms of CPU per frame before drawing")
         }
         exit(EXIT_SUCCESS)
     } catch {

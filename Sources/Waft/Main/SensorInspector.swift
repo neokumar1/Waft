@@ -82,6 +82,8 @@ struct SensorRow: View {
 }
 
 struct HistoryChart: View {
+    /// Smaller, and without the current values, for places that already show them.
+    var isCompact = false
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
     @State private var selected: Date?
@@ -102,7 +104,7 @@ struct HistoryChart: View {
         let samples = thinned
         let nearest = selected.flatMap { date in samples.min { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) } }
         VStack(alignment: .leading, spacing: 6) {
-            Text(caption(nearest)).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+            Text(isCompact && nearest == nil ? "Last hour" : caption(nearest)).font(.caption).foregroundStyle(.secondary).monospacedDigit()
             Chart {
                 ForEach(lines(samples)) { line in
                     ForEach(line.points, id: \.date) { point in
@@ -121,9 +123,9 @@ struct HistoryChart: View {
             .chartYAxis { AxisMarks(values: .automatic(desiredCount: 3)) { AxisGridLine(); AxisValueLabel() } }
             .chartYScale(domain: .automatic(includesZero: false))
             .chartLegend(position: .bottom, alignment: .leading)
-            .frame(height: 130)
+            .frame(height: isCompact ? 84 : 130)
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, isCompact ? 0 : 4)
         .contextMenu { Button("Export CSV…") { HistoryExport.run(model.history) } }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("CPU and GPU temperature over the last hour")

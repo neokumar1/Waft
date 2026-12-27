@@ -55,6 +55,8 @@ public final class MacStage {
     private let heat: ModelEntity?
     private var shownHeat: (Double, Float)?
     private var levels: [Int: Float] = [:]
+    /// What each fan appears to be doing. Real readings jump, so this eases between them.
+    private var shownRPM: [Int: Float] = [:]
     private var shownOpenness: Float?
 
     /// Fans turn this many times slower than the hardware. At real speed they would
@@ -163,7 +165,8 @@ public final class MacStage {
             }
         }
 
-        var motion = max(isCameraMoving ? .full : .still, moveAir(dt))
+        let isChanging = easeFans(dt)
+        var motion = max(isCameraMoving || isChanging ? .full : .still, moveAir(dt))
         if open > 0 {
             for part in builder.parts {
                 part.tint(part.group.flatMap { reading.temperatures[$0] }, selected: part.id == selection)
@@ -176,11 +179,27 @@ public final class MacStage {
         return motion
     }
 
+    /// Fans read 5,400 rpm and then 0 half a second later, but nothing with weight stops like
+    /// that. Move towards each reading the way a real blade gathers and loses speed.
+    /// - Returns: True while there's still a visible way to go.
+    private func easeFans(_ dt: Float) -> Bool {
+        var isChanging = false
+        for fan in reading.fans {
+            let goal = Float(fan.rpm), shown = shownRPM[fan.id] ?? 0
+            let time: Float = goal > shown ? 0.5 : 0.9
+            var next = shown + (goal - shown) * (1 - exp(-dt / time))
+            if abs(goal - next) < 12 { next = goal }
+            shownRPM[fan.id] = next
+            if abs(goal - next) > 60 { isChanging = true }
+        }
+        return isChanging
+    }
+
     private func spinFans(_ dt: Float) -> StageMotion {
         var motion = StageMotion.still
         for fan in builder.fans {
             guard let state = reading.fans.first(where: { $0.id == fan.index }) else { continue }
-            let rpm = Float(state.rpm)
+            let rpm = shownRPM[fan.index] ?? 0
             if rpm > 1, !reduceMotion {
                 let turnsPerSecond = rpm / 60 / Self.fanSlowdown
                 fan.angle -= turnsPerSecond * 2 * .pi * dt
@@ -209,12 +228,12 @@ public final class MacStage {
         // Air leaves cooler than the chip, and warmer the harder the Mac is working.
         let load = min(max((reading.watts ?? 15) / 90, 0), 1)
         let exhaust = 30 + (chip - 30) * (0.62 + 0.3 * load)
+        let warmth = Float(min(max((exhaust - 34) / 44, 0), 1))
         for airflow in flows {
             guard let fan = reading.fans.first(where: { $0.id == airflow.flow.fan ?? 0 }) else { continue }
-            let level = Float(min(max(fan.rpm / max(fan.maximum, 1), 0), 1))
-            let color = airflow.flow.role == .intake ? Thermal.rgb(25) : Thermal.warmAir(exhaust)
-            airflow.update(level: level, color: color, opacity: 1, dt: reduceMotion ? 0 : dt)
-            if level > 0.005, !reduceMotion { motion = .ambient }
+            let level = min((shownRPM[fan.id] ?? 0) / Float(max(fan.maximum, 1)), 1)
+            airflow.update(level: level, warmth: warmth, eye: rig.position, dt: reduceMotion ? 0 : dt)
+            if level > 0.004, !reduceMotion { motion = .ambient }
         }
         return motion
     }

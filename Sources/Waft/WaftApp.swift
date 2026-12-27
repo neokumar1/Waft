@@ -26,6 +26,14 @@ struct WaftApp: App {
         }
         .menuBarExtraStyle(.window)
 
+        #if DEBUG
+        // The menu's contents in a plain window, because menus can't be captured in the background.
+        Window("Menu", id: "menu") { MenuBarView().environment(model) }
+            .windowResizability(.contentSize)
+            .defaultLaunchBehavior(.suppressed)
+            .restorationBehavior(.disabled)
+        #endif
+
         Settings {
             SettingsView().environment(model)
         }

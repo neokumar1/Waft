@@ -5,15 +5,7 @@
   "verified": [],
   "source": "https://support.apple.com/en-us/111883",
   "match": ["MacBook Air", "2020"],
-  "shell": {
-    "width": 304.1,
-    "depth": 212.4,
-    "height": 16.1,
-    "cornerRadius": 12,
-    "lid": 4.2,
-    "trackpad": [122, 78],
-    "frontHeight": 3.2
-  },
+  "shell": { "width": 304.1, "depth": 212.4, "height": 16.1, "cornerRadius": 12, "lid": 4.2, "trackpad": [122, 78], "frontHeight": 3.2, "screen": [286.4, 179.0], "functionRow": "half" },
   "cover": "top",
   "outside": { "yaw": 28, "pitch": 20 },
   "inside": { "yaw": 0, "pitch": 62 },

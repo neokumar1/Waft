@@ -5,7 +5,7 @@
   "verified": [],
   "source": "https://support.apple.com/en-us/111835",
   "match": ["Mac Studio"],
-  "shell": { "width": 197, "depth": 197, "height": 95, "cornerRadius": 31 },
+  "shell": { "width": 197, "depth": 197, "height": 95, "cornerRadius": 31, "foot": 8 },
   "cover": "top",
   "outside": { "yaw": 26, "pitch": 20 },
   "inside": { "yaw": 14, "pitch": 46 },
@@ -35,9 +35,9 @@
     { "id": "power", "kind": "power", "label": "Power", "at": [-64, 7.4, 56], "size": [30, 22, 56] }
   ],
   "flows": [
-    { "role": "intake", "fan": 0, "width": 64, "path": [[-76, 4, 236], [-72, 3, 164], [-66, 14, 108], [-47, 58, 0]] },
+    { "role": "intake", "fan": 0, "width": 64, "path": [[-76, 4, 236], [-70, 3, 164], [-62, 3, 112], [-54, 5, 74], [-47, 58, 0]] },
     { "role": "exhaust", "fan": 0, "width": 70, "path": [[-47, 62, -20], [-47, 62, -70], [-47, 62, -110], [-56, 66, -170], [-70, 78, -240]] },
-    { "role": "intake", "fan": 1, "width": 64, "path": [[76, 4, 236], [72, 3, 164], [66, 14, 108], [47, 58, 0]] },
+    { "role": "intake", "fan": 1, "width": 64, "path": [[76, 4, 236], [70, 3, 164], [62, 3, 112], [54, 5, 74], [47, 58, 0]] },
     { "role": "exhaust", "fan": 1, "width": 70, "path": [[47, 62, -20], [47, 62, -70], [47, 62, -110], [56, 66, -170], [70, 78, -240]] }
   ]
 }

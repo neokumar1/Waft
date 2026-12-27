@@ -22,12 +22,6 @@ public enum Thermal {
         return last.color
     }
 
-    /// Air leaving the Mac is always warmer than the room, so it starts at amber.
-    static func warmAir(_ temperature: Double) -> SIMD3<Double> {
-        let t = min(max((temperature - 34) / 44, 0), 1)
-        return SIMD3(0.95, 0.70, 0.36) + (SIMD3(0.90, 0.28, 0.18) - SIMD3(0.95, 0.70, 0.36)) * t
-    }
-
     public static func color(_ temperature: Double) -> Color {
         let c = rgb(temperature)
         return Color(.sRGB, red: c.x, green: c.y, blue: c.z)

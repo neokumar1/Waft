@@ -42,6 +42,10 @@ final class AppModel {
     private(set) var control: FanControlState = .system { didSet { updateActivity() } }
     /// True while macOS is letting go of the fans, which takes a few seconds on some Macs.
     private(set) var isTakingOver = false
+    /// True while Waft slows the fans down before giving them back.
+    var isWindingDown: Bool { windDown != nil }
+    /// The speeds last asked for, while the fans may still be on their way there.
+    private(set) var pursuing: [Double]?
     /// True while Smart leaves the fans to macOS because the Mac is cool.
     private(set) var isResting = false
     var notice: String?
@@ -55,7 +59,13 @@ final class AppModel {
     @ObservationIgnored private var smoother = FanSmoother()
     @ObservationIgnored private var modeAfterInstall: FanMode?
     @ObservationIgnored private var loop: Task<Void, Never>?
-    @ObservationIgnored private var isSending = false
+    @ObservationIgnored private let requests = LatestOnly()
+    private var windDown: (plan: WindDown, since: ContinuousClock.Instant)?
+    @ObservationIgnored private var follower: Task<Void, Never>?
+    @ObservationIgnored private var dragUpdate: Task<Void, Never>?
+    @ObservationIgnored private var followUntil = ContinuousClock.now
+    /// How many of Waft's own windows are open.
+    @ObservationIgnored private var viewers = 0
     @ObservationIgnored private var activity: (any NSObjectProtocol)?
     @ObservationIgnored private var lastTick = ContinuousClock.now
     @ObservationIgnored private var coolSince: ContinuousClock.Instant?
@@ -74,6 +84,7 @@ final class AppModel {
             self.mac = mac
             if DebugState.shows("private") { self.mac?.computerName = "My Mac" }
             await helper.refresh()
+            if viewers > 0, helper.state == .installed { await client.wake() }
             if preferences.smartWasOn, mac.fanCount > 0, helper.state == .installed { mode = .smart }
             if let shown = FanMode.allCases.first(where: { DebugState.shows($0.rawValue) }) { mode = shown }
             if DebugState.shows("prompt") { isShowingHelperPrompt = true }
@@ -147,7 +158,56 @@ final class AppModel {
         isResting = false
         mode = newMode
         preferences.smartWasOn = newMode == .smart
+        applyNow()
+    }
+
+    /// Sends the current choice straight away and watches the fans until they get there.
+    private func applyNow() {
+        if mode == .max { pursuing = fans.map(\.maximum) }
+        if mode == .manual { pursuing = zip(fans, manualLevels).map { $0.rpm(atLevel: $1) } }
+        if mode == .smart || mode == .system { pursuing = nil }
+        followFans()
         Task { await sendFanRequest() }
+    }
+
+    /// Reads the fans four times a second while they're changing. The rest of the time
+    /// every two seconds is plenty.
+    private func followFans() {
+        // Long enough for a fan that has just stopped, which can take 11 seconds to start again.
+        followUntil = .now + .seconds(14)
+        guard follower == nil, !DebugState.isOn else { return }
+        follower = Task {
+            while !Task.isCancelled, windDown != nil || ContinuousClock.now < followUntil {
+                try? await Task.sleep(for: .milliseconds(250), tolerance: .milliseconds(25))
+                let latest = await reader.readFans()
+                if !latest.isEmpty { fans = latest }
+                if let wanted = pursuing, wanted.count == fans.count,
+                   zip(fans, wanted).allSatisfy({ abs($0.rpm - $1) < max($1 * 0.05, 100) }) {
+                    pursuing = nil
+                    followUntil = min(followUntil, .now + .seconds(2))
+                }
+                if windDown != nil { await sendFanRequest() }
+            }
+            pursuing = nil
+            follower = nil
+        }
+    }
+
+    /// Waft's window or menu opened, so a click may be coming.
+    func viewerAppeared() {
+        viewers += 1
+        guard helper.state == .installed, !DebugState.isOn else { return }
+        Task { await client.wake() }
+    }
+
+    func viewerDisappeared() {
+        viewers = max(0, viewers - 1)
+        disconnectIfIdle()
+    }
+
+    private func disconnectIfIdle() {
+        guard viewers == 0, control == .system else { return }
+        Task { await client.disconnect() }
     }
 
     func setManualLevel(_ level: Double, fan: Int) {
@@ -157,10 +217,17 @@ final class AppModel {
         } else {
             manualLevels[fan] = level
         }
+        // Let the fans follow a drag, but no more than four times a second.
+        guard dragUpdate == nil else { return }
+        dragUpdate = Task {
+            try? await Task.sleep(for: .milliseconds(250))
+            dragUpdate = nil
+            applyManualLevels()
+        }
     }
 
     /// Applies a slider change right away instead of waiting for the next reading.
-    func applyManualLevels() { Task { await sendFanRequest() } }
+    func applyManualLevels() { if mode == .manual { applyNow() } }
 
     func installHelper() async {
         isShowingHelperPrompt = false
@@ -171,14 +238,17 @@ final class AppModel {
 
     func removeHelper() async {
         select(.system)
-        await client.release()
+        await letGo()
+        await client.disconnect()
         await helper.remove()
     }
 
     /// Hands the fans back before quitting. The helper would notice anyway.
     func shutDown() async {
         loop?.cancel()
+        follower?.cancel()
         await client.release()
+        await client.disconnect()
     }
 
     private func levels() -> [Double]? {
@@ -203,16 +273,16 @@ final class AppModel {
     }
 
     private func sendFanRequest() async {
-        guard !isSending, !DebugState.isOn else { return }
-        isSending = true
-        defer { isSending = false }
+        guard !DebugState.isOn else { return }
+        await requests.run { await sendNewestRequest() }
+    }
+
+    private func sendNewestRequest() async {
         guard let levels = levels() else {
-            if control != .system {
-                await client.release()
-                control = .system
-            }
+            if control != .system { await slowDown() }
             return
         }
+        windDown = nil
         let speeds = zip(fans, levels).map { $0.rpm(atLevel: $1) }
         let wait = control == .system ? Task {
             try? await Task.sleep(for: .milliseconds(600))
@@ -221,8 +291,12 @@ final class AppModel {
         let reply = await client.setSpeeds(speeds)
         wait?.cancel()
         isTakingOver = false
-        // The mode may have changed while waiting.
-        guard mode != .system else { return }
+        // The mode may have changed while waiting. Remember that the fans still have to
+        // go back; the newer choice is sent next.
+        guard mode != .system else {
+            if let reply, reply == .waft || reply == .protecting { control = reply }
+            return
+        }
         switch reply {
         case .waft, .protecting, .asleep:
             control = reply ?? .system
@@ -233,6 +307,29 @@ final class AppModel {
         case .system, nil:
             fallBack("Waft couldn’t reach its fan helper. Reinstall it in Settings.")
         }
+    }
+
+    /// Slows the fans before giving them back, so they don't stop dead.
+    private func slowDown() async {
+        // Smart has already had them at their slowest for a while.
+        guard !isResting, control != .asleep else { return await letGo() }
+        let current = windDown ?? (WindDown(from: fans.map(\.level)), .now)
+        if windDown == nil {
+            windDown = current
+            pursuing = nil
+            followFans()
+        }
+        let elapsed = (ContinuousClock.now - current.since) / .seconds(1)
+        guard let levels = current.plan.levels(after: elapsed, temperature: hottestCore),
+              await client.setSpeeds(zip(fans, levels).map { $0.rpm(atLevel: $1) }) == .waft
+        else { return await letGo() }
+    }
+
+    private func letGo() async {
+        await client.release()
+        windDown = nil
+        control = .system
+        disconnectIfIdle()
     }
 
     /// App Nap would slow the regular messages that tell the helper Waft is still running.
@@ -248,6 +345,8 @@ final class AppModel {
     private func fallBack(_ message: String) {
         mode = .system
         control = .system
+        pursuing = nil
+        windDown = nil
         notice = message
     }
 }

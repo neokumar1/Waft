@@ -1,5 +1,6 @@
 import AppKit
 import RealityKit
+import SwiftUI
 
 /// Images drawn in code, so the project ships no artwork of its own or Apple's.
 @MainActor
@@ -13,19 +14,48 @@ enum Textures {
         return context.makeImage()
     }
 
-    private static func texture(_ image: CGImage?) -> TextureResource? {
-        image.flatMap { try? TextureResource(image: $0, options: .init(semantic: .color)) }
+    private static func texture(_ image: CGImage?, mipmaps: Bool = true) -> TextureResource? {
+        image.flatMap { try? TextureResource(image: $0, options: .init(semantic: .color, mipmapsMode: mipmaps ? .allocateAndGenerateAll : .none)) }
     }
 
+    /// Colours for moving air. Left to right is how solid it is, bottom to top how warm.
+    static let air: TextureResource? = {
+        let stops: [(CGFloat, SIMD3<Double>)] = [
+            (0, [0.20, 0.52, 0.98]), (0.18, [0.42, 0.56, 0.96]), (0.36, [0.86, 0.56, 0.66]),
+            (0.55, [0.98, 0.62, 0.30]), (0.78, [0.97, 0.42, 0.20]), (1, [0.90, 0.20, 0.17]),
+        ]
+        // A lookup table, not a picture: smaller copies would mix warm air into cool.
+        return texture(draw(128, 128) { context in
+            for x in 0..<128 {
+                // Clear a little way in, so no edge pixel can land on something solid.
+                let t = max(Double(x) / 127 - 0.06, 0) / 0.94
+                // Eased, so a ribbon's edge melts away instead of ending.
+                let alpha = t * t * (3 - 2 * t)
+                let colors = stops.map { CGColor(srgbRed: $0.1.x, green: $0.1.y, blue: $0.1.z, alpha: alpha) } as CFArray
+                guard let gradient = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB), colors: colors, locations: stops.map(\.0)) else { return }
+                context.saveGState()
+                context.clip(to: CGRect(x: x, y: 0, width: 1, height: 128))
+                context.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 0, y: 128), options: [])
+                context.restoreGState()
+            }
+        }, mipmaps: false)
+    }()
+
     /// A calm gradient for the Mac's screen, with its rounded corners and camera housing.
-    static func screen(width: Float, height: Float, corner: Float, notch: Bool) -> TextureResource? {
+    /// - Parameters:
+    ///   - top: The radius of the top corners.
+    ///   - bottom: The radius of the bottom corners. Zero on every notched MacBook.
+    static func screen(width: Float, height: Float, top: Float, bottom: Float, cutout: MacBody.Cutout?) -> TextureResource? {
         let scale: CGFloat = 4
         let size = CGSize(width: CGFloat(width) * scale, height: CGFloat(height) * scale)
         return texture(draw(Int(size.width), Int(size.height)) { context in
             context.setFillColor(CGColor(gray: 0, alpha: 1))
             context.fill(CGRect(origin: .zero, size: size))
-            let r = CGFloat(corner) * scale
-            context.addPath(CGPath(roundedRect: CGRect(origin: .zero, size: size), cornerWidth: r, cornerHeight: r, transform: nil))
+            let (high, low) = (CGFloat(top) * scale, CGFloat(bottom) * scale)
+            context.addPath(Path(roundedRect: CGRect(origin: .zero, size: size),
+                                 // Core Graphics counts up from the bottom, SwiftUI down from the top.
+                                 cornerRadii: .init(topLeading: low, bottomLeading: high, bottomTrailing: high, topTrailing: low),
+                                 style: .continuous).cgPath)
             context.clip()
             func gradient(_ colors: [(CGFloat, CGFloat, CGFloat, CGFloat)], from: CGPoint, to: CGPoint) {
                 let list = colors.map { CGColor(srgbRed: $0.0, green: $0.1, blue: $0.2, alpha: $0.3) } as CFArray
@@ -48,12 +78,27 @@ enum Textures {
                 context.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: alpha))
                 context.fillPath()
             }
-            if notch {
-                let w = 25 * scale, h = 7 * scale
-                context.setFillColor(CGColor(gray: 0, alpha: 1))
-                context.addPath(CGPath(roundedRect: CGRect(x: size.width / 2 - w / 2, y: size.height - h, width: w, height: h * 2),
-                                       cornerWidth: 2 * scale, cornerHeight: 2 * scale, transform: nil))
+            context.setFillColor(CGColor(gray: 0, alpha: 1))
+            switch cutout {
+            case .notch:
+                // 185 by 32 points on a display with 5 points to the millimetre.
+                let w = 37 * scale, h = 6.4 * scale, r = 2 * scale, flare = 1.2 * scale
+                let left = size.width / 2 - w / 2, right = size.width / 2 + w / 2, edge = size.height
+                context.move(to: CGPoint(x: left - flare, y: edge))
+                context.addQuadCurve(to: CGPoint(x: left, y: edge - flare), control: CGPoint(x: left, y: edge))
+                context.addLine(to: CGPoint(x: left, y: edge - h + r))
+                context.addQuadCurve(to: CGPoint(x: left + r, y: edge - h), control: CGPoint(x: left, y: edge - h))
+                context.addLine(to: CGPoint(x: right - r, y: edge - h))
+                context.addQuadCurve(to: CGPoint(x: right, y: edge - h + r), control: CGPoint(x: right, y: edge - h))
+                context.addLine(to: CGPoint(x: right, y: edge - flare))
+                context.addQuadCurve(to: CGPoint(x: right + flare, y: edge), control: CGPoint(x: right, y: edge))
                 context.fillPath()
+            case .island:
+                let w = 21 * scale, h = 5.6 * scale
+                context.addPath(CGPath(roundedRect: CGRect(x: size.width / 2 - w / 2, y: size.height - h - 1.6 * scale, width: w, height: h),
+                                       cornerWidth: h / 2, cornerHeight: h / 2, transform: nil))
+                context.fillPath()
+            case nil: break
             }
         })
     }

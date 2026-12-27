@@ -55,7 +55,7 @@ private extension Bundle {
 
     @Test func modelsAreListedOnce() throws {
         let models = try files.flatMap { try MacBodies.load($0).models }
-        #expect(files.count == 12)
+        #expect(files.count == 14)
         #expect(Set(models).count == models.count)
     }
 }
@@ -116,11 +116,42 @@ private extension Bundle {
         let stage = try await MacStage(body: body, finish: .matching(artwork: nil), chip: "M1 Max", fanCount: 2)
         #expect(stage.step(0.03) == .still)
         stage.reading.fans = (0..<2).map { Fan(id: $0, rpm: 1500, minimum: 1500, maximum: 5500) }
+        #expect(stage.step(0.03) == .full, "speeding up deserves the full frame rate")
+        for _ in 0..<150 { stage.step(0.03) }
         #expect(stage.step(0.03) == .ambient)
         stage.orbit(dx: 40, dy: 0)
         #expect(stage.step(0.03) == .full)
         stage.reduceMotion = true
         stage.step(0.03)
         #expect(stage.step(0.03) == .still)
+    }
+}
+
+@MainActor @Suite struct Accuracy {
+    @Test func screensFitInsideTheirLids() throws {
+        for body in MacBodies.all where body.kind == .laptop {
+            let screen = try #require(body.shell.screen, "\(body.name) has no screen size")
+            let border = (body.shell.width - screen[0]) / 2
+            #expect(border > 3 && border < 12, "\(body.name)")
+            #expect(screen[1] + border < body.shell.depth - 6, "\(body.name)")
+        }
+    }
+
+    @Test(arguments: [("MacBookPro18,2", MacBody.Cutout.notch), ("Mac17,8", .notch), ("Mac18,1", .notch), ("Mac17,10", .island), ("Mac17,13", .island)])
+    func onlyThePROLEDModelsHaveAnIsland(model: String, cutout: MacBody.Cutout) {
+        #expect(MacBodies.body(model: model, marketingName: "")?.shell.cutout == cutout)
+    }
+
+    @Test func aStoppedFanCoastsInsteadOfCutting() async throws {
+        let body = try #require(MacBodies.body(model: "MacBookPro18,2", marketingName: ""))
+        let stage = try await MacStage(body: body, finish: .matching(artwork: nil), chip: "M1 Max", fanCount: 2)
+        func fans(_ rpm: Double) -> [Fan] { (0..<2).map { Fan(id: $0, rpm: rpm, minimum: 1499, maximum: 5348) } }
+        stage.reading.fans = fans(5348)
+        for _ in 0..<200 { stage.step(1.0 / 30) }
+        stage.reading.fans = fans(0)
+        var frames = 0
+        while stage.step(1.0 / 30) != .still, frames < 300 { frames += 1 }
+        // Between one and eight seconds: long enough to see, short enough to be done.
+        #expect(frames > 30 && frames < 240)
     }
 }

@@ -16,6 +16,9 @@ actor SensorReader {
         return (mac, smc.map { SensorCatalog.scan($0, chip: mac.chip) } ?? [])
     }
 
+    /// Fan speeds alone, for following a change closely.
+    func readFans() -> [Fan] { smc.map(Fan.readAll) ?? [] }
+
     func read(_ keys: [FourCC]) -> Snapshot {
         guard let smc else { return Snapshot() }
         var snapshot = Snapshot()

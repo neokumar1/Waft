@@ -9,6 +9,9 @@ public struct MacBody: Codable, Sendable, Identifiable {
     public enum Kind: String, Codable, Sendable { case laptop, box, display, tower }
     public enum CoverSide: String, Codable, Sendable { case top, back, side }
     public typealias Vector = [Float]
+    /// What the camera sits in.
+    public enum Cutout: String, Codable, Sendable { case notch, island }
+    public enum FunctionRow: String, Codable, Sendable { case full, half, touchBar }
 
     public struct Shell: Codable, Sendable {
         public var width: Float
@@ -20,12 +23,20 @@ public struct MacBody: Codable, Sendable, Identifiable {
         /// Laptops: base height at the front, for wedge shapes.
         public var frontHeight: Float?
         public var trackpad: Vector?
-        public var notch: Bool?
+        public var cutout: Cutout?
+        /// The lit area, from Apple's resolution and pixel density.
+        public var screen: Vector?
+        /// Full-height keys unless it says otherwise.
+        public var functionRow: FunctionRow?
+        /// The keys sit in one black tray instead of separate holes.
+        public var blackWell: Bool?
         public var speakerGrilles: Bool?
         public var lightKeyboard: Bool?
         /// Displays: panel height, and the height of the chin below the screen.
         public var panelHeight: Float?
         public var chin: Float?
+        /// Boxes: how far the round base lifts the case off the desk.
+        public var foot: Float?
     }
 
     public struct Port: Codable, Sendable {

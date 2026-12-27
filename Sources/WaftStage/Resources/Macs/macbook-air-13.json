@@ -5,15 +5,7 @@
   "verified": [],
   "source": "https://support.apple.com/en-us/122209",
   "match": ["MacBook Air"],
-  "shell": {
-    "width": 304.1,
-    "depth": 215,
-    "height": 11.3,
-    "cornerRadius": 12,
-    "lid": 3.9,
-    "trackpad": [130, 80],
-    "notch": true
-  },
+  "shell": { "width": 304.1, "depth": 215, "height": 11.3, "cornerRadius": 12, "lid": 3.9, "trackpad": [130, 80], "screen": [290.3, 188.7], "cutout": "notch" },
   "cover": "top",
   "outside": { "yaw": 28, "pitch": 20 },
   "inside": { "yaw": 0, "pitch": 62 },

@@ -110,10 +110,10 @@ final class MacBuilder {
         let whole = Meshes.outline(width: w, depth: d, radius: r)
 
         // Bottom case: a floor and a rim, so there's room for the insides.
-        let floor = await Meshes.raise(whole, height: 1.2, chamfer: 0.5)
+        let hollow = Meshes.outline(width: w - 7, depth: d - 7, radius: max(r - 3.5, 1))
+        let floor = await Meshes.raise(hollow, height: 1.2)
         floor.paint(metal)
         root.addChild(floor.placed(0, feet, 0))
-        let hollow = Meshes.outline(width: w - 7, depth: d - 7, radius: max(r - 3.5, 1))
         let liner = await Meshes.raise(hollow, height: 0.2)
         liner.paint(Self.liner)
         root.addChild(liner.placed(0, feet + 1.2, 0))
@@ -123,9 +123,10 @@ final class MacBuilder {
         func remaining(_ full: Float) -> ((Float) -> Float)? {
             shell.frontHeight == nil ? nil : { z in max((full - slope * (z + d / 2)) / full, 0.05) }
         }
-        let rim = await Meshes.raise(whole.subtracting(hollow), height: base - 3, chamfer: 0, taper: remaining(base - 3))
+        // The sides roll under towards the desk.
+        let rim = await Meshes.raise(whole.subtracting(hollow), height: base - 1.8, chamfer: 1.6, bottomOnly: true, taper: remaining(base - 1.8))
         rim.paint(metal)
-        root.addChild(rim.placed(0, feet + 1.2, 0))
+        root.addChild(rim.placed(0, feet, 0))
         // The cut edge under the top case. Matte, so it doesn't glare when seen from above.
         let edge = await Meshes.raise(whole.subtracting(hollow), height: 0.15, chamfer: 0)
         edge.paint(Self.edge)
@@ -164,16 +165,25 @@ final class MacBuilder {
         onDeck(deck.placed(0, top, 0), in: cover)
 
         let light = shell.lightKeyboard == true
-        let wellFloor = await Meshes.raise(well, height: 0.6)
-        wellFloor.paint(light ? metal : Materials.opening)
+        let wellFloor = await Meshes.raise(well, height: shell.blackWell == true ? 0.6 : 1.55)
+        // Without the black tray, each key sits in its own hole in the aluminium.
+        wellFloor.paint(shell.blackWell == true ? Materials.opening : metal)
         onDeck(wellFloor.placed(0, top + 0.1, 0), in: cover)
         let keys = await Meshes.raise(
-            Self.keyboardPath(center: 0)
+            Self.keyboardPath(functionRow: shell.functionRow ?? .full)
                 .applying(CGAffineTransform(scaleX: 1, y: CGFloat(squeeze)))
                 .offsetBy(dx: 0, dy: CGFloat(keyboardZ)),
             height: 1.0, chamfer: 0.25, segments: 2)
         keys.paint(light ? Materials.surface([0.82, 0.82, 0.82], roughness: 0.6) : Materials.keys)
         onDeck(keys.placed(0, top + 0.7, 0), in: cover)
+        // Touch ID, the last key in the top row.
+        let sensor = CGRect(x: 6.25 * 19.05 + 9.5 - 6, y: 0, width: 12, height: 12)
+        let ringZ = CGFloat(keyboardZ) + (Self.firstRow(shell.functionRow ?? .full) - 6) * CGFloat(squeeze)
+        if shell.functionRow != .half {
+            let ring = await Meshes.raise(Path(ellipseIn: sensor).subtracting(Path(ellipseIn: sensor.insetBy(dx: 0.45, dy: 0.45))).offsetBy(dx: 0, dy: ringZ), height: 0.08)
+            ring.paint(Materials.surface([0.2, 0.2, 0.21], roughness: 0.4))
+            onDeck(ring.placed(0, top + 1.68, 0), in: cover)
+        }
 
         let trackpad = await Meshes.slab(width: pad[0] - 0.7, depth: pad[1] - 0.7, height: 1.5, radius: 4.7, chamfer: 0.2)
         trackpad.paint(Materials.surface([finish.red, finish.green, finish.blue], metallic: 0.55, roughness: 0.34))
@@ -191,40 +201,52 @@ final class MacBuilder {
         let hinge = Entity().placed(0, feet + base + 0.4, -d / 2 + 5)
         hinge.orientation = simd_quatf(angle: -112 * .pi / 180, axis: [1, 0, 0])
         cover.addChild(hinge)
-        let lidDepth = d - 3
+        let lidDepth = d - 6
         let back = await Meshes.slab(width: w, depth: lidDepth, height: lid - 0.8, radius: r, chamfer: 1.1)
         back.paint(metal)
         hinge.addChild(back.placed(0, 0.7, lidDepth / 2))
         let bezel = await Meshes.slab(width: w - 1.6, depth: lidDepth - 1.6, height: 0.9, radius: r - 0.8, chamfer: 0.3)
         bezel.paint(Materials.glass)
         hinge.addChild(bezel.placed(0, 0, lidDepth / 2))
-        let margin: Float = shell.notch == true ? 5.2 : 11
-        addScreen(width: w - margin * 2, height: lidDepth - margin * 2 - 6, corner: shell.notch == true ? 7 : 0.5, to: hinge) {
+        // Even borders at the sides and top, and whatever is left at the bottom.
+        let screen = shell.screen ?? [w - 22, lidDepth - 28]
+        let border = (w - screen[0]) / 2
+        // Only the newest screens are rounded at the bottom too.
+        addScreen(width: screen[0], height: screen[1], top: shell.cutout == nil ? 0.5 : 7, bottom: shell.cutout == .island ? 7 : 0, to: hinge) {
             $0.orientation = simd_quatf(angle: .pi, axis: [1, 0, 0])
-            _ = $0.placed(0, -0.06, lidDepth / 2 + 2.5)
+            _ = $0.placed(0, -0.06, lidDepth - border - screen[1] / 2)
         }
-        let bar = ModelEntity(mesh: .generateCylinder(height: (w - 60) * Meshes.mm, radius: 3 * Meshes.mm), materials: [Materials.darkPlastic])
+        // The hinge cover: a dark barrel tucked between the lid and the case.
+        let bar = ModelEntity(mesh: .generateCylinder(height: (w - 44) * Meshes.mm, radius: 2.7 * Meshes.mm), materials: [Materials.hinge])
         bar.orientation = simd_quatf(angle: .pi / 2, axis: [0, 0, 1])
-        root.addChild(bar.placed(0, feet + base - 1.8, -d / 2 + 4))
+        root.addChild(bar.placed(0, feet + base - 1.4, -d / 2 + 3.6))
     }
 
     private func buildBox() async {
         let w = shell.width, d = shell.depth, h = shell.height, r = shell.cornerRadius
         let metal = Materials.aluminium(finish)
         let outer = Meshes.outline(width: w, depth: d, radius: r)
-        let foot = await Meshes.slab(width: w * 0.84, depth: d * 0.84, height: 3, radius: r * 0.8, chamfer: 0.6)
-        foot.paint(Materials.darkPlastic)
-        root.addChild(foot)
+        // Every desktop box stands on a round base, and breathes through or around it.
+        let lift = shell.foot ?? 3
+        let foot = ModelEntity(mesh: .generateCylinder(height: lift * Meshes.mm, radius: w * 0.43 * Meshes.mm),
+                               materials: [lift > 6 ? Materials.surface([0.52, 0.52, 0.53], metallic: 0.8, roughness: 0.5) : Materials.darkPlastic])
+        root.addChild(foot.placed(0, lift / 2, 0))
+        // The Mac Studio's perforated ring, where cool air goes in.
+        if lift > 6, let holes = Textures.holes(width: 40, height: lift - 1, pitch: 2.1, radius: 0.72),
+           let ring = Meshes.band(radius: w * 0.43 + 0.3, height: lift - 1, repeating: 40) {
+            root.addChild(ModelEntity(mesh: ring, materials: [Self.decal(holes, repeats: true)]).placed(0, 0.5, 0))
+        }
+        insides.position.y = (lift - 3) * Meshes.mm
         let plate = await Meshes.raise(outer, height: 2, chamfer: 0.6)
         plate.paint(metal)
-        root.addChild(plate.placed(0, 3, 0))
+        root.addChild(plate.placed(0, lift, 0))
         let inner = Meshes.outline(width: w - 7, depth: d - 7, radius: max(r - 3.5, 1))
-        let walls = await Meshes.raise(outer.subtracting(inner), height: h - 9)
+        let walls = await Meshes.raise(outer.subtracting(inner), height: h - lift - 6)
         walls.paint(metal)
-        cover.addChild(walls.placed(0, 5, 0))
+        cover.addChild(walls.placed(0, lift + 2, 0))
         let liner = await Meshes.raise(inner, height: 0.3)
         liner.paint(Self.liner)
-        root.addChild(liner.placed(0, 5, 0))
+        root.addChild(liner.placed(0, lift + 2, 0))
         let edge = await Meshes.raise(outer.subtracting(inner), height: 0.15)
         edge.paint(Self.edge)
         insides.addChild(edge.placed(0, 5, 0))
@@ -270,10 +292,13 @@ final class MacBuilder {
         chinPlate.paint(Materials.surface(light, roughness: 0.25))
         // Outline y grows downwards once the panel is upright.
         root.addChild(upright(chinPlate, y: middle, z: thickness / 2 - 0.1))
-        addScreen(width: w - 26, height: panelHeight - chin - 26, corner: 1, to: root) {
+        addScreen(width: w - 26, height: panelHeight - chin - 26, top: 1, bottom: 1, to: root) {
             $0.orientation = simd_quatf(angle: .pi / 2, axis: [1, 0, 0])
             _ = $0.placed(0, bottom + chin + (panelHeight - chin) / 2, thickness / 2 + 0.12)
         }
+        let camera = ModelEntity(mesh: .generateSphere(radius: 1.6 * Meshes.mm), materials: [Materials.opening])
+        camera.scale.z = 0.1
+        root.addChild(camera.placed(0, shell.height - 6.5, thickness / 2 + 0.05))
         let back = await Meshes.raise(outer, height: 1.5, chamfer: 0.5)
         back.paint(metal)
         cover.addChild(upright(back, y: middle, z: -thickness / 2))
@@ -327,8 +352,8 @@ final class MacBuilder {
         }
     }
 
-    private func addScreen(width: Float, height: Float, corner: Float, to parent: Entity, place: (ModelEntity) -> Void) {
-        guard let texture = Textures.screen(width: width, height: height, corner: corner, notch: shell.notch == true) else { return }
+    private func addScreen(width: Float, height: Float, top: Float, bottom: Float, to parent: Entity, place: (ModelEntity) -> Void) {
+        guard let texture = Textures.screen(width: width, height: height, top: top, bottom: bottom, cutout: shell.cutout) else { return }
         var material = UnlitMaterial(applyPostProcessToneMap: false)
         material.color = .init(tint: .white, texture: .init(texture))
         let screen = ModelEntity(mesh: .generatePlane(width: width * Meshes.mm, depth: height * Meshes.mm), materials: [material])
@@ -336,10 +361,19 @@ final class MacBuilder {
         parent.addChild(screen)
     }
 
-    static func decal(_ texture: TextureResource, opacity: Float = 1) -> UnlitMaterial {
+    static func decal(_ texture: TextureResource, opacity: Float = 1, repeats: Bool = false) -> UnlitMaterial {
         var material = UnlitMaterial()
-        material.color = .init(tint: .white, texture: .init(texture))
+        // Clamped so edges never show the opposite side, and sharp at shallow angles.
+        let sampler = MTLSamplerDescriptor()
+        sampler.minFilter = .linear
+        sampler.magFilter = .linear
+        sampler.mipFilter = .linear
+        sampler.maxAnisotropy = 8
+        if repeats { sampler.sAddressMode = .repeat }
+        material.color = .init(tint: .white, texture: .init(texture, sampler: .init(sampler)))
         material.blending = .transparent(opacity: .init(floatLiteral: opacity))
+        // Otherwise one see-through layer hides whatever is drawn behind it next.
+        material.writesDepth = false
         return material
     }
 
@@ -381,10 +415,19 @@ final class MacBuilder {
     private static let liner = Materials.surface([0.21, 0.215, 0.225], metallic: 0.4, roughness: 0.6)
 
     /// A standard notebook keyboard, as one outline.
-    static func keyboardPath(center: Float) -> Path {
+    /// Where the middle of the top row is, from the middle of the keyboard.
+    static func firstRow(_ row: MacBody.FunctionRow) -> CGFloat { -(5 + rowHeight(row)) * 19.05 / 2 + rowHeight(row) * 19.05 / 2 }
+    private static func rowHeight(_ row: MacBody.FunctionRow) -> CGFloat { row == .full ? 1 : 0.62 }
+
+    static func keyboardPath(functionRow: MacBody.FunctionRow) -> Path {
         let unit: CGFloat = 19.05, gap: CGFloat = 2.7
+        let topRow: [CGFloat] = switch functionRow {
+        case .full: [1.5] + Array(repeating: 1, count: 13)
+        case .half: Array(repeating: 14.5 / 14, count: 14)
+        case .touchBar: [1, 12.3, 1.2]
+        }
         let rows: [(height: CGFloat, keys: [CGFloat])] = [
-            (0.92, Array(repeating: 14.5 / 14, count: 14)),
+            (rowHeight(functionRow), topRow),
             (1, Array(repeating: 1, count: 13) + [1.5]),
             (1, [1.5] + Array(repeating: 1, count: 13)),
             (1, [1.75] + Array(repeating: 1, count: 11) + [1.75]),
@@ -392,7 +435,7 @@ final class MacBuilder {
             (1, [1, 1, 1, 1.25, 5, 1.25, 1]),
         ]
         var path = Path()
-        var y = CGFloat(center) - rows.reduce(0) { $0 + $1.height } * unit / 2
+        var y = -rows.reduce(0) { $0 + $1.height } * unit / 2
         func key(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat) {
             path.addRoundedRect(in: CGRect(x: x + gap / 2, y: y + gap / 2, width: width - gap, height: height - gap),
                                 cornerSize: CGSize(width: 2, height: 2), style: .continuous)

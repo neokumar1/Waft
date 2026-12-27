@@ -78,6 +78,11 @@ struct FanStatusText: View {
         if let error = model.helper.error { return error }
         if model.isTakingOver { return "Taking over from macOS. This can take a few seconds." }
         if model.control == .protecting { return "Too hot. Running at full speed until it cools." }
+        if model.isWindingDown { return "Slowing down, then macOS decides" }
+        if let wanted = model.pursuing, wanted.count == model.fans.count {
+            let change = zip(wanted, model.fans).map { $0 - $1.rpm }.max { abs($0) < abs($1) } ?? 0
+            if abs(change) > 150 { return change > 0 ? "Speeding up…" : "Slowing down…" }
+        }
         switch model.mode {
         case .system: return "macOS decides"
         case .smart where model.preferences.systemOnBattery && model.isOnBattery: return "macOS decides while on battery"
@@ -121,13 +126,11 @@ struct ManualSliders: View {
                     Text("\(rpm.formatted()) rpm").monospacedDigit().foregroundStyle(.secondary)
                 }
                 .font(.callout)
-                Slider(value: Binding(get: { model.manualLevels[index] }, set: { model.setManualLevel($0, fan: index) })) {
-                    Text(name)
-                } onEditingChanged: { isEditing in
-                    if !isEditing { model.applyManualLevels() }
+                NotchedSlider(name: name, spokenValue: "\(rpm) rpm",
+                              level: Binding(get: { model.manualLevels.indices.contains(index) ? model.manualLevels[index] : 0 },
+                                             set: { model.setManualLevel($0, fan: index) })) {
+                    model.applyManualLevels()
                 }
-                .labelsHidden()
-                .accessibilityValue("\(rpm) rpm")
             }
         }
     }

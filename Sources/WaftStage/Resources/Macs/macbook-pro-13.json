@@ -5,19 +5,12 @@
   "verified": [],
   "source": "https://support.apple.com/en-us/111869",
   "match": ["MacBook Pro", "13-inch"],
-  "shell": {
-    "width": 304.1,
-    "depth": 212.4,
-    "height": 15.6,
-    "cornerRadius": 12,
-    "lid": 4.6,
-    "trackpad": [134, 79],
-    "speakerGrilles": false
-  },
+  "shell": { "width": 304.1, "depth": 212.4, "height": 15.6, "cornerRadius": 12, "lid": 4.6, "trackpad": [134, 79], "speakerGrilles": false, "screen": [286.4, 179.0], "functionRow": "touchBar" },
   "cover": "top",
   "outside": { "yaw": 28, "pitch": 20 },
   "inside": { "yaw": 0, "pitch": 62 },
   "ports": [
+    { "side": "back", "at": 0, "y": 7, "width": 210, "height": 2.6 },
     { "side": "left", "at": -78, "y": 6.5, "width": 9, "height": 3 },
     { "side": "left", "at": -60, "y": 6.5, "width": 9, "height": 3 },
     { "side": "right", "at": -80, "y": 6.5, "width": 4, "height": 4 }

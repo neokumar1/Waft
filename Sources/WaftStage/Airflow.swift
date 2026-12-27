@@ -1,116 +1,155 @@
 import Foundation
 import RealityKit
 
-/// Wisps of air that follow a path. Purely illustrative: the path comes from the
-/// body file, the speed from the fan and the colour from the temperature.
+/// Soft ribbons of air that follow a path. Purely illustrative: the path comes from the
+/// body file, the speed and amount from the fan and the colour from the temperature.
+///
+/// Each flow is one mesh. Its vertices look up colour and strength in one shared texture,
+/// so fading, streaks and warmth can all change every frame without touching a material.
 @MainActor
 final class Airflow {
-    private static let count = 84
-    private static let samples = 64
+    private static let strands = 16
+    private static let samples = 44
+
+    private struct Strand {
+        var side: Float, lift: Float, width: Float, offset: Float, pace: Float, sway: Float
+        /// The fan level at which this strand appears.
+        var joins: Float
+    }
+
+    private struct Vertex {
+        var position: SIMD3<Float> = .zero
+        var uv: SIMD2<Float> = .zero
+    }
 
     let flow: MacBody.Flow
     let entity = ModelEntity()
-    private let instances: LowLevelInstanceData
-    private var points: [SIMD3<Float>] = []
-    private var length: Float = 0
-    private var phase: Float = 0
-    private var seeds: [(offset: Float, side: Float, lift: Float, size: Float)] = []
-    private var shown: (level: Float, color: SIMD3<Double>)?
+    private let mesh: LowLevelMesh
+    private let points: [SIMD3<Float>]
+    private var strands: [Strand] = []
+    private var travelled: Float = 0
+    private var time: Float = 0
 
     init?(flow: MacBody.Flow, seed: UInt64) {
-        guard flow.path.count >= 2, flow.path.allSatisfy({ $0.count == 3 }),
-              let mesh = Self.wisp(), let instances = try? LowLevelInstanceData(instanceCount: Self.count)
-        else { return nil }
-        self.flow = flow
-        self.instances = instances
-        points = Self.resample(flow.path.map { SIMD3($0[0], $0[1], $0[2]) * Meshes.mm }, count: Self.samples)
-        length = zip(points, points.dropFirst()).reduce(0) { $0 + distance($1.0, $1.1) }
-
-        var generator = SplitMix(state: seed)
-        seeds = (0..<Self.count).map { index in
-            (offset: (Float(index) + generator.next(in: -0.35...0.35)) / Float(Self.count),
-             side: generator.next(in: -1...1), lift: generator.next(in: -1...1), size: generator.next(in: 0.55...1))
-        }
+        guard flow.path.count >= 2, flow.path.allSatisfy({ $0.count == 3 }), let look = Textures.air else { return nil }
+        let points = Self.resample(flow.path.map { SIMD3($0[0], $0[1], $0[2]) * Meshes.mm }, count: Self.samples)
+        // The renderer sorts see-through things by their bounds, so these have to be honest.
         let bounds = points.reduce(BoundingBox()) { $0.union($1) }
-        entity.components.set(ModelComponent(mesh: mesh, materials: [UnlitMaterial(color: .clear)]))
-        if let component = try? MeshInstancesComponent(
-            mesh: mesh, instances: instances,
-            bounds: BoundingBox(min: bounds.min - 0.05, max: bounds.max + 0.05)) {
-            entity.components.set(component)
+        let margin = flow.width * Meshes.mm
+        guard let mesh = try? Self.makeMesh(bounds: BoundingBox(min: bounds.min - margin, max: bounds.max + margin)) else { return nil }
+        self.flow = flow
+        self.mesh = mesh
+        self.points = points
+
+        var random = SplitMix(state: seed)
+        strands = (0..<Self.strands).map { index in
+            // Spread evenly from side to side, then shuffled a little so it doesn't look combed.
+            let even = (Float(index) + 0.5) / Float(Self.strands) * 2 - 1
+            return Strand(
+                side: even + random.next(in: -0.06...0.06), lift: random.next(in: -1...1),
+                width: random.next(in: 0.8...2.4), offset: random.next(in: 0...1),
+                pace: random.next(in: 0.8...1.2), sway: random.next(in: 0...(2 * .pi)),
+                // Neighbours join at different speeds, so a slow fan still fills the whole vent.
+                joins: Float((index * 7) % Self.strands) / Float(Self.strands))
         }
-        write(level: 0)
+        guard let resource = try? MeshResource(from: mesh) else { return nil }
+        entity.components.set(ModelComponent(mesh: resource, materials: [MacBuilder.decal(look)]))
+        entity.isEnabled = false
     }
 
-    /// - Parameter level: 0 when the fan is stopped, 1 at full speed.
-    func update(level: Float, color: SIMD3<Double>, opacity: Float, dt: Float) {
-        entity.isEnabled = level > 0.005 && opacity > 0.01
-        guard entity.isEnabled else { return }
+    /// - Parameters:
+    ///   - level: 0 when the fan is stopped, 1 at full speed.
+    ///   - warmth: How hot the leaving air is, from 0 to 1.
+    func update(level: Float, warmth: Float, eye: SIMD3<Float>, dt: Float) {
+        let isVisible = level > 0.004
+        if entity.isEnabled != isVisible { entity.isEnabled = isVisible }
+        guard isVisible else { return }
         // Metres per second on the model. Slow enough to follow by eye, even at full speed.
-        phase += dt * (0.02 + 0.16 * level) / max(length, 0.01)
-        phase -= phase.rounded(.down)
-        write(level: level)
-        let strength = opacity * (0.30 + 0.30 * level)
-        if shown == nil || abs(shown!.level - strength) > 0.01 || distance(shown!.color, color) > 0.01 {
-            shown = (strength, color)
-            var material = UnlitMaterial()
-            material.color = .init(tint: Materials.color(color))
-            material.blending = .transparent(opacity: .init(floatLiteral: strength))
-            entity.model?.materials = [material]
+        let isExhaust = flow.role == .exhaust
+        travelled += dt * (0.02 + (isExhaust ? 0.24 : 0.15) * level)
+        time += dt
+        write(level: level, warmth: warmth, eye: eye, isExhaust: isExhaust)
+    }
+
+    private func write(level: Float, warmth: Float, eye: SIMD3<Float>, isExhaust: Bool) {
+        let halfWidth = flow.width / 2 * Meshes.mm
+        let last = Float(Self.samples - 1)
+        // The air's own directions at each step along the path, shared by every strand.
+        let frames = points.indices.map { index in
+            let along = normalize(points[min(index + 1, points.count - 1)] - points[max(index - 1, 0)])
+            let across = abs(along.y) > 0.95 ? SIMD3<Float>(1, 0, 0) : normalize(cross(along, [0, 1, 0]))
+            return (along: along, across: across, up: cross(across, along))
+        }
+        mesh.replaceUnsafeMutableBytes(bufferIndex: 0) { raw in
+            let vertices = raw.bindMemory(to: Vertex.self)
+            var next = 0
+            for strand in strands {
+                let present = Self.smooth((level * 1.25 + 0.05 - strand.joins) / 0.2) * Self.smooth(level / 0.06)
+                for index in 0..<Self.samples {
+                    let t = Float(index) / last
+                    let frame = frames[index]
+                    // Air gathers on its way in and spreads once it's out.
+                    let spread = isExhaust ? 0.75 + 0.9 * t * t : 1.7 - 1.05 * Self.smooth(t * 1.1)
+                    let loose = isExhaust ? t * t : (1 - t) * (1 - t)
+                    let drift = sin(t * 5 + strand.sway + time * 0.7) * loose * 0.16
+                    let center = points[index]
+                        + frame.across * (strand.side * spread + drift) * halfWidth
+                        + frame.up * (strand.lift * (isExhaust ? 0.03 + 0.2 * t : 0.14 * spread) + drift * 0.6) * halfWidth
+                    // Long soft streaks running along a faint, steady ribbon.
+                    let place = t * 1.6 - travelled * strand.pace * 9 + strand.offset
+                    let wave = place - place.rounded(.down)
+                    let streak = Self.smooth(wave / 0.7) * Self.smooth((1 - wave) / 0.3)
+                    let ends = isExhaust
+                        ? Self.smooth(t / 0.10) * Self.smooth((1 - t) / 0.55)
+                        : Self.smooth(t / 0.45) * Self.smooth((1 - t) / 0.12)
+                    let strength = present * ends * (0.20 + 0.62 * streak) * (0.7 + 0.3 * level)
+                    // Air is cool until it has crossed the heatsink.
+                    let heat = isExhaust ? 0.02 + (0.45 + 0.53 * warmth) * Self.smooth((t - 0.04) / 0.2) : 0.02
+
+                    let facing = cross(frame.along, eye - center)
+                    let size = simd_length(facing)
+                    let edge = size > 0.0001 ? facing / size : frame.across
+                    let reach = edge * strand.width * (isExhaust ? 1 + 0.9 * t : 1.5 - 0.5 * t) * Meshes.mm
+                    vertices[next] = Vertex(position: center - reach, uv: [0.03, heat])
+                    vertices[next + 1] = Vertex(position: center, uv: [max(strength, 0.03), heat])
+                    vertices[next + 2] = Vertex(position: center + reach, uv: [0.03, heat])
+                    next += 3
+                }
+            }
         }
     }
 
-    private func write(level: Float) {
-        let width = flow.width / 2 * Meshes.mm
-        let stretch = 0.9 + 1.3 * level
-        instances.replaceMutableTransforms { buffer in
-            for index in buffer.indices {
-                let seed = seeds[index]
-                var t = seed.offset + phase
-                t -= t.rounded(.down)
-                let position = Float(Self.samples - 1) * t
-                let low = min(Int(position), Self.samples - 2)
-                let from = points[low], to = points[low + 1]
-                let center = from + (to - from) * (position - Float(low))
-                let along = normalize(to - from)
-                let across = abs(along.y) > 0.95 ? SIMD3<Float>(1, 0, 0) : normalize(cross(along, [0, 1, 0]))
-                let up = cross(across, along)
-                // Fade in and out by size, because instances share one opacity.
-                let fade = sin(t * .pi)
-                let size = seed.size * sqrt(max(fade, 0))
-                let place = center + across * seed.side * width + up * seed.lift * width * 0.16
-                buffer[index] = float4x4(columns: (
-                    SIMD4(across * size, 0), SIMD4(up * size, 0),
-                    SIMD4(along * size * stretch, 0), SIMD4(place, 1)))
-            }
-        }
+    private static func smooth(_ value: Float) -> Float {
+        let t = min(max(value, 0), 1)
+        return t * t * (3 - 2 * t)
     }
 
-    /// A slim, low detail spindle pointing along z.
-    private static var cachedWisp: MeshResource?
-    private static func wisp() -> MeshResource? {
-        if let cachedWisp { return cachedWisp }
-        let sides = 6, rings = 6
-        var positions: [SIMD3<Float>] = [], indices: [UInt32] = []
-        for ring in 0...rings {
-            let t = Float(ring) / Float(rings)
-            let radius = 0.0010 * sin(t * .pi)
-            for side in 0..<sides {
-                let angle = Float(side) / Float(sides) * 2 * .pi
-                positions.append([cos(angle) * radius, sin(angle) * radius, (t - 0.5) * 0.024])
+    private static func makeMesh(bounds: BoundingBox) throws -> LowLevelMesh {
+        var indices: [UInt32] = []
+        for strand in 0..<strands {
+            for step in 0..<(samples - 1) {
+                let a = UInt32((strand * samples + step) * 3), b = a + 3
+                for side in 0...1 as ClosedRange<UInt32> {
+                    let quad = [a + side, a + side + 1, b + side, b + side + 1]
+                    // Both sides, because a ribbon can turn over as it bends.
+                    indices += [quad[0], quad[1], quad[3], quad[0], quad[3], quad[2]]
+                    indices += [quad[0], quad[3], quad[1], quad[0], quad[2], quad[3]]
+                }
             }
         }
-        for ring in 0..<rings {
-            for side in 0..<sides {
-                let a = UInt32(ring * sides + side), b = UInt32(ring * sides + (side + 1) % sides)
-                let c = a + UInt32(sides), d = b + UInt32(sides)
-                indices += [a, b, d, a, d, c]
-            }
-        }
-        var descriptor = MeshDescriptor(name: "wisp")
-        descriptor.positions = MeshBuffer(positions)
-        descriptor.primitives = .triangles(indices)
-        cachedWisp = try? MeshResource.generate(from: [descriptor])
-        return cachedWisp
+        var descriptor = LowLevelMesh.Descriptor()
+        descriptor.vertexCapacity = strands * samples * 3
+        descriptor.indexCapacity = indices.count
+        descriptor.indexType = .uint32
+        descriptor.vertexAttributes = [
+            .init(semantic: .position, format: .float3, offset: 0),
+            .init(semantic: .uv0, format: .float2, offset: MemoryLayout<Vertex>.offset(of: \.uv) ?? 16),
+        ]
+        descriptor.vertexLayouts = [.init(bufferIndex: 0, bufferStride: MemoryLayout<Vertex>.stride)]
+        let mesh = try LowLevelMesh(descriptor: descriptor)
+        mesh.replaceUnsafeMutableIndices { raw in raw.copyBytes(from: indices.withUnsafeBytes { Array($0) }) }
+        mesh.parts.replaceAll([.init(indexCount: indices.count, topology: .triangle, bounds: bounds)])
+        return mesh
     }
 
     /// Evenly spaced points on a smooth curve through the given ones.

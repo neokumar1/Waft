@@ -63,12 +63,14 @@ struct MainView: View {
             stage.makeRoom(covered: barHeight, size: stageSize)
         }
         .onAppear {
+            model.viewerAppeared()
             // Waft lives in the menu bar and joins the Dock only while its window is open.
             if DebugState.isOn { showsInspector = DebugState.shows("inspector"); return }
             NSApp.setActivationPolicy(.regular)
             NSApp.activate()
         }
         .onDisappear {
+            model.viewerDisappeared()
             stage.unload()
             NSApp.setActivationPolicy(.accessory)
         }

@@ -104,7 +104,7 @@ public final class FanController {
         waited = 0
 
         if !isControlling {
-            switch acquire(count: speeds.count, now: now) {
+            switch acquire(speeds, now: now) {
             case .waft:
                 lastContact = now.addingTimeInterval(waited)
                 lastTemperature = lastContact
@@ -203,7 +203,8 @@ public final class FanController {
 
     // MARK: - Taking the fans
 
-    private func acquire(count: Int, now: Date) -> FanControlState {
+    private func acquire(_ speeds: [Double], now: Date) -> FanControlState {
+        let count = speeds.count
         guard Int(smc.number("FNum") ?? 0) == count, count > 0 else { return .refused }
         var pending: [Control] = []
         for index in 0..<count {
@@ -220,8 +221,18 @@ public final class FanController {
             return .otherApp
         }
         marker.isSet = true
+        // Ask for every fan and its speed at once, so nobody waits for one fan's
+        // confirmation before the next is even asked. `applyTargets` sends the speeds
+        // again after that, in case the firmware ignored them while still automatic.
+        var accepted: Set<FourCC> = []
+        for (control, speed) in zip(pending, speeds) {
+            touched.append(control.mode)
+            guard (try? smc.write(control.mode, number: 1)) != nil else { continue }
+            accepted.insert(control.mode)
+            try? smc.write(control.keys.target, number: speed.clamped(to: control.range))
+        }
         for control in pending {
-            guard takeManualMode(control.mode) else {
+            guard (accepted.contains(control.mode) && confirmManual(control.mode)) || unlock(control.mode) else {
                 release()
                 return .refused
             }
@@ -232,9 +243,7 @@ public final class FanController {
 
     /// M1, M2 and M5 accept manual mode directly. Many M3 and M4 Macs refuse it until
     /// `Ftst` is set, after which macOS lets go of the fans within a few seconds.
-    private func takeManualMode(_ mode: FourCC) -> Bool {
-        touched.append(mode)
-        if (try? smc.write(mode, number: 1)) != nil, confirmManual(mode) { return true }
+    private func unlock(_ mode: FourCC) -> Bool {
         guard smc.number("Ftst") != nil else { return false }
         if !touched.contains("Ftst") { touched.append("Ftst") }
         guard (try? smc.write("Ftst", number: 1)) != nil else { return false }

@@ -15,7 +15,13 @@ actor FanClient {
     func release() async {
         guard connection != nil else { return }
         _ = await send { $0.returnToSystem(reply: $1) }
-        // With no connection and no fans to hold, the helper exits by itself.
+    }
+
+    /// Starts the helper ahead of the first click, which would otherwise wait for it to launch.
+    func wake() async { _ = await send { $0.status(reply: $1) } }
+
+    /// With no connection and no fans to hold, the helper exits by itself.
+    func disconnect() {
         connection?.invalidate()
         connection = nil
     }

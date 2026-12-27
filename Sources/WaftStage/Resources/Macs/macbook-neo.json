@@ -5,15 +5,7 @@
   "verified": [],
   "source": "https://support.apple.com/en-us/126322",
   "match": ["MacBook Neo"],
-  "shell": {
-    "width": 297.5,
-    "depth": 206.4,
-    "height": 12.7,
-    "cornerRadius": 13,
-    "lid": 4.4,
-    "trackpad": [122, 74],
-    "lightKeyboard": true
-  },
+  "shell": { "width": 297.5, "depth": 206.4, "height": 12.7, "cornerRadius": 13, "lid": 4.4, "trackpad": [122, 74], "lightKeyboard": true, "screen": [279.3, 174.7] },
   "cover": "top",
   "outside": { "yaw": 28, "pitch": 20 },
   "inside": { "yaw": 0, "pitch": 62 },

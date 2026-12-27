@@ -259,3 +259,22 @@ import WaftCore
         #expect(rig.smc.isManual(0) && rig.smc.writes.isEmpty)
     }
 }
+
+@Suite struct Speed {
+    @Test func asksForBothFansAndTheirSpeedsBeforeWaiting() {
+        let rig = Rig()
+        rig.controller.setSpeeds([5348, 5348], now: rig.now)
+        let first = rig.smc.writes.prefix(4).map(\.0.description)
+        #expect(first == ["F0Md", "F0Tg", "F1Md", "F1Tg"])
+        // One confirmation delay, not one per fan.
+        #expect(rig.waited < 0.4)
+    }
+
+    @Test func changingSpeedWhileControllingDoesNotWait() {
+        let rig = Rig()
+        rig.set(5348, 5348)
+        let before = rig.waited
+        #expect(rig.set(1499, 1499) == .waft)
+        #expect(rig.waited == before)
+    }
+}
