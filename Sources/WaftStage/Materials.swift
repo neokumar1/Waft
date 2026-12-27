@@ -43,10 +43,11 @@ enum Materials {
     static let ribbon = surface([0.03, 0.03, 0.032], roughness: 0.38)
 
     static let black = surface([0.17, 0.173, 0.18], metallic: 0.75, roughness: 0.36)
-    static let pale = surface([0.66, 0.64, 0.59], metallic: 0.7, roughness: 0.45)
+    static let pale = surface([0.72, 0.69, 0.64], metallic: 0.35, roughness: 0.5)
 
     /// The case once it's see-through.
     static let smoke = smoke(0.10)
+    static let darkSmoke = smoke(0.17)
     static let faintSmoke = smoke(0.045)
     private static func smoke(_ opacity: Float) -> PhysicallyBasedMaterial {
         var material = surface([0.16, 0.165, 0.18], roughness: 0.25)
@@ -61,11 +62,12 @@ enum Materials {
     static let opening = UnlitMaterial(color: color([0.028, 0.028, 0.032]))
 
     /// A material that starts out as itself and glows with its temperature.
-    static func heated(_ base: SIMD3<Double>, metallic: Float, roughness: Float, temperature: Double?, selected: Bool) -> PhysicallyBasedMaterial {
+    static func heated(_ base: SIMD3<Double>, metallic: Float, roughness: Float, temperature: Double?, strength: Double = 1,
+                       selected: Bool) -> PhysicallyBasedMaterial {
         guard let temperature else { return surface(base, metallic: metallic, roughness: roughness) }
         let heat = Thermal.rgb(temperature)
         // Parts keep their own look. Heat is a glow on top of it, strongest where it matters.
-        let warmth = min(max((temperature - 42) / 48, 0), 1)
+        let warmth = min(max((temperature - 42) / 48, 0), 1) * strength
         var material = surface(base + (heat * 0.6 - base) * 0.72 * warmth, metallic: metallic * Float(1 - 0.5 * warmth), roughness: roughness)
         material.emissiveColor = .init(color: color(heat))
         material.emissiveIntensity = Float(0.008 + 0.42 * warmth * warmth) + (selected ? 0.3 : 0)

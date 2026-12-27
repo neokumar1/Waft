@@ -64,6 +64,8 @@ public final class MacStage {
     /// What each fan appears to be doing. Real readings jump, so this eases between them.
     private var shownRPM: [Int: Float] = [:]
     private var shownOpenness: Float?
+    /// How far the parts over the chip have faded, from 0 to 1.
+    private(set) var veil: Float = 0
 
     /// Fans turn this many times slower than the hardware. At real speed they would
     /// strobe, and any faster than this the blades can appear to spin backwards.
@@ -89,11 +91,18 @@ public final class MacStage {
         case .display: (0.98, 0.50)
         case .tower: (1.12, 0.86)
         }
+        // Macs that breathe or open at the bottom can be looked at from below.
+        let lowest: Float = switch body.kind {
+        case .laptop: 0.06
+        case .box: body.cover == .bottom ? -1.45 : -0.5
+        case .display: -0.3
+        case .tower: -0.2
+        }
         rig = CameraRig(
             home: .init(yaw: body.outside.yaw * degrees, pitch: body.outside.pitch * degrees, distance: fit * outside,
                         target: SIMD3(0, height * (isLaptop ? 0.30 : 0.38), isLaptop ? -shell.depth * 0.12 : 0) * Meshes.mm),
             inside: .init(yaw: body.inside.yaw * degrees, pitch: body.inside.pitch * degrees, distance: fit * inside,
-                          target: Self.interiorCenter(body)))
+                          target: Self.interiorCenter(body)), lowest: lowest)
 
         // Fanless Macs warm up as a whole instead of moving air.
         if fanCount == 0, let texture = Textures.halo {
@@ -104,8 +113,15 @@ public final class MacStage {
         } else {
             heat = nil
         }
+        let thickness: Float = switch body.kind {
+        case .laptop: 1
+        case .box: shell.width < 150 ? 0.8 : 1
+        case .display: 1.5
+        case .tower: 2.2
+        }
         for (index, flow) in body.flows.enumerated() where (flow.fan ?? 0) < fanCount {
-            guard let airflow = Airflow(flow: flow, seed: UInt64(index + 1)) else { continue }
+            let clockwise = body.parts.first { $0.fan == flow.fan && $0.fan != nil }?.clockwise ?? true
+            guard let airflow = Airflow(flow: flow, clockwise: clockwise, scale: thickness, seed: UInt64(index + 1)) else { continue }
             builder.root.addChild(airflow.entity)
             flows.append(airflow)
         }
@@ -140,11 +156,17 @@ public final class MacStage {
         // Far enough to the left that edges only glint while the Mac turns, not in the opening view.
         sun.look(at: .zero, from: [-1.2, 1.05, 0.25], relativeTo: nil)
         renderer.entities.append(sun)
-        if body.kind == .display || body.kind == .tower {
-            // These open at the back or side, where the main light doesn't reach.
+        // Some open where the main light doesn't reach.
+        let opening: SIMD3<Float>? = switch body.cover {
+        case .top: nil
+        case .bottom: [-0.5, -1, 0.7]
+        case .back: [0.4, 0.6, -1]
+        case .side: [1, 0.5, 0.5]
+        }
+        if let opening {
             let fill = DirectionalLight()
             fill.light.intensity = 1400
-            fill.look(at: .zero, from: body.kind == .display ? [0.4, 0.6, -1] : [-1, 0.5, 0.5], relativeTo: nil)
+            fill.look(at: .zero, from: opening, relativeTo: nil)
             renderer.entities.append(fill)
         }
         adaptToBackground()
@@ -165,11 +187,11 @@ public final class MacStage {
     private static func interiorCenter(_ body: MacBody) -> SIMD3<Float> {
         guard let chip = body.parts.first(where: { $0.kind == .chip }), chip.at.count == 3 else { return .zero }
         // Between the chip and the middle of the case, so both stay in view.
-        let middle = SIMD3<Float>(0, body.kind == .laptop ? 4 : body.shell.height * (body.kind == .box ? 0.2 : 0.45), 0)
+        let middle = SIMD3<Float>(0, body.kind == .laptop ? 4 : body.shell.height * 0.45, 0)
         let weight: Float = switch body.kind {
         case .laptop: 0.4
         case .box, .tower: 0.15
-        case .display: 0.9
+        case .display: 0.7
         }
         return (SIMD3(chip.at[0], chip.at[1], chip.at[2]) * weight + middle * (1 - weight)) * Meshes.mm
     }
@@ -199,8 +221,8 @@ public final class MacStage {
             }
         }
 
-        let isChanging = easeFans(dt)
-        var motion = max(isCameraMoving || isChanging ? .full : .still, moveAir(dt))
+        let isFading = fadeAbove(dt), isChanging = easeFans(dt)
+        var motion = max(isCameraMoving || isChanging || isFading ? .full : .still, moveAir(dt))
         if open > 0 {
             for part in builder.parts {
                 part.tint(part.group.flatMap { reading.temperatures[$0] }, selected: part.id == selection)
@@ -211,6 +233,22 @@ public final class MacStage {
 
         camera.look(at: rig.center, from: rig.position, relativeTo: nil)
         return motion
+    }
+
+    /// In some Macs the fans lie over the chip. They fade while you look at something beneath them.
+    /// - Returns: True while they're still changing.
+    private func fadeAbove(_ dt: Float) -> Bool {
+        guard !builder.above.children.isEmpty else { return false }
+        let picked = selection.flatMap { id in builder.parts.first { $0.id == id } }
+        let goal: Float = picked.map { $0.isAbove ? 0 : 1 } ?? 0
+        guard veil != goal else { return false }
+        veil = reduceMotion || abs(goal - veil) < 0.01 ? goal : veil + (goal - veil) * (1 - exp(-dt * 8))
+        if veil == 0 {
+            builder.above.components.remove(OpacityComponent.self)
+        } else {
+            builder.above.components.set(OpacityComponent(opacity: 1 - 0.9 * veil))
+        }
+        return veil != goal
     }
 
     /// Fans read 5,400 rpm and then 0 half a second later, but nothing with weight stops like
@@ -236,7 +274,7 @@ public final class MacStage {
             let rpm = shownRPM[fan.index] ?? 0
             if rpm > 1, !reduceMotion {
                 let turnsPerSecond = rpm / 60 / Self.fanSlowdown
-                fan.angle -= turnsPerSecond * 2 * .pi * dt
+                fan.angle -= turnsPerSecond * 2 * .pi * dt * fan.direction
                 fan.angle.formTruncatingRemainder(dividingBy: 2 * .pi)
                 fan.rotor.orientation = simd_quatf(angle: fan.angle, axis: [0, 1, 0])
                 // Keep each step at 30 fps well under the gap between two blades.
@@ -267,7 +305,8 @@ public final class MacStage {
             guard let fan = reading.fans.first(where: { $0.id == airflow.flow.fan ?? 0 }) else { continue }
             let level = min((shownRPM[fan.id] ?? 0) / Float(max(fan.maximum, 1)), 1)
             // Nothing inside can be seen while the case is solid.
-            airflow.update(level: airflow.isInside && rig.openness == 0 ? 0 : level, warmth: warmth, eye: rig.position, dt: reduceMotion ? 0 : dt)
+            airflow.update(level: airflow.isInside && rig.openness == 0 ? 0 : level, warmth: warmth, opacity: airflow.isInside ? 1 - 0.85 * veil : 1,
+                           eye: rig.position, dt: reduceMotion ? 0 : dt)
             if level > 0.004, !reduceMotion { motion = .ambient }
         }
         return motion

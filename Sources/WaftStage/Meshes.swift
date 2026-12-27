@@ -190,18 +190,92 @@ enum Meshes {
         await raise(outline(width: width, depth: depth, radius: radius), height: height, chamfer: chamfer)
     }
 
-    /// An upright ring facing outwards, with its texture repeated every `repeating` millimetres.
-    static func band(radius: Float, height: Float, repeating: Float) -> MeshResource? {
-        let steps = 96
+    /// A flat shape that can only be seen from one side.
+    static func sheet(_ outline: Path, facingUp: Bool) async -> Entity {
+        let solid = await raise(outline, height: 0.4)
+        guard let model = solid.children.first as? ModelEntity, let contents = model.model?.mesh.contents else { return solid }
+        var positions: [SIMD3<Float>] = [], normals: [SIMD3<Float>] = [], indices: [UInt32] = []
+        for part in contents.models.flatMap({ Array($0.parts) }) {
+            guard let triangles = part.triangleIndices, let own = part.normals else { continue }
+            let start = UInt32(positions.count), all = triangles.elements
+            positions += part.positions.elements
+            normals += own.elements
+            // Before it's laid down, a shape's top faces along z.
+            for first in stride(from: 0, to: all.count - 2, by: 3) where own.elements[Int(all[first])].z * (facingUp ? 1 : -1) > 0.9 {
+                indices += all[first...(first + 2)].map { $0 + start }
+            }
+        }
+        guard let mesh = try? await Self.solid(positions, normals, indices) else { return solid }
+        model.model?.mesh = mesh
+        return solid
+    }
+
+    /// A round tube along a path. The path should bend gently.
+    static func tube(_ path: [SIMD3<Float>], radius: Float) async -> Entity {
+        let around = 20
+        var positions: [SIMD3<Float>] = [], normals: [SIMD3<Float>] = [], indices: [UInt32] = []
+        var side = SIMD3<Float>(0, 0, 1)
+        for index in path.indices {
+            let along = normalize(path[min(index + 1, path.count - 1)] - path[max(index - 1, 0)])
+            // Carry the last direction along, so the tube never twists.
+            side = normalize(side - along * dot(side, along))
+            let other = cross(along, side)
+            for step in 0..<around {
+                let angle = Float(step) / Float(around) * 2 * .pi
+                let out = side * cos(angle) + other * sin(angle)
+                positions.append((path[index] + out * radius) * mm)
+                normals.append(out)
+            }
+            guard index > 0 else { continue }
+            let row = UInt32(index * around), last = row - UInt32(around)
+            for step in 0..<UInt32(around) {
+                let next = (step + 1) % UInt32(around)
+                indices += [last + step, last + next, row + next, last + step, row + next, row + step]
+            }
+        }
+        guard let mesh = try? await solid(positions, normals, indices) else { return Entity() }
+        return ModelEntity(mesh: mesh, materials: [])
+    }
+
+    /// An upright surface along a line on the desk, with one picture stretched across it.
+    static func wrap(_ points: [SIMD2<Float>], height: Float) -> MeshResource? {
+        guard points.count > 1 else { return nil }
+        var positions: [SIMD3<Float>] = [], normals: [SIMD3<Float>] = [], uvs: [SIMD2<Float>] = [], indices: [UInt32] = []
+        let total = zip(points, points.dropFirst()).reduce(0) { $0 + distance($1.0, $1.1) }
+        var travelled: Float = 0
+        for index in points.indices {
+            if index > 0 { travelled += distance(points[index], points[index - 1]) }
+            let along = normalize(points[min(index + 1, points.count - 1)] - points[max(index - 1, 0)])
+            for (y, v) in [(Float(0), Float(0)), (height, 1)] {
+                positions.append(SIMD3(points[index].x, y, points[index].y) * mm)
+                normals.append([-along.y, 0, along.x])
+                uvs.append([travelled / total, v])
+            }
+            if index > 0 {
+                let b = UInt32(index * 2), a = b - 2
+                indices += [a, b, b + 1, a, b + 1, a + 1]
+            }
+        }
+        var descriptor = MeshDescriptor(name: "wrap")
+        descriptor.positions = MeshBuffer(positions)
+        descriptor.normals = MeshBuffer(normals)
+        descriptor.textureCoordinates = MeshBuffer(uvs)
+        descriptor.primitives = .triangles(indices)
+        return try? MeshResource.generate(from: [descriptor])
+    }
+
+    /// The side of a cone or cylinder, with its texture repeated every `repeating` millimetres.
+    static func band(bottom: Float, top: Float, height: Float, repeating: Float) -> MeshResource? {
+        let steps = 120
         // A whole number of repeats, so the ends meet.
-        let repeats = (2 * .pi * radius / repeating).rounded()
+        let repeats = (2 * .pi * max(bottom, top) / repeating).rounded()
         var positions: [SIMD3<Float>] = [], normals: [SIMD3<Float>] = [], uvs: [SIMD2<Float>] = [], indices: [UInt32] = []
         for step in 0...steps {
             let share = Float(step) / Float(steps), angle = share * 2 * .pi
             let out = SIMD3<Float>(sin(angle), 0, cos(angle))
-            for (y, v) in [(Float(0), Float(0)), (height, 1)] {
+            for (radius, y, v) in [(bottom, Float(0), Float(0)), (top, height, 1)] {
                 positions.append((out * radius + [0, y, 0]) * mm)
-                normals.append(out)
+                normals.append(normalize(out + [0, (bottom - top) / height, 0]))
                 uvs.append([share * repeats, v])
             }
             if step < steps {
@@ -217,8 +291,45 @@ enum Meshes {
         return try? MeshResource.generate(from: [descriptor])
     }
 
+    /// Broad slanted blades that push air along the axis, for fans you can see straight through.
+    static func propeller(radius: Float, hub: Float, height: Float, blades: Int) -> MeshResource? {
+        var positions: [SIMD3<Float>] = [], normals: [SIMD3<Float>] = [], indices: [UInt32] = []
+        let along = 8, across = 6
+        for blade in 0..<blades {
+            let start = Float(blade) / Float(blades) * 2 * .pi
+            func point(_ i: Int, _ j: Int) -> SIMD3<Float> {
+                let t = Float(i) / Float(along), s = Float(j) / Float(across)
+                let r = hub + (radius - hub) * t
+                // Each blade sweeps forward towards its tip, and leans over from top to bottom.
+                let angle = start + 0.5 * t * t + (0.86 - 0.12 * t) * (s - 0.5)
+                return [cos(angle) * r, height * (0.5 + (s - 0.5) * (0.94 - 0.30 * t)), sin(angle) * r]
+            }
+            for side in [Float(1), -1] {
+                let base = UInt32(positions.count)
+                for i in 0...along {
+                    for j in 0...across {
+                        let down = point(min(i + 1, along), j) - point(max(i - 1, 0), j), over = point(i, min(j + 1, across)) - point(i, max(j - 1, 0))
+                        positions.append(point(i, j) * mm)
+                        normals.append(normalize(cross(over, down)) * side)
+                    }
+                }
+                for i in 0..<UInt32(along) {
+                    for j in 0..<UInt32(across) {
+                        let a = base + i * UInt32(across + 1) + j, b = a + 1, c = a + UInt32(across + 1), d = c + 1
+                        indices += side > 0 ? [a, b, d, a, d, c] : [a, d, b, a, c, d]
+                    }
+                }
+            }
+        }
+        var descriptor = MeshDescriptor(name: "propeller")
+        descriptor.positions = MeshBuffer(positions)
+        descriptor.normals = MeshBuffer(normals)
+        descriptor.primitives = .triangles(indices)
+        return try? MeshResource.generate(from: [descriptor])
+    }
+
     /// Fan blades with a swept, slightly curved shape, as one mesh centred on the hub.
-    static func impeller(radius: Float, hub: Float, height: Float, blades: Int) -> MeshResource? {
+    static func impeller(radius: Float, hub: Float, height: Float, blades: Int, direction: Float = 1) -> MeshResource? {
         var positions: [SIMD3<Float>] = [], normals: [SIMD3<Float>] = [], indices: [UInt32] = []
         let steps = 7
         for blade in 0..<blades {
@@ -227,7 +338,7 @@ enum Meshes {
             for step in 0...steps {
                 let t = Float(step) / Float(steps)
                 let r = hub + (radius - hub) * t
-                let angle = start - 0.55 * t - 0.25 * t * t
+                let angle = start - (0.55 * t + 0.25 * t * t) * direction
                 let p = SIMD3<Float>(cos(angle) * r, 0, sin(angle) * r) * mm
                 let low = p + [0, 0, 0], high = p + [0, height * mm, 0]
                 if let (lastLow, lastHigh) = previous {

@@ -34,16 +34,19 @@ final class Airflow {
 
     let flow: MacBody.Flow
     /// Air that never leaves the machine.
-    var isInside: Bool { flow.shape == .stream || flow.shape == .swirl }
+    var isInside: Bool { flow.shape != .slot && flow.shape != .ring }
     let entity = ModelEntity()
     private let mesh: LowLevelMesh
     private let strands: [Strand]
     private let points: [Point]
     private var travelled: Float = 0
 
-    init?(flow: MacBody.Flow, seed: UInt64) {
+    /// - Parameters:
+    ///   - clockwise: Which way the fan turns, seen from its inlet.
+    ///   - scale: How thick the strands are. Large Macs are seen from further away.
+    init?(flow: MacBody.Flow, clockwise: Bool = true, scale: Float = 1, seed: UInt64) {
         var random = SplitMix(state: seed)
-        let lines = Self.lines(for: flow, random: &random)
+        let lines = Self.lines(for: flow, clockwise: clockwise, random: &random)
         guard !lines.isEmpty else { return nil }
         let isExhaust = flow.role == .exhaust, shape = flow.shape ?? .stream
         var strands: [Strand] = [], points: [Point] = []
@@ -53,7 +56,7 @@ final class Airflow {
             guard length > 0.0001 else { continue }
             // A few wide, faint strands make the glow around the bright ones.
             let isGlow = index % 7 == 3 && shape != .swirl
-            let width = isGlow ? random.next(in: 2.2...3.6) : random.next(in: 0.42...0.85)
+            let width = (isGlow ? random.next(in: 2.2...3.6) : random.next(in: 0.42...0.85)) * scale
             // Inside the machine some strands pick up warmth before others.
             let tint = random.next(in: 0...1)
             strands.append(Strand(length: length, offset: random.next(in: 0...1), pace: random.next(in: 0.8...1.25),
@@ -76,7 +79,7 @@ final class Airflow {
                 case (.stream, false):
                     solid = Self.smooth(t / 0.12) * Self.smooth((1 - t) / 0.16) * 0.62
                     (heat, warming) = ((tint > 0.6 ? 0.40 : 0.08) * Self.smooth(t * 1.2), 0)
-                case (.stream, true):
+                case (.stream, true), (.spread, _):
                     // Turns warm as it crosses the heatsink.
                     let crossed = Self.smooth((t - 0.25) / 0.45)
                     solid = Self.smooth(t / 0.12) * Self.smooth((1 - t) / 0.08) * 0.72
@@ -104,7 +107,8 @@ final class Airflow {
     /// - Parameters:
     ///   - level: 0 when the fan is stopped, 1 at full speed.
     ///   - warmth: How hot the leaving air is, from 0 to 1.
-    func update(level: Float, warmth: Float, eye: SIMD3<Float>, dt: Float) {
+    ///   - opacity: Below 1 while something behind this air is being looked at.
+    func update(level: Float, warmth: Float, opacity: Float = 1, eye: SIMD3<Float>, dt: Float) {
         let isVisible = level > 0.004
         if entity.isEnabled != isVisible { entity.isEnabled = isVisible }
         guard isVisible else { return }
@@ -112,7 +116,7 @@ final class Airflow {
         travelled += dt * (0.02 + (flow.role == .exhaust ? 0.20 : 0.13) * level)
         // Long streaks running along a faint, steady line.
         let wavelength: Float = 0.052
-        let arriving = Self.smooth(level / 0.06), force = 0.72 + 0.28 * level
+        let arriving = Self.smooth(level / 0.06), force = (0.72 + 0.28 * level) * opacity
         let count = Self.samples
         points.withUnsafeBufferPointer { points in
             mesh.replaceUnsafeMutableBytes(bufferIndex: 0) { raw in
@@ -148,7 +152,7 @@ final class Airflow {
     // MARK: - Shapes
 
     /// The curves air follows, in millimetres, in the direction it moves.
-    private static func lines(for flow: MacBody.Flow, random: inout SplitMix) -> [[SIMD3<Float>]] {
+    private static func lines(for flow: MacBody.Flow, clockwise: Bool, random: inout SplitMix) -> [[SIMD3<Float>]] {
         func vector(_ list: [Float]?) -> SIMD3<Float>? { list.flatMap { $0.count == 3 ? SIMD3($0[0], $0[1], $0[2]) : nil } }
         let path = flow.path.compactMap(vector)
         guard path.count == flow.path.count, !path.isEmpty else { return [] }
@@ -157,9 +161,12 @@ final class Airflow {
         /// One strand between a point on a vent and the open air around it.
         func outside(_ mouth: SIMD3<Float>, _ out: SIMD3<Float>, _ sideways: SIMD3<Float>) -> [SIMD3<Float>] {
             let far = reach * (0.35 + 0.65 * random.next(in: 0...1))
-            // Air arrives from all around but leaves in a jet.
-            let loose: Float = isExhaust ? 0.16 : 0.42
-            let drift = sideways * random.next(in: -loose...loose) + [0, random.next(in: -0.02...(isExhaust ? 0.14 : 0.40)), 0]
+            // Air arrives from all around but leaves in a jet. It can't come from under the desk,
+            // so beside a vent it drifts upwards, and below one it drifts both ways.
+            let loose: Float = isExhaust ? 0.16 : 0.42, high: Float = isExhaust ? 0.14 : 0.40
+            let isUnder = abs(out.y) > 0.7
+            var drift = sideways * random.next(in: -loose...loose)
+            drift += (isUnder ? normalize(cross(sideways, out)) : [0, 1, 0]) * random.next(in: (isUnder ? -high : -0.02)...high)
             var end = mouth + out * far + drift * far
             end.y = max(end.y, 1)
             var middle = mouth + out * far * 0.42 + drift * far * 0.22
@@ -172,10 +179,12 @@ final class Airflow {
             guard path.count == 2, let direction = vector(flow.out) else { return [] }
             let out = normalize(direction), line = path[1] - path[0], length = simd_length(line)
             let sideways = line / max(length, 0.001)
+            // Which way the vent is tall: upwards on a side, and front to back underneath.
+            let tall = abs(out.y) > 0.7 ? normalize(cross(sideways, out)) : SIMD3<Float>(0, 1, 0)
             let count = min(max(Int(length * 2.6), 60), 260)
             return (0..<count).map { index in
                 let t = (Float(index) + random.next(in: 0...1)) / Float(count)
-                let mouth = path[0] + line * t + [0, random.next(in: -0.5...0.5) * height, 0]
+                let mouth = path[0] + line * t + tall * random.next(in: -0.5...0.5) * height
                 // The ends of a vent reach further out to the sides than its middle.
                 let splay = sideways * (t * 2 - 1) * (flow.splay ?? 0.3)
                 return outside(mouth, normalize(out + splay), sideways)
@@ -193,33 +202,74 @@ final class Airflow {
             }
         case .swirl:
             guard let radius = flow.radius else { return [] }
-            let count = 40, inner = (flow.inner ?? radius * 0.5)
+            // Around the fan's axis, which is upright unless it says otherwise.
+            let axis = vector(flow.out).map(normalize) ?? [0, 1, 0]
+            let across = abs(axis.x) > 0.9 ? SIMD3<Float>(0, 0, 1) : normalize([1, 0, 0] - axis * axis.x), along = cross(across, axis)
+            // All the way round a small inlet, or in from part of a large fan's rim.
+            let arc = flow.arc.map { $0.count == 2 ? $0 : [0, 360] }
+            let inner = flow.inner ?? radius * 0.5, span = arc.map { ($0[1] - $0[0]) * .pi / 180 } ?? 2 * .pi
+            let count = arc == nil ? 40 : min(max(Int(abs(span) * radius * 0.4), 30), 110)
             return (0..<count).map { index in
-                let start = (Float(index) + random.next(in: -0.3...0.3)) / Float(count) * 2 * .pi
-                let turn = random.next(in: 1.9...2.6), rim = radius * random.next(in: 0.86...1)
+                var start = (Float(index) + random.next(in: -0.3...0.3)) / Float(count) * span
+                if let arc { start = (.pi / 2 - arc[0] * .pi / 180 - start) * (axis.y < 0 ? -1 : 1) }
+                let turn = random.next(in: arc == nil ? 1.9...2.6 : 1.3...1.9) * (clockwise ? 1 : -1)
+                let rim = radius * random.next(in: 0.86...1)
                 return (0...7).map { step in
                     let t = Float(step) / 7
                     // Tightens into the inlet, then drops in.
                     let angle = start + turn * t * (0.7 + 0.3 * t)
                     let r = inner + (rim - inner) * pow(1 - t, 1.5)
-                    return path[0] + [cos(angle) * r, height * (1 - t * t), sin(angle) * r]
+                    return path[0] + across * cos(angle) * r + axis * height * (1 - t * t) + along * sin(angle) * r
+                }
+            }
+        case .spread:
+            // Flung out of the fan at a slant, straight between the fins, then on to the vent.
+            let arc = flow.arc ?? [0, 360]
+            guard arc.count == 2, let radius = flow.radius, path.count == 2 else { return [] }
+            let span = (arc[1] - arc[0]) * .pi / 180, inner = flow.inner ?? radius * 0.5, end = flow.widthEnd ?? radius
+            let count = min(max(Int(abs(span) * radius * 0.7), 30), 120)
+            return (0..<count).map { index in
+                let angle = arc[0] * .pi / 180 + span * (Float(index) + random.next(in: 0...1)) / Float(count)
+                let lift = random.next(in: -0.5...0.5) * height
+                return (0...7).map { step in
+                    let t = Float(step) / 7, fall = Self.smooth((t - 0.62) / 0.38)
+                    let slant = angle - 0.5 * pow(1 - min(t / 0.4, 1), 2)
+                    let r = inner + (radius - inner) * min(t / 0.72, 1) + (end - radius) * fall
+                    var place = path[0] + (path[1] - path[0]) * fall + SIMD3(sin(slant), 0, cos(slant)) * r
+                    place.y += lift * (1 - fall)
+                    return place
                 }
             }
         case .stream:
             guard path.count >= 2 else { return [] }
             let middle = resample(path, count: 9)
-            let count = min(max(Int(flow.width * 0.8), 20), 80)
+            let count = min(max(Int(max(flow.width, height * 0.8) * 0.8), 20), 80)
+            let frames = Self.frames(along: middle)
             return (0..<count).map { index in
                 let side = (Float(index) + 0.5 + random.next(in: -0.2...0.2)) / Float(count) - 0.5
                 let lift = random.next(in: -0.5...0.5) * height
                 return middle.indices.map { step in
-                    let along = normalize(middle[min(step + 1, middle.count - 1)] - middle[max(step - 1, 0)])
-                    let across = abs(along.y) > 0.95 ? SIMD3<Float>(1, 0, 0) : normalize(cross(along, [0, 1, 0]))
                     let t = Float(step) / Float(middle.count - 1)
                     let width = flow.width + ((flow.widthEnd ?? flow.width) - flow.width) * t
-                    return middle[step] + across * side * width + [0, lift, 0]
+                    return middle[step] + frames[step].across * side * width + frames[step].up * lift
                 }
             }
+        }
+    }
+
+    /// Which way is sideways and which is up at each step of a path, turning with it like a duct.
+    private static func frames(along path: [SIMD3<Float>]) -> [(across: SIMD3<Float>, up: SIMD3<Float>)] {
+        let ways = path.indices.map { normalize(path[min($0 + 1, path.count - 1)] - path[max($0 - 1, 0)]) }
+        guard ways.contains(where: { abs($0.y) > 0.8 }) else { return ways.map { (normalize(cross($0, [0, 1, 0])), [0, 1, 0]) } }
+        var across = cross(ways[0], [0, 1, 0])
+        if abs(ways[0].y) > 0.8 {
+            // Going straight up, sideways is out of the plane that the path bends in.
+            across = ways.map { cross(ways[0], $0) }.max { length_squared($0) < length_squared($1) } ?? across
+            if length(across) < 0.05 { across = [1, 0, 0] }
+        }
+        return ways.map { way in
+            across = normalize(across - way * dot(across, way))
+            return (across, cross(across, way))
         }
     }
 

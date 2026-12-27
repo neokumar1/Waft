@@ -3,7 +3,6 @@ import simd
 
 /// An orbiting camera that eases towards where it was asked to go.
 public struct CameraRig {
-    static let pitchLimits: ClosedRange<Float> = 0.06...1.45
     static let fieldOfView: Float = 26
 
     struct Pose: Equatable {
@@ -25,10 +24,13 @@ public struct CameraRig {
     let inside: Pose
     let closest: Float
     let farthest: Float
+    /// How far down and up you can look from. Below zero is under the desk.
+    let pitches: ClosedRange<Float>
 
-    init(home: Pose, inside: Pose) {
+    init(home: Pose, inside: Pose, lowest: Float = 0.06) {
         self.home = home
         self.inside = inside
+        pitches = lowest...1.45
         current = home
         goal = home
         closest = inside.distance * 0.32
@@ -46,7 +48,7 @@ public struct CameraRig {
 
     mutating func orbit(dx: Float, dy: Float) {
         goal.yaw -= dx * 0.008
-        goal.pitch = min(max(goal.pitch + dy * 0.006, Self.pitchLimits.lowerBound), Self.pitchLimits.upperBound)
+        goal.pitch = min(max(goal.pitch + dy * 0.006, pitches.lowerBound), pitches.upperBound)
     }
 
     mutating func jump(yaw: Float, pitch: Float, distance: Float) {
@@ -61,10 +63,12 @@ public struct CameraRig {
         let wasInside = isInside
         goal.distance = min(max(goal.distance * factor, closest), farthest)
         if isInside, !wasInside {
-            // Look down into the case as it opens, unless already looking from a better angle.
-            goal.pitch = max(goal.pitch, inside.pitch * 0.85)
+            // Look into the case as it opens, unless already looking from a better angle.
+            goal.pitch = inside.pitch < 0 ? min(goal.pitch, inside.pitch * 0.85) : max(goal.pitch, inside.pitch * 0.85)
         } else if !isInside, wasInside {
             goal.target = home.target
+            // Come back up from under the desk.
+            if inside.pitch < 0 { goal.pitch = max(goal.pitch, home.pitch) }
         }
     }
 

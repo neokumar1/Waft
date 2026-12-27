@@ -1,4 +1,5 @@
 import Foundation
+import RealityKit
 import simd
 import Testing
 import WaftCore
@@ -48,7 +49,9 @@ private extension NotebookBase {
             #expect(part.at.count == 3 && part.size.count == 3, "\(part.id)")
             #expect(part.path?.allSatisfy { $0.count == 2 } ?? true, "\(part.id)")
             #expect(part.size.allSatisfy { $0 > 0 }, "\(part.id)")
-            #expect((part.kind == .fan || part.kind == .blower) == (part.fan != nil), "\(part.id)")
+            #expect(part.cells?.allSatisfy { $0.count == 4 } ?? true, "\(part.id)")
+            #expect(part.arc.map { $0.count == 4 } ?? true, "\(part.id)")
+            #expect(part.kind.isFan == (part.fan != nil), "\(part.id)")
         }
         for flow in body.flows {
             #expect(flow.path.allSatisfy { $0.count == 3 })
@@ -57,16 +60,59 @@ private extension NotebookBase {
             case .slot: #expect(flow.path.count == 2 && flow.out?.count == 3)
             case .ring: #expect(flow.path.count == 1 && flow.radius != nil)
             case .swirl: #expect(flow.path.count == 1 && flow.radius != nil)
+            case .spread: #expect(flow.path.count == 2 && flow.radius != nil)
+            }
+            #expect(flow.arc.map { $0.count == 2 } ?? true)
+        }
+    }
+
+    /// In a desktop Mac the fans often lie over the chip. What you can pick has to stay reachable.
+    @Test(arguments: files) func nothingHidesAPartYouCanPick(_ file: URL) throws {
+        let body = try MacBodies.load(file)
+        guard body.kind == .box else { return }
+        let opensBelow = body.cover == .bottom
+        for part in body.parts where part.label != nil || part.kind == .chip {
+            for other in body.parts where other.id != part.id && other.path == nil && other.cells == nil && other.arc == nil {
+                let covers = abs(other.at[0] - part.at[0]) < other.size[0] / 2 && abs(other.at[2] - part.at[2]) < other.size[2] / 2
+                let isNearer = opensBelow ? other.at[1] < part.at[1] : other.at[1] > part.at[1]
+                #expect(!covers || !isNearer || other.above == true, "\(other.id) hides \(part.id)")
             }
         }
     }
 
-    @Test(arguments: files) func partsFitInside(_ file: URL) throws {
-        let body = try MacBodies.load(file)
-        for part in body.parts where part.path == nil && part.tilt == nil && part.roll == nil {
-            #expect(abs(part.at[0]) + part.size[0] / 2 <= body.shell.width / 2, "\(part.id) is too wide")
-            #expect(abs(part.at[2]) + part.size[2] / 2 <= body.shell.depth / 2, "\(part.id) is too deep")
-            #expect(part.at[1] + part.size[1] <= body.shell.height, "\(part.id) is too tall")
+    /// Air can only come and go where the case has holes.
+    @Test(arguments: files) func airMovesThroughVents(_ file: URL) throws {
+        let body = try MacBodies.load(file), shell = body.shell
+        let half = SIMD2(shell.width, shell.depth) / 2
+        var openings = body.ports.filter { [nil, .vent].contains($0.plug) }.map { port -> (SIMD3<Float>, SIMD3<Float>) in
+            let along = port.width / 2, up = port.height / 2
+            return switch port.side {
+            case .front: ([port.at - along, port.y - up, half.y], [port.at + along, port.y + up, half.y])
+            case .back: ([port.at - along, port.y - up, -half.y], [port.at + along, port.y + up, -half.y])
+            case .right: ([half.x, port.y - up, port.at - along], [half.x, port.y + up, port.at + along])
+            default: ([-half.x, port.y - up, port.at - along], [-half.x, port.y + up, port.at + along])
+            }
+        }
+        if let grille = shell.grille {
+            let bottom = shell.height - (shell.panelHeight ?? 0)
+            openings.append(body.kind == .display ? ([grille[2] - grille[0] / 2, bottom, -grille[1] / 2], [grille[2] + grille[0] / 2, bottom, grille[1] / 2])
+                : ([-grille[0] / 2, grille[2] - grille[1] / 2, -half.y], [grille[0] / 2, grille[2] + grille[1] / 2, -half.y]))
+        }
+        if body.kind == .tower {
+            for z in [half.y, -half.y] { openings.append(([-half.x + 6, (shell.foot ?? 0) + 7, z], [half.x - 6, shell.height - 62, z])) }
+        }
+        for flow in body.flows {
+            if flow.shape == .ring {
+                let base = try #require(shell.baseWidth, "\(body.name) has no base to breathe through")
+                #expect((base[0] / 2 - 1...base[1] / 2 + 1).contains(flow.radius ?? 0))
+                #expect(flow.path[0][1] < shell.foot ?? 0)
+            }
+            guard flow.shape == .slot else { continue }
+            for end in flow.path.map({ SIMD3($0[0], $0[1], $0[2]) }) {
+                // A millimetre or so outside, so it doesn't start within the metal.
+                let isAtVent = openings.contains { all(end .> $0.0 - 2.6) && all(end .< $0.1 + 2.6) }
+                #expect(isAtVent, "\(flow.role) of fan \(flow.fan ?? 0) at \(end)")
+            }
         }
     }
 
@@ -100,7 +146,13 @@ private extension NotebookBase {
 
     /// A script writes some of these files, so running it twice mustn't leave two of anything.
     @Test(arguments: files) func portsDoNotOverlap(_ file: URL) throws {
-        let ports = try MacBodies.load(file).ports
+        // Plates have ports in them, so they only mustn't overlap each other.
+        let all = try MacBodies.load(file).ports, plates = all.filter { [.panel, .bracket].contains($0.plug) }
+        checkOverlaps(plates)
+        checkOverlaps(all.filter { ![.panel, .bracket].contains($0.plug) })
+    }
+
+    private func checkOverlaps(_ ports: [MacBody.Port]) {
         for (index, port) in ports.enumerated() {
             for other in ports.dropFirst(index + 1) where other.side == port.side {
                 let isApart = abs(port.at - other.at) >= (port.width + other.width) / 2 || abs(port.y - other.y) >= (port.height + other.height) / 2
@@ -181,9 +233,49 @@ private extension NotebookBase {
         #expect(stage.partID(for: .cpu) == "cpu")
 
         stage.focus(on: "gpu")
+        #expect(stage.veil == 0)
         stage.step(1)
+        #expect(stage.veil == (body.parts.contains { $0.above == true } ? 1 : 0), "what lies over the chip should fade")
         let gpu = try #require(stage.labels(in: size).first { $0.id == "gpu" })
         #expect(abs(gpu.point.x - 500) < 120 && abs(gpu.point.y - 350) < 120, "the camera should centre what you pick")
+    }
+
+    /// Checks every corner of every part, because a box that fits on paper can still stick out of a round corner.
+    @Test(arguments: MacBodies.all.map(\.name)) func nothingSticksOut(_ name: String) async throws {
+        let body = try #require(MacBodies.all.first { $0.name == name }), shell = body.shell
+        let builder = MacBuilder(body: body, finish: .matching(artwork: nil), chip: "M4", fanCount: body.fanCount)
+        await builder.build(wallpaper: nil)
+        let isDisplay = body.kind == .display, top = body.kind == .tower ? shell.height - 55 : shell.height
+        let half = isDisplay ? SIMD2(shell.width, shell.panelHeight ?? 0) / 2 : SIMD2(shell.width, shell.depth) / 2
+        var farthest: Float = 0, count = 0
+        func check(_ entity: Entity) {
+            for model in entity.components[ModelComponent.self]?.mesh.contents.models.map({ $0 }) ?? [] {
+                for position in model.parts.flatMap({ $0.positions.elements }) {
+                    count += 1
+                    let place = entity.convert(position: position, to: builder.root) / Meshes.mm
+                    let flat = isDisplay ? SIMD2(place.x, place.y - (shell.height - half.y)) : SIMD2(place.x, place.z)
+                    // How far outside the rounded outline, and above or below the case.
+                    let corner = simd_max(abs(flat) - (half - shell.cornerRadius), .zero)
+                    farthest = max(farthest, length(corner) - shell.cornerRadius)
+                    farthest = max(farthest, isDisplay ? abs(place.z) - (shell.lid ?? 0) / 2 : max(place.y - top, -place.y))
+                }
+            }
+            for child in entity.children { check(child) }
+        }
+        check(builder.insides)
+        #expect(count > 5000)
+        #expect(farthest < 0.1, "\(farthest) mm outside the case")
+    }
+
+    @Test func macsThatOpenBelowAreSeenFromBelow() async throws {
+        let body = try #require(MacBodies.body(model: "Mac16,10", marketingName: ""))
+        let stage = try await MacStage(body: body, finish: .matching(artwork: nil), chip: "M4", fanCount: 1)
+        stage.reduceMotion = true
+        #expect(stage.rig.position.y > 0)
+        for _ in 0..<40 { stage.zoom(by: 0.92); stage.step(0.1) }
+        #expect(stage.openness == 1 && stage.rig.position.y < 0)
+        for _ in 0..<40 { stage.zoom(by: 1.09); stage.step(0.1) }
+        #expect(stage.openness == 0 && stage.rig.position.y > 0, "it should come back up from under the desk")
     }
 
     @Test func onlyRealFansAreShown() async throws {

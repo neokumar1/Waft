@@ -1,0 +1,211 @@
+import RealityKit
+import SwiftUI
+
+/// The cases of Macs that stay on a desk.
+extension MacBuilder {
+    // MARK: - Mac mini and Mac Studio
+
+    func buildBox() async {
+        let w = shell.width, d = shell.depth, h = shell.height, r = shell.cornerRadius
+        let metal = Materials.aluminium(finish)
+        let lift = shell.foot ?? 3, opensBelow = body.cover == .bottom
+        let outer = Meshes.outline(width: w, depth: d, radius: r)
+        let inner = Meshes.outline(width: w - 7, depth: d - 7, radius: max(r - 3.5, 1))
+        await addBase(lift)
+
+        // A Mac that opens at the bottom turns to glass all over. One that opens at the top keeps its floor.
+        let isSlatted = shell.base == .slatted
+        let floor = await isSlatted ? Meshes.raise(inner, height: 0.8) : Meshes.raise(outer, height: 2, chamfer: 0.6)
+        floor.paint(isSlatted ? Materials.darkPlastic : metal)
+        floor.name = Seen.glass
+        (opensBelow ? cover : root).addChild(floor.placed(0, isSlatted ? lift + 1.2 : lift, 0))
+        let wallBase = isSlatted ? lift : lift + 2
+        let walls = await Meshes.raise(outer.subtracting(inner), height: h - 4 - wallBase)
+        walls.paint(metal)
+        walls.name = Seen.glass
+        cover.addChild(walls.placed(0, wallBase, 0))
+        let top = await Meshes.raise(outer, height: 5, chamfer: 2.4, topOnly: true)
+        top.paint(metal)
+        top.name = Seen.glass
+        cover.addChild(top.placed(0, h - 5, 0))
+
+        // A dark inside for the parts to stand out against, on the far side from where you look in.
+        let liner = await Meshes.sheet(inner, facingUp: !opensBelow)
+        liner.paint(Self.liner)
+        insides.addChild(liner.placed(0, opensBelow ? h - 5.2 : lift + 2, 0))
+        let edge = await Meshes.raise(outer.subtracting(inner), height: 0.15)
+        edge.paint(Self.edge)
+        insides.addChild(edge.placed(0, opensBelow ? h - 5.2 : lift + 2, 0))
+
+        if let grille = shell.grille, grille.count == 3, let holes = Textures.holes(width: grille[0], height: grille[1], pitch: 1.7, radius: 0.62) {
+            let vent = ModelEntity(mesh: .generatePlane(width: grille[0] * Meshes.mm, height: grille[1] * Meshes.mm), materials: [Self.decal(holes)])
+            vent.orientation = simd_quatf(angle: .pi, axis: [0, 1, 0])
+            vent.name = Seen.solid
+            cover.addChild(vent.placed(0, grille[2], -d / 2 - 0.08))
+        }
+    }
+
+    /// What the case stands on, which is also where it breathes.
+    private func addBase(_ lift: Float) async {
+        let sizes = shell.baseWidth ?? [shell.width * 0.84, shell.width * 0.84]
+        let low = sizes[0] / 2, high = sizes[1] / 2
+        let parent = body.cover == .bottom ? cover : root
+        func disc(_ radius: Float, height: Float, chamfer: Float) async -> Entity {
+            let disc = await Meshes.raise(Path(ellipseIn: CGRect(x: CGFloat(-radius), y: CGFloat(-radius), width: CGFloat(radius * 2), height: CGFloat(radius * 2))),
+                                          height: height, chamfer: chamfer, segments: 24)
+            disc.name = Seen.glass
+            parent.addChild(disc)
+            return disc
+        }
+        func side(_ bottom: Float, _ top: Float, height: Float, at y: Float, repeating: Float, _ material: any RealityKit.Material) {
+            guard let mesh = Meshes.band(bottom: bottom, top: top, height: height, repeating: repeating) else { return }
+            let band = ModelEntity(mesh: mesh, materials: [material])
+            band.name = Seen.solid
+            parent.addChild(band.placed(0, y, 0))
+        }
+
+        switch shell.base ?? .plain {
+        case .plain:
+            // Mac mini until 2023: a black cover, with a gap all the way round above it.
+            await disc(low, height: lift - 0.7, chamfer: 0.9).paint(Materials.darkPlastic)
+            side(high - 2.4, high - 2.4, height: 1.4, at: lift - 1, repeating: 40, Materials.opening)
+        case .perforated:
+            // Mac Studio: a slanted ring of fine holes around a rubber foot.
+            await disc(low - 1.5, height: 0.8, chamfer: 0.2).paint(Materials.darkPlastic)
+            side(low, high, height: lift - 0.5, at: 0.5, repeating: 38, Materials.surface([0.62, 0.62, 0.63], metallic: 0.85, roughness: 0.42))
+            let slant = length(SIMD2(high - low, lift - 0.5))
+            if let holes = Textures.holes(width: 38, height: slant, pitch: 1.9, radius: 0.64) {
+                side(low + 0.1, high + 0.1, height: lift - 0.5, at: 0.45, repeating: 38, Self.decal(holes, repeats: true))
+            }
+        case .slatted:
+            // Mac mini since 2024: slats in the shadow behind the rim of a black foot.
+            await disc(low, height: 2.6, chamfer: 0.8).paint(Materials.darkPlastic)
+            if let slats = Textures.slats(width: 24, height: lift - 0.4, pitch: 2.4) {
+                side(high, high, height: lift - 0.4, at: 1.6, repeating: 24, Self.decal(slats, repeats: true))
+            }
+        }
+    }
+
+    // MARK: - iMac
+
+    func buildDisplay() async {
+        let w = shell.width, thickness = shell.lid ?? 11.5
+        let panelHeight = shell.panelHeight ?? 372, chin = shell.chin ?? 58
+        let metal = Materials.aluminium(finish)
+        let bottom = shell.height - panelHeight
+        // Built lying down, then stood up: outline y becomes height.
+        func upright(_ entity: Entity, y: Float, z: Float) -> Entity {
+            let holder = Entity().placed(0, y, z)
+            holder.orientation = simd_quatf(angle: .pi / 2, axis: [1, 0, 0])
+            holder.addChild(entity)
+            return holder
+        }
+        let middle = bottom + panelHeight / 2
+        let outer = Meshes.outline(width: w, depth: panelHeight, radius: shell.cornerRadius)
+        let inner = Meshes.outline(width: w - 6, depth: panelHeight - 6, radius: shell.cornerRadius - 3)
+        let frame = await Meshes.raise(outer.subtracting(inner), height: thickness - 3)
+        frame.paint(metal)
+        root.addChild(upright(frame, y: middle, z: -thickness / 2 + 1.5))
+        let glass = await Meshes.raise(outer, height: 1.5, chamfer: 0.4)
+        glass.paint(Materials.surface([0.93, 0.93, 0.93], roughness: 0.2))
+        root.addChild(upright(glass, y: middle, z: thickness / 2 - 1.5))
+        // Unlike the others, an iMac is bare metal inside.
+        let liner = await Meshes.raise(inner, height: 0.3)
+        liner.paint(Materials.surface([0.74, 0.745, 0.75], metallic: 0.35, roughness: 0.55))
+        insides.addChild(upright(liner, y: middle, z: thickness / 2 - 1.9))
+        let light = SIMD3(finish.red, finish.green, finish.blue) * 0.55 + SIMD3(repeating: 0.42)
+        let chinPlate = await Meshes.raise(
+            outer.intersection(Path(CGRect(x: CGFloat(-w / 2), y: CGFloat(panelHeight / 2 - chin), width: CGFloat(w), height: CGFloat(chin)))),
+            height: 0.4)
+        chinPlate.paint(Materials.surface(light, roughness: 0.25))
+        // Outline y grows downwards once the panel is upright.
+        root.addChild(upright(chinPlate, y: middle, z: thickness / 2 - 0.1))
+        let screen = shell.screen ?? [w - 26, panelHeight - chin - 26]
+        addScreen(.init(width: screen[0], height: screen[1], top: 1, bottom: 1), to: root) {
+            $0.orientation = simd_quatf(angle: .pi / 2, axis: [1, 0, 0])
+            _ = $0.placed(0, shell.height - (w - screen[0]) / 2 - screen[1] / 2, thickness / 2 + 0.12)
+        }
+        let camera = ModelEntity(mesh: .generateSphere(radius: 1.6 * Meshes.mm), materials: [Materials.opening])
+        camera.scale.z = 0.1
+        root.addChild(camera.placed(0, shell.height - 6.5, thickness / 2 + 0.05))
+        let back = await Meshes.raise(outer, height: 1.5, chamfer: 0.5)
+        back.paint(metal)
+        back.name = Seen.glass
+        cover.addChild(upright(back, y: middle, z: -thickness / 2))
+        if let grille = shell.grille, grille.count == 3, let holes = Textures.holes(width: grille[0], height: grille[1], pitch: 1.7, radius: 0.55) {
+            // Along the bottom edge, facing the desk.
+            let vent = ModelEntity(mesh: .generatePlane(width: grille[0] * Meshes.mm, depth: grille[1] * Meshes.mm), materials: [Self.decal(holes)])
+            vent.orientation = simd_quatf(angle: .pi, axis: [1, 0, 0])
+            root.addChild(vent.placed(grille[2], bottom - 0.1, 0))
+        }
+
+        let foot = await Meshes.slab(width: 130, depth: shell.depth, height: 4, radius: 5, chamfer: 0.8)
+        foot.paint(metal)
+        root.addChild(foot)
+        let neck = await Meshes.slab(width: 130, depth: 4, height: bottom + 82, radius: 1.6, chamfer: 0.4)
+        neck.paint(metal)
+        neck.name = Seen.glass
+        let lean = Entity().placed(0, 3, -shell.depth / 2 + 4)
+        lean.orientation = simd_quatf(angle: 0.24, axis: [1, 0, 0])
+        lean.addChild(neck)
+        cover.addChild(lean)
+    }
+
+    // MARK: - Mac Pro
+
+    func buildTower() async {
+        let w = shell.width, d = shell.depth, h = shell.height, r = shell.cornerRadius
+        let metal = Materials.aluminium(finish)
+        let steel = Materials.surface([0.80, 0.80, 0.81], metallic: 1, roughness: 0.18)
+        let lift = shell.foot ?? 46.5, handles: Float = 55
+        let caseHeight = h - lift - handles, top = lift + caseHeight
+        let outer = Meshes.outline(width: w, depth: d, radius: r)
+        let inner = Meshes.outline(width: w - 6, depth: d - 6, radius: r - 3)
+        let floor = await Meshes.raise(outer, height: 5, chamfer: 1)
+        floor.paint(metal)
+        root.addChild(floor.placed(0, lift, 0))
+        let walls = await Meshes.raise(outer.subtracting(inner), height: caseHeight - 10)
+        walls.paint(metal)
+        walls.name = Seen.glass
+        cover.addChild(walls.placed(0, lift + 5, 0))
+        let liner = await Meshes.raise(inner, height: 0.3)
+        liner.paint(Self.liner)
+        insides.addChild(liner.placed(0, lift + 5, 0))
+        let lid = await Meshes.raise(outer, height: 5, chamfer: 1.4)
+        lid.paint(metal)
+        lid.name = Seen.glass
+        cover.addChild(lid.placed(0, top - 5, 0))
+        // The handle you turn to lift the case off lies flat in the lid.
+        func circle(_ radius: CGFloat) -> Path { Path(ellipseIn: CGRect(x: -radius, y: -radius, width: radius * 2, height: radius * 2)) }
+        let latch = await Meshes.raise(circle(54).subtracting(circle(52.6)).union(Meshes.outline(width: 104, depth: 17, radius: 8)), height: 1.6, chamfer: 0.5, segments: 20)
+        latch.paint(steel)
+        cover.addChild(latch.placed(0, top - 0.6, 0))
+
+        // The lattice wraps a little way round the corners, front and back.
+        let ring = Meshes.ring(width: w + 0.2, depth: d + 0.2, radius: r)
+        for front in [true, false] {
+            let run = ring.filter { ($0.y > 0) == front && abs($0.x) < w / 2 - 6 && abs($0.y) > d / 2 - r }.sorted { front ? $0.x < $1.x : $0.x > $1.x }
+            let width = zip(run, run.dropFirst()).reduce(0) { $0 + distance($1.0, $1.1) }
+            guard let picture = Textures.lattice(width: width, height: caseHeight - 14), let mesh = Meshes.wrap(run, height: caseHeight - 14) else { continue }
+            let lattice = ModelEntity(mesh: mesh, materials: [Self.decal(picture)])
+            lattice.name = Seen.solid
+            cover.addChild(lattice.placed(0, lift + 7, 0))
+        }
+
+        // The steel frame: each tube runs up from one foot, over the top as a handle, and down to the other.
+        let x = w / 2 - 24, bend: Float = 22, summit = h - 8
+        for z in [d / 2 - 29, 29 - d / 2] {
+            var path: [SIMD3<Float>] = [[-x, 5, z], [-x, summit - bend, z]]
+            path += (1...8).map { let a = Float($0) / 8 * .pi / 2; return [-x + bend - bend * cos(a), summit - bend + bend * sin(a), z] }
+            path += path.reversed().map { [-$0.x, $0.y, $0.z] }
+            let tube = await Meshes.tube(path, radius: 8)
+            tube.paint(steel)
+            root.addChild(tube)
+            for side in [-x, x] {
+                let foot = await Meshes.raise(circle(27.5), height: 7, chamfer: 2, segments: 16)
+                foot.paint(steel)
+                root.addChild(foot.placed(side, 0, z))
+            }
+        }
+    }
+}

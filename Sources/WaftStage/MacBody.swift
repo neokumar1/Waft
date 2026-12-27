@@ -7,7 +7,8 @@ import WaftCore
 /// x points right, y up and z towards the person using the Mac.
 public struct MacBody: Codable, Sendable, Identifiable {
     public enum Kind: String, Codable, Sendable { case laptop, box, display, tower }
-    public enum CoverSide: String, Codable, Sendable { case top, back, side }
+    /// Which side you look in from. Macs that open at the bottom have their parts facing down.
+    public enum CoverSide: String, Codable, Sendable { case top, bottom, back, side }
     public typealias Vector = [Float]
     /// What the camera sits in.
     public enum Cutout: String, Codable, Sendable { case notch, island }
@@ -46,14 +47,30 @@ public struct MacBody: Codable, Sendable, Identifiable {
         /// Displays: panel height, and the height of the chin below the screen.
         public var panelHeight: Float?
         public var chin: Float?
-        /// Boxes: how far the round base lifts the case off the desk.
+        /// Desktops: how far the base lifts the case off the desk.
         public var foot: Float?
+        /// Boxes: what the round base is like, and how wide it is at the desk and at the case.
+        public var base: Base?
+        public var baseWidth: Vector?
+        /// Fine holes across the back of a box, as [width, height, middle], or along the bottom
+        /// edge of a display, as [width, depth, middle].
+        public var grille: Vector?
     }
 
+    public enum Base: String, Codable, Sendable { case plain, perforated, slatted }
+
     public struct Port: Codable, Sendable {
-        public enum Side: String, Codable, Sendable { case left, right, front, back }
+        public enum Side: String, Codable, Sendable { case left, right, front, back, bottom }
+        public enum Plug: String, Codable, Sendable {
+            case usbC = "usb-c", usbA = "usb-a", hdmi, ethernet, power, audio, vent
+            /// Not holes: a round button, a status light, and plates that ports sit in.
+            case button, light, panel, bracket
+        }
         public var side: Side
-        /// Distance along the side from its centre, and height above the desk.
+        /// Only needed where the size doesn't give it away.
+        public var plug: Plug?
+        /// Distance along the side from its centre, and height above the desk. On the bottom,
+        /// distance to the right and to the front.
         public var at: Float
         public var y: Float
         public var width: Float
@@ -62,11 +79,17 @@ public struct MacBody: Codable, Sendable, Identifiable {
 
     public struct Part: Codable, Sendable, Identifiable {
         public enum Kind: String, Codable, Sendable {
-            case board, chip, pipe, fins, fan, blower, battery, storage, speaker, power, heatsink, spreader
+            case board, chip, pipe, fins, battery, storage, speaker, power, heatsink, spreader
+            /// Fans: flat like a notebook's, deep like a Mac Studio's, or open like a Mac Pro's.
+            case fan, blower, axial
             /// Several small metal boxes, such as the ports' housings. Listed in `cells`.
             case cans
+            /// Round parts that stand on a board, such as capacitors. Listed in `cells`.
+            case drums
             /// A flat black ribbon that follows `path`.
             case cable
+
+            public var isFan: Bool { self == .fan || self == .blower || self == .axial }
         }
         /// What a part is made of, where it isn't obvious from its kind.
         public enum Tone: String, Codable, Sendable { case black, copper, silver, pale }
@@ -76,7 +99,7 @@ public struct MacBody: Codable, Sendable, Identifiable {
         public var group: SensorGroup?
         public var at: Vector
         public var size: Vector
-        /// Boards: outline. Pipes: centre line. Points are [x, z].
+        /// Boards and plates: outline. Pipes and cables: centre line. Points are [x, z] from `at`.
         public var path: [Vector]?
         /// Fans: which fan this is, counting from zero.
         public var fan: Int?
@@ -85,35 +108,49 @@ public struct MacBody: Codable, Sendable, Identifiable {
         /// Degrees around z. 90 makes a part face left.
         public var roll: Float?
         public var tone: Tone?
-        /// Fans: how far the housing reaches towards the heatsink, from the fan's centre, as [x, z].
+        /// Fans: the housing's mouth, as [width, how far it reaches back from the fan's centre].
         public var outlet: Vector?
-        /// Cans: [x, z, width, depth] for each.
+        /// Fans: which way the mouth points, in degrees from the back, and the radius of the inlet.
+        public var turn: Float?
+        public var inlet: Float?
+        /// Fans: false for one that turns the other way, seen from the side where air goes in.
+        public var clockwise: Bool?
+        /// Cans: [x, z, width, depth] for each. Drums: [x, z, diameter, height].
         public var cells: [Vector]?
+        /// Heatsinks that curve around a fan, as [inner radius, outer radius, from, to].
+        /// Degrees, with 0 at the front and 90 on the right.
+        public var arc: Vector?
+        /// Lies over the chip, so it fades when you pick something beneath it.
+        public var above: Bool?
     }
 
     public struct Flow: Codable, Sendable {
         public enum Role: String, Codable, Sendable { case intake, exhaust }
         /// A stream follows its path through the machine. A slot is a straight vent between two
-        /// points and a ring is a round one, both with the air outside. A swirl winds into a fan.
-        public enum Shape: String, Codable, Sendable { case stream, slot, ring, swirl }
+        /// points and a ring is a round one, both with the air outside. A swirl winds into a fan,
+        /// and a spread leaves one in every direction, from `inner` to `radius`.
+        public enum Shape: String, Codable, Sendable { case stream, slot, ring, swirl, spread }
         public var role: Role
         public var shape: Shape?
         public var fan: Int?
-        /// Streams: how wide they are, and how wide they end if that's different.
+        /// Streams: how wide they are, and how wide they end if that's different. Spreads: how far
+        /// from the centre they end, if they turn back towards a vent.
         public var width: Float
         public var widthEnd: Float?
-        /// Streams: every point. Slots: both ends. Rings and swirls: the centre.
+        /// Streams: every point. Slots: both ends. Rings and swirls: the centre. Spreads: the
+        /// centre where the air starts and where it ends up.
         public var path: [Vector]
         public var height: Float?
-        /// Slots: which way is out of the machine, and how much the ends fan out.
+        /// Slots: which way is out of the machine, and how much the ends fan out. Swirls: the way
+        /// the fan's inlet faces, if that isn't up.
         public var out: Vector?
         public var splay: Float?
         /// Slots and rings: how far from the vent the air can be seen.
         public var reach: Float?
-        /// Rings and swirls.
+        /// Rings, swirls and spreads.
         public var radius: Float?
         public var inner: Float?
-        /// Rings: from and to, in degrees. 0 is the front and 90 the right.
+        /// Rings, swirls and spreads: from and to, in degrees. 0 is the front and 90 the right.
         public var arc: Vector?
     }
 
@@ -129,6 +166,8 @@ public struct MacBody: Codable, Sendable, Identifiable {
     public var verified: [String]
     /// Where the dimensions come from.
     public var source: String
+    /// What had to be estimated, because no good source shows it.
+    public var approximate: [String]?
     /// Words that identify this body in a marketing name, for Macs newer than this file.
     public var match: [String]?
     public var shell: Shell

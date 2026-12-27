@@ -54,8 +54,9 @@ guard arguments.count > 1 else {
       --view 28,20,1       One picture from an angle: yaw and pitch in degrees, and how far away.
       --finish space-gray  The colour of the case.
       --wallpaper <file>   The picture on the screen.
-      --size 900           The height of each picture.
       --dark               A dark background, with --view.
+      --select chip        Selects a part by its name in the body file, with --view.
+      --size 900           The height of each picture.
       --stopping           The moments after the fans stop, to check that nothing jumps.
     """)
     exit(EXIT_FAILURE)
@@ -85,6 +86,8 @@ Task { @MainActor in
             if let views, views.count == 3 {
                 stage.background = arguments.contains("--dark") ? dark : light
                 stage.look(yaw: views[0], pitch: views[1], distance: views[2])
+                stage.selection = option("select")
+                for _ in 0..<40 { stage.step(1.0 / 30) }
                 try await snapshot(stage, size: size, to: folder.appending(path: "\(name)-view.png"))
                 continue
             }

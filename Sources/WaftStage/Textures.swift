@@ -201,9 +201,9 @@ enum Textures {
         })
     }
 
-    /// Rows of small holes, for speaker grilles and the Mac Pro's lattice.
+    /// Rows of small holes, for speaker grilles and vents.
     static func holes(width: Float, height: Float, pitch: Float, radius: Float) -> TextureResource? {
-        let scale: CGFloat = pitch < 4 ? 8 : 4
+        let scale: CGFloat = pitch < 2 ? 12 : 8
         return texture(draw(Int(CGFloat(width) * scale), Int(CGFloat(height) * scale)) { context in
             context.setFillColor(CGColor(gray: 0.02, alpha: 0.9))
             var row = 0
@@ -217,6 +217,51 @@ enum Textures {
                 }
                 y += pitch * 0.866
                 row += 1
+            }
+        })
+    }
+
+    /// Upright slats with gaps between them.
+    static func slats(width: Float, height: Float, pitch: Float) -> TextureResource? {
+        let scale: CGFloat = 12
+        return texture(draw(Int(CGFloat(width) * scale), Int(CGFloat(height) * scale)) { context in
+            context.setFillColor(CGColor(gray: 0.012, alpha: 1))
+            context.fill(CGRect(x: 0, y: 0, width: CGFloat(width) * scale, height: CGFloat(height) * scale))
+            context.setFillColor(CGColor(gray: 0.13, alpha: 1))
+            for index in 0..<Int((width / pitch).rounded()) {
+                context.fill(CGRect(x: CGFloat(Float(index) * pitch) * scale, y: 0, width: CGFloat(pitch * 0.38) * scale, height: CGFloat(height) * scale))
+            }
+        })
+    }
+
+    /// The Mac Pro's front and back: round hollows in upright rows, each with three openings.
+    /// Only shadows, so the metal behind still catches the light.
+    static func lattice(width: Float, height: Float) -> TextureResource? {
+        let scale: CGFloat = 5, pitch: CGFloat = 22.4, radius: CGFloat = 9.7
+        return texture(draw(Int(CGFloat(width) * scale), Int(CGFloat(height) * scale)) { context in
+            context.scaleBy(x: scale, y: scale)
+            let rows = Int((CGFloat(height) - pitch) / pitch), columns = Int((CGFloat(width) - pitch * 0.2) / (pitch * 0.866))
+            let left = (CGFloat(width) - CGFloat(columns - 1) * pitch * 0.866) / 2, low = (CGFloat(height) - (CGFloat(rows) - 0.5) * pitch) / 2
+            let shades = [0.10, 0.34, 0.72].map { CGColor(gray: 0, alpha: $0) } as CFArray
+            guard let hollow = CGGradient(colorsSpace: nil, colors: shades, locations: [0, 0.7, 1]) else { return }
+            for column in 0..<columns {
+                for row in 0..<rows {
+                    let middle = CGPoint(x: left + CGFloat(column) * pitch * 0.866,
+                                         y: low + (CGFloat(row) + (column.isMultiple(of: 2) ? 0 : 0.5)) * pitch)
+                    context.saveGState()
+                    context.addEllipse(in: CGRect(x: middle.x - radius, y: middle.y - radius, width: radius * 2, height: radius * 2))
+                    context.clip()
+                    context.drawRadialGradient(hollow, startCenter: middle, startRadius: 0, endCenter: middle, endRadius: radius, options: [])
+                    context.setFillColor(CGColor(gray: 0.01, alpha: 0.96))
+                    for turn in [CGFloat.pi, .pi / 3, -.pi / 3] {
+                        context.saveGState()
+                        context.translateBy(x: middle.x + cos(turn) * radius * 0.62, y: middle.y + sin(turn) * radius * 0.62)
+                        context.rotate(by: turn)
+                        context.fillEllipse(in: CGRect(x: -radius * 0.27, y: -radius * 0.48, width: radius * 0.54, height: radius * 0.96))
+                        context.restoreGState()
+                    }
+                    context.restoreGState()
+                }
             }
         })
     }
