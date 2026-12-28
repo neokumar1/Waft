@@ -132,7 +132,7 @@ import WaftStage
                     await run(at: 1)
                     let gain = (ProcessInfo.processInfo.environment["WAFT_GAIN"] ?? "").split(separator: ",").compactMap { Double($0) }
                     guard gain.count == 2 else { break }
-                    await wait(until: time + 0.9)
+                    await wait(until: time + 0.6)
                     outcome = .gain(FanGain(cooler: gain[0], faster: gain[1]))
                     await model.tick()
                 case .manual:
