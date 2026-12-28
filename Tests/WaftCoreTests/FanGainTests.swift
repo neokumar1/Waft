@@ -36,7 +36,7 @@ import Testing
     }
 
     @Test func itSaysWhenThereIsNothingFairToCompare() {
-        #expect(outcome(samples(watts: (30, 36))) == .busier)
+        #expect(outcome(samples(watts: (30, 34))) == .busier)
         #expect(outcome(samples(watts: (36, 30))) == .unclear)
         #expect(outcome(samples(temperature: (72, 81))) == .unclear, "faster fans don't warm a Mac")
         // It's still getting warmer, so it hasn't had a quiet minute yet.
@@ -48,7 +48,7 @@ import Testing
     /// That's worth knowing too: the quieter speed was just as good.
     @Test func itSaysWhenTheFansMadeNoDifference() throws {
         for (rpm, faster) in [((1800.0, 4700.0), 2900.0), ((4700, 1800), -2900)] {
-            guard case .same(let found) = outcome(samples(temperature: (81, 79.5), rpm: rpm)) else { Issue.record("\(faster)"); continue }
+            guard case .same(let found) = outcome(samples(temperature: (81, 77.5), rpm: rpm)) else { Issue.record("\(faster)"); continue }
             #expect(abs(found - faster) < 1)
         }
     }

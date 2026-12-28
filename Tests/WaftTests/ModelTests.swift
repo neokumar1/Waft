@@ -243,8 +243,8 @@ private actor PretendMac: HardwareReader, FanHelper {
         #expect(says(.gain(FanGain(cooler: 9.2, faster: 2940))) == "9° cooler for \(2900.formatted()) rpm more")
         #expect(says(.gain(FanGain(cooler: 9.2, faster: 2940)), inFahrenheit: true) == "17° cooler for \(2900.formatted()) rpm more")
         #expect(says(.gain(FanGain(cooler: -4, faster: -1200))) == "4° warmer for \(1200.formatted()) rpm less")
-        #expect(says(.same(faster: 2940)) == "Hardly cooler with \(2900.formatted()) rpm more")
-        #expect(says(.same(faster: -2940)) == "Hardly warmer with \(2900.formatted()) rpm less")
+        #expect(says(.same(faster: 2940)) == "No clear difference with \(2900.formatted()) rpm more")
+        #expect(says(.same(faster: -2940)) == "No clear difference with \(2900.formatted()) rpm less")
         #expect(says(.comparing(0.5)) != says(.comparing(1)), "it has to say what it's still waiting for")
     }
 

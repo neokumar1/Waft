@@ -94,8 +94,9 @@ struct FanStatusText: View {
     }
 
     private var isTrouble: Bool { model.problem != nil || model.helper.failure != nil }
+    private var text: String { Self.sentence(for: model) }
 
-    private var text: String {
+    static func sentence(for model: AppModel) -> String {
         if let problem = model.problem { return problem.message(model.fansWord) }
         if let failure = model.helper.failure { return failure.message }
         if model.isTakingOver { return "Taking over from macOS. This can take a few seconds." }
@@ -135,7 +136,7 @@ struct FanOutcomeRow: View {
         .id(text)
         .transition(.opacity)
         .animation(.smooth(duration: 0.4), value: text)
-        .help("Waft compares the minute before you changed the \(model.fansWord) with one after the temperature has settled. That’s only fair if your Mac used about as much power in both.")
+        .help("Waft compares the minute before you changed the \(model.fansWord) with one after the temperature has settled. That’s only fair if your Mac used about as much power in both. Less than \(model.preferences.usesFahrenheit ? "7 °F" : "4 °C") could be chance.")
         .accessibilityElement(children: .combine)
     }
 
@@ -168,7 +169,7 @@ struct FanOutcomeRow: View {
         case .gain(let gain):
             let degrees = Int((abs(gain.cooler) * (inFahrenheit ? 1.8 : 1)).rounded())
             return "\(degrees)° \(gain.cooler > 0 ? "cooler" : "warmer") for \(speed(gain.faster))"
-        case .same(let faster): return "Hardly \(faster > 0 ? "cooler" : "warmer") with \(speed(faster))"
+        case .same(let faster): return "No clear difference with \(speed(faster))"
         case .busier: return "Your Mac got busier, so no fair comparison"
         case .unclear: return "Too much else changed for a fair comparison"
         }

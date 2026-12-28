@@ -20,7 +20,7 @@ At its centre is a 3D model of your own Mac. Spin it, look inside, and the air m
 - **Manual** holds the speed you set.
 - **Max** is full speed.
 
-A few minutes after a change, Waft tells you what it was worth: "9° cooler for 2,900 rpm more". If your Mac was busier before or after, it keeps quiet, because that wouldn't be a fair comparison.
+A few minutes after a change, Waft tells you what it was worth: "9° cooler for 2,900 rpm more". It also says when a change made no clear difference, so you can have your quiet back, and when your Mac got too busy for a fair comparison.
 
 Rest the pointer on a part to see how busy it is, which apps are using it, or how your battery is holding up. Macs without fans get everything except the fan controls.
 

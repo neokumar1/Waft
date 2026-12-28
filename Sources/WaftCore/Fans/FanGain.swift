@@ -18,7 +18,7 @@ public enum FanOutcome: Equatable, Sendable {
     /// It's too early to tell. The share of the wait that's over, and 1 while the Mac still hasn't had a quiet minute.
     case comparing(Double)
     case gain(FanGain)
-    /// The temperature is about the same, and the fans this much faster or, below zero, slower.
+    /// The temperature differs by no more than it does anyway. The fans are this much faster or, below zero, slower.
     case same(faster: Double)
     /// The Mac had more to do than before.
     case busier
@@ -43,7 +43,10 @@ public struct FanChange: Codable, Equatable, Sendable {
     /// How long it's worth telling, or waiting for a quiet minute.
     static let life: TimeInterval = 600
     /// How different the Mac's power use may be in the two minutes.
-    static let fairShare = 0.15
+    static let fairShare = 0.1
+    /// In degrees. With its fans untouched, a working Mac's temperature differed by less than this in 92 of 100 comparisons
+    /// that were fair by the rule above.
+    static let clear = 4.0
 
     private var started: Date
     private var ended: Date
@@ -66,7 +69,7 @@ public struct FanChange: Codable, Equatable, Sendable {
         guard passed >= wait, let after = Minute(samples, until: last.date) else { return .comparing(min(max(passed / wait, 0), 1)) }
         guard abs(before.watts - after.watts) <= Self.fairShare * max(before.watts, after.watts) else { return after.watts > before.watts ? .busier : .unclear }
         let gain = FanGain(cooler: before.temperature - after.temperature, faster: after.rpm - before.rpm)
-        if abs(gain.cooler) < 2 { return .same(faster: gain.faster) }
+        if abs(gain.cooler) < Self.clear { return .same(faster: gain.faster) }
         // Faster fans can't warm a Mac up. If it looks like that, something else did.
         return (gain.cooler > 0) == (gain.faster > 0) ? .gain(gain) : .unclear
     }
