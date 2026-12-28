@@ -1,38 +1,66 @@
 # Waft
 
-Waft shows how hot your Mac is and lets you decide how fast its fans run.
+See how hot your Mac is, watch the air move through it, and decide how fast its fans run.
 
-At its centre is a 3D model of your own Mac. Spin it, watch air move through it at the speed your fans are really turning, and zoom in to see each part's temperature.
+**[Download Waft](https://github.com/OWNER/waft/releases/latest)** for Macs with Apple silicon and macOS 26 or later. It's free and open source. macOS will warn you the first time you open it: [here's why, and what to do](#install).
+
+<p>
+<picture>
+  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/pictures/still-dark.webp">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/pictures/still-light.webp">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/tour-dark.webp">
+  <img src="docs/pictures/tour-light.webp" alt="A 3D MacBook Pro turns, then opens up to show both fans, a temperature on each part, and air speeding up as the fans go to full speed.">
+</picture>
+</p>
+
+At its centre is a 3D model of your own Mac. Spin it, look inside, and the air moves as fast as your fans are really turning.
 
 - **System** leaves the fans to macOS.
 - **Smart** follows a curve you draw: this temperature, that speed.
 - **Manual** holds the speed you set.
 - **Max** is full speed.
 
-Temperatures and fan speeds are also in the menu bar. Fanless Macs get everything except the fan controls.
+Rest the pointer on a part to see how busy it is, which apps are using it, or how your battery is holding up. Macs without fans get everything except the fan controls.
 
-![A 3D MacBook Pro with air moving through it](docs/outside.png)
-![The same Mac opened up, with a temperature on each part](docs/inside.png)
+## In the menu bar
+
+The temperature, the fan speed or both stay in view, and one click shows the rest. With the window closed, Waft uses less than 1% of one CPU core on an M1 Max.
+
+<p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/menu-dark.webp">
+  <img src="docs/pictures/menu-light.webp" width="320" alt="Waft's menu, with the four fan modes, both fan speeds, five temperatures and a chart of the last hour.">
+</picture>
+</p>
 
 ## Install
 
-You need a Mac with Apple silicon and macOS 26 or later. You don't need Xcode, just Apple's free command line tools (`xcode-select --install`).
+1. [Download Waft.zip](https://github.com/OWNER/waft/releases/latest), open it, and drag Waft to your Applications folder.
+2. Open Waft. macOS says it can't check it. Click **Done**.
+3. Open **System Settings > Privacy & Security**, scroll down to Security, and click **Open Anyway**. The button stays for about an hour.
+4. Enter your password. From then on, Waft opens like any other app.
+
+macOS warns you because Waft isn't signed with a paid Apple developer account, so Apple can't say who made it or whether it's safe. Only continue if you trust this page. You can check that your download was [built from this source code](SECURITY.md#what-waft-cant-promise), or build it yourself, which avoids the warning.
+
+<details>
+<summary>Build it yourself</summary>
+
+You don't need Xcode, just Apple's free command line tools. If you don't have them, run `xcode-select --install` first.
 
 ```
-git clone <this repository's address>
-cd Waft
+git clone https://github.com/OWNER/waft
+cd waft
 make install
 ```
 
-This builds Waft on your Mac and puts it in your Applications folder. `make uninstall` removes everything again.
-
-If you download a ready-made copy instead, macOS will warn that it can't check it for malicious software, because Waft isn't signed with a paid Apple developer account. Building it yourself avoids the warning.
+This builds Waft on your Mac and puts it in your Applications folder.
+</details>
 
 ## Is it safe to control the fans?
 
 macOS lets only an administrator change fan speeds, so the first time you pick Smart, Manual or Max, Waft asks for your password and installs a small helper. After each update it asks again.
 
-The helper can do two things: set fan speeds, and give the fans back to macOS. It also:
+The helper can set fan speeds and give the fans back to macOS, and nothing else. It also:
 
 - listens only to the exact copy of Waft you approved
 - never goes outside the range your Mac reports for its fans
@@ -42,16 +70,42 @@ The helper can do two things: set fan speeds, and give the fans back to macOS. I
 
 Apple doesn't document how to control fans, so a macOS update could break this. If a change doesn't work, Waft tells you and macOS stays in control.
 
-Waft never connects to the internet.
+## Privacy
 
-## Which Macs have been tested?
+Waft has no account, no tracking and no server. It uses the internet only to ask GitHub for the newest version number, when you choose **Check for Updates** or turn on the daily check in Settings.
 
-There's a 3D model for every Apple silicon Mac, with outside dimensions from Apple's specifications. **The insides are simplified**: they show what the parts are and how air moves, not their exact shape or place.
+## Which Macs?
 
-Fan control follows published research for each chip, but so far it has been developed on one Mac, a 16-inch MacBook Pro with M1 Max. If you have another, [your report helps](CONTRIBUTING.md#tell-us-how-your-mac-does).
+There's a 3D model for every Mac with Apple silicon.
+
+<p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/macs-dark.webp">
+  <img src="docs/pictures/macs-light.webp" alt="Six of Waft's models: MacBook Air, MacBook Pro, iMac, Mac mini, Mac Studio and Mac Pro.">
+</picture>
+</p>
+
+The outsides follow Apple's specifications. The insides are simplified from teardowns: they show what each part is and how air moves, not every detail. Some things nobody could measure, so Waft makes a careful guess:
+
+| Mac | What's a guess |
+|---|---|
+| MacBook Pro 13-inch | Where cool air enters along the hinge, where the SSD is |
+| iMac 24-inch | Where air enters and leaves along the bottom edge, which way the fans face, the ports on the back, where the SSD is |
+| Mac mini, 2024 and later | How high the parts sit |
+| Mac mini, 2020 and 2023 | How high the parts sit, where the SSD is. The M2 Pro model has two more ports |
+| Mac Studio | The power supply, where the SSD is |
+| Mac Pro | Everything on the left side, the ports on the back, which fan is which |
+
+**So far, fan control has only been tried on one Mac**, a 16-inch MacBook Pro with M1 Max. It follows published research for the other chips, and Waft tells you before you use it on a Mac nobody has confirmed. If you have one, [your report helps everyone](CONTRIBUTING.md#tell-us-how-your-mac-does).
+
+## If something goes wrong
+
+Choose **Help > Report a Problem** in Waft. It shows you exactly what it would share, then opens a filled-in form here. Nothing is sent until you press the button on GitHub.
+
+To remove Waft, first click **Remove…** next to the fan helper in Waft's settings, then drag Waft to the Trash. If you built it yourself, `make uninstall` does both.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Adding or correcting a Mac means editing one JSON file.
+Adding or correcting a Mac means editing one JSON file. [CONTRIBUTING.md](CONTRIBUTING.md) says how, and [How Waft works](docs/architecture.md) explains the rest.
 
 Waft is available under the [MIT licence](LICENSE) and builds on [other people's work](THIRD_PARTY.md). It isn't affiliated with Apple.

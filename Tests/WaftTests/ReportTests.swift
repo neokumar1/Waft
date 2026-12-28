@@ -127,10 +127,35 @@ private let crashFile = Data("""
         #expect(isAccepted(longest.link) && longest.clipboard == story + "\n\n" + report.details)
     }
 
+    private static let project = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+
+    /// GitHub drops anything it has no field for, without a word.
+    @Test func theFormsHaveAFieldForEverythingWaftFillsIn() throws {
+        for kind in [ProblemReport.Kind.problem, .macWorks] {
+            var report = self.report()
+            report.kind = kind
+            let filled = fields(report.form(what: "It got loud").link)
+            #expect(Set(filled.keys) == ["template", "title", "what", "details"])
+            let name = try #require(filled["template"])
+            let form = try String(contentsOf: Self.project.appending(path: ".github/ISSUE_TEMPLATE/\(name)"), encoding: .utf8)
+            for field in ["what", "details"] { #expect(form.contains(" id: \(field)\n"), "\(name) has no field called \(field)") }
+        }
+    }
+
+    /// Changing the address in Project.swift isn't enough: people follow the ones on GitHub too.
+    @Test func everyAddressIsWaftsOwn() throws {
+        let files = ["README.md", "CONTRIBUTING.md", "SECURITY.md", "CODE_OF_CONDUCT.md", "CHANGELOG.md", ".github/ISSUE_TEMPLATE/config.yml"]
+        for name in files {
+            let text = try String(contentsOf: Self.project.appending(path: name), encoding: .utf8)
+            for address in text.matches(of: /github\.com\/([\w.-]+\/waft)\b/) {
+                #expect(address.1 == "\(Project.owner)/\(Project.repository)", "\(name)")
+            }
+        }
+    }
+
     @Test func untestedMacsSaySoOnce() throws {
-        let name = "dev.waft.tests.\(UUID())"
-        let defaults = try #require(UserDefaults(suiteName: name))
-        defer { defaults.removePersistentDomain(forName: name) }
+        let settings = try TemporarySettings(), defaults = settings.defaults
+        defer { settings.remove() }
         func model(_ identifier: String, _ name: String) -> AppModel {
             let mac = MacIdentity(computerName: "Mac", marketingName: name, modelIdentifier: identifier, chip: "M4", cpuCores: 10, gpuCores: 10, memoryGB: 16, fanCount: 1, colorCode: nil)
             return AppModel(preferences: Preferences(defaults: defaults), mac: mac, body: MacBodies.body(model: identifier, marketingName: name))
@@ -184,9 +209,8 @@ private let crashFile = Data("""
     }
 
     @Test func neverChecksUnlessAskedTo() throws {
-        let name = "dev.waft.tests.\(UUID())"
-        let defaults = try #require(UserDefaults(suiteName: name))
-        defer { defaults.removePersistentDomain(forName: name) }
+        let settings = try TemporarySettings(), defaults = settings.defaults
+        defer { settings.remove() }
         #expect(!Preferences(defaults: defaults).checksForUpdates)
     }
 }

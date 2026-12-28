@@ -15,9 +15,9 @@ import WaftStage
 /// air (draws the fans at full speed), front (draws as often as when Waft is in front), private (hides the computer's name and wallpaper),
 /// untested (as on a Mac nobody has confirmed), problem, crashed, works (the messages for those),
 /// menubar (no window), menu (the menu's contents in a window), cards (every part's details),
-/// small (the smallest window), behind (keeps out of your way, under other windows)
-/// and closes (shuts the window after six seconds).
-enum DebugState {
+/// small (the smallest window), behind (keeps out of your way, under other windows),
+/// closes (shuts the window after six seconds) and tour (plays the scene in the README, over and over).
+@MainActor enum DebugState {
     #if DEBUG
     private static let words = Set((ProcessInfo.processInfo.environment["WAFT_SHOW"] ?? "").split(separator: ",").map(String.init))
     private static let model = ProcessInfo.processInfo.environment["WAFT_MAC"]
@@ -35,7 +35,49 @@ enum DebugState {
         return (mac, sensors.filter { $0.group != .battery || body.kind == .laptop })
     }
 
+    /// Where the pretend fans are during the tour, from 0 to 1.
+    private static var level: Double?
+
+    /// Turns the Mac, looks inside, runs the fans at full speed and goes back to where it began.
+    static func tour(_ model: AppModel, _ stage: StageModel) async {
+        func wait(_ seconds: Double) async { try? await Task.sleep(for: .seconds(seconds)) }
+        func turn(_ dx: Float, _ dy: Float, over seconds: Double) async {
+            let steps = Int(seconds * 60)
+            for step in 0..<steps where !Task.isCancelled {
+                // Starts and ends gently, as a hand does.
+                let pace = Float(1 - cos(2 * .pi * (Double(step) + 0.5) / Double(steps))) / Float(steps)
+                stage.stage?.orbit(dx: dx * pace, dy: dy * pace)
+                stage.sync()
+                await wait(1 / 60)
+            }
+        }
+        func run(from start: Double, to end: Double, over seconds: Double) async {
+            for step in 1...Int(seconds * 5) where !Task.isCancelled {
+                level = start + (end - start) * Double(step) / (seconds * 5)
+                await model.tick()
+                await wait(0.2)
+            }
+        }
+        await run(from: 0.02, to: 0.02, over: 2)
+        while !Task.isCancelled {
+            await wait(0.8)
+            await turn(-170, 25, over: 1.6)
+            await wait(0.2)
+            await turn(170, -25, over: 1.4)
+            stage.toggleInside()
+            await wait(1.8)
+            model.select(.max)
+            await run(from: 0.02, to: 1, over: 2)
+            await wait(1.4)
+            model.select(.system)
+            await run(from: 1, to: 0.02, over: 1.4)
+            stage.toggleInside()
+            await wait(1.6)
+        }
+    }
+
     static func shown(_ fans: [Fan]) -> [Fan] {
+        if let level { return fans.map { Fan(id: $0.id, rpm: $0.rpm(atLevel: level), minimum: $0.minimum, maximum: $0.maximum) } }
         var fans = fans
         if let model, let body = MacBodies.body(model: model, marketingName: "") {
             fans = (0..<body.fanCount).map { Fan(id: $0, rpm: 2150 + 40 * Double($0), minimum: 1200, maximum: 4900) }
@@ -47,5 +89,6 @@ enum DebugState {
     static func shows(_ word: String) -> Bool { false }
     static func shown(_ mac: MacIdentity, _ sensors: [Sensor]) -> (MacIdentity, [Sensor]) { (mac, sensors) }
     static func shown(_ fans: [Fan]) -> [Fan] { fans }
+    static func tour(_ model: AppModel, _ stage: StageModel) async {}
     #endif
 }

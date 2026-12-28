@@ -75,7 +75,12 @@ let light = CGColor(srgbRed: 0.95, green: 0.95, blue: 0.96, alpha: 1), dark = CG
 Task { @MainActor in
     do {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        for body in MacBodies.all where filter.isEmpty || body.name.contains(filter) {
+        let bodies = MacBodies.all.filter { filter.isEmpty || $0.name.localizedCaseInsensitiveContains(filter) }
+        guard !bodies.isEmpty else {
+            print("No Mac is called \(filter). Try one of these: \(MacBodies.all.map(\.name).joined(separator: "; "))")
+            exit(EXIT_FAILURE)
+        }
+        for body in bodies {
             let stage = try await MacStage(body: body, finish: .matching(artwork: "-" + (option("finish") ?? "silver")), chip: chip(for: body), fanCount: body.fanCount, wallpaper: wallpaper)
             stage.reading = StageReading(
                 temperatures: [.cpu: 78, .gpu: 64, .memory: 55, .battery: 33, .storage: 41],

@@ -1,0 +1,28 @@
+name: How Waft does on your Mac
+description: Tell us whether the fans, temperatures and airflow are right. This is the most useful thing you can do.
+labels: [mac]
+body:
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: What's right?
+      options:
+        - label: The name, chip, cores and memory
+        - label: The temperatures look sensible
+        - label: Smart, Manual and Max change the fan speed, and System gives it back
+        - label: The left and right fans are the right way round
+        - label: The vents, the airflow and the parts inside match the real Mac
+  # Waft fills in "what" and "details" by these names. See ProblemReport.swift.
+  - type: textarea
+    id: what
+    attributes:
+      label: Anything to add?
+      description: What's wrong or missing, for example, or which side got louder when you raised only the left fan.
+  - type: textarea
+    id: details
+    attributes:
+      label: Details from Waft
+      description: Choose **Help > Report a Problem…** in Waft, press Copy, and paste it here.
+      render: text
+    validations:
+      required: true

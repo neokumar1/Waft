@@ -1,0 +1,15 @@
+name: An idea
+description: Something Waft should do, or do better.
+labels: [idea]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What are you trying to do?
+      description: Waft leaves things out on purpose, so start with the reason. When does this come up, and what do you do about it today?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could Waft help?

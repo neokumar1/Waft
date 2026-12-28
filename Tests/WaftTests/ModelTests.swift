@@ -44,19 +44,20 @@ private actor PretendMac: HardwareReader, FanHelper {
     func disconnect() { log.append("disconnect") }
 }
 
-@MainActor @Suite struct ModelTests {
+@MainActor @Suite final class ModelTests {
     private let device = PretendMac()
+    private let settings: TemporarySettings
     private let model: AppModel
 
     init() async throws {
-        let name = "dev.waft.tests.\(UUID())"
-        let defaults = try #require(UserDefaults(suiteName: name))
-        let preferences = Preferences(defaults: defaults)
-        defaults.removePersistentDomain(forName: name)
+        settings = try TemporarySettings()
+        let preferences = Preferences(defaults: settings.defaults)
         preferences.acceptedModel = PretendMac.mac.modelIdentifier
         model = AppModel(preferences: preferences, mac: PretendMac.mac, sensors: await device.identify().sensors, reader: device, client: device, helper: HelperInstaller(state: .installed))
         await model.tick()
     }
+
+    deinit { settings.remove() }
 
     /// Lets the work a click has started finish.
     private func until(_ isDone: () async -> Bool, _ note: Comment = "it never happened", limit: Duration = .seconds(5)) async {

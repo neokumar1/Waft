@@ -5,9 +5,8 @@ import WaftCore
 
 @MainActor struct InterfaceTests {
     @Test func appearanceIsRemembered() throws {
-        let name = "dev.waft.tests.\(UUID())"
-        let defaults = try #require(UserDefaults(suiteName: name))
-        defer { defaults.removePersistentDomain(forName: name) }
+        let settings = try TemporarySettings(), defaults = settings.defaults
+        defer { settings.remove() }
         let preferences = Preferences(defaults: defaults)
         #expect(preferences.appearance == .automatic && preferences.appearance.name == nil)
         preferences.appearance = .dark

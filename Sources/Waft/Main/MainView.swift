@@ -70,6 +70,7 @@ struct MainView: View {
             await stage.load(body: body, finish: model.artwork?.finish ?? .matching(artwork: nil), mac: mac)
             if stage.hasFailed { model.events.note(.noStage) }
             if DebugState.shows("inside") { stage.toggleInside() }
+            if DebugState.shows("tour") { await DebugState.tour(model, stage) }
         }
         .animation(.smooth(duration: 0.6), value: stage.stage == nil)
         .onChange(of: room) { stage.fit(room) }

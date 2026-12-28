@@ -1,4 +1,4 @@
-.PHONY: app run test renders icon install uninstall clean
+.PHONY: app run test renders icon release install uninstall clean
 
 app: ## Build build/Waft.app
 	@scripts/bundle.sh
@@ -13,10 +13,11 @@ renders: ## Draw every Mac model to build/renders
 	@scripts/swift.sh build --product WaftRender
 	@.build/debug/WaftRender build/renders
 
-icon:
-	@rm -rf build/AppIcon.iconset && mkdir -p build/AppIcon.iconset
-	@scripts/swift.sh scripts/make-icon.swift build/AppIcon.iconset
-	@iconutil -c icns build/AppIcon.iconset -o Support/AppIcon.icns
+icon: ## Make the app icon again after changing it
+	@scripts/icon.sh
+
+release: ## Make build/release/Waft.zip
+	@scripts/release.sh
 
 install: app ## Copy Waft to the Applications folder and open it
 	@scripts/install.sh

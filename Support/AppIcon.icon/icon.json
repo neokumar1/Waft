@@ -1,0 +1,144 @@
+{
+  "fill-specializations": [
+    {
+      "value": {
+        "linear-gradient": [
+          "display-p3:0.52000,0.80000,0.97000,1.00000",
+          "display-p3:0.13000,0.42000,0.83000,1.00000"
+        ]
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": "system-dark"
+    }
+  ],
+  "groups": [
+    {
+      "layers": [
+        {
+          "fill-specializations": [
+            {
+              "value": {
+                "linear-gradient": [
+                  "display-p3:1.00000,1.00000,1.00000,1.00000",
+                  "display-p3:0.86000,0.94000,1.00000,1.00000"
+                ]
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "linear-gradient": [
+                  "display-p3:0.56000,0.84000,1.00000,1.00000",
+                  "display-p3:0.12000,0.46000,0.96000,1.00000"
+                ]
+              }
+            }
+          ],
+          "image-name": "hub.svg",
+          "name": "hub"
+        }
+      ],
+      "name": "Hub",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.4
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    },
+    {
+      "layers": [
+        {
+          "fill-specializations": [
+            {
+              "value": {
+                "linear-gradient": [
+                  "display-p3:1.00000,1.00000,1.00000,1.00000",
+                  "display-p3:0.86000,0.94000,1.00000,1.00000"
+                ]
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "linear-gradient": [
+                  "display-p3:0.56000,0.84000,1.00000,1.00000",
+                  "display-p3:0.12000,0.46000,0.96000,1.00000"
+                ]
+              }
+            }
+          ],
+          "image-name": "blade-1.svg",
+          "name": "blade-1"
+        },
+        {
+          "fill-specializations": [
+            {
+              "value": {
+                "linear-gradient": [
+                  "display-p3:1.00000,1.00000,1.00000,1.00000",
+                  "display-p3:0.86000,0.94000,1.00000,1.00000"
+                ]
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "linear-gradient": [
+                  "display-p3:0.56000,0.84000,1.00000,1.00000",
+                  "display-p3:0.12000,0.46000,0.96000,1.00000"
+                ]
+              }
+            }
+          ],
+          "image-name": "blade-2.svg",
+          "name": "blade-2"
+        },
+        {
+          "fill-specializations": [
+            {
+              "value": {
+                "linear-gradient": [
+                  "display-p3:1.00000,1.00000,1.00000,1.00000",
+                  "display-p3:0.86000,0.94000,1.00000,1.00000"
+                ]
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "linear-gradient": [
+                  "display-p3:0.56000,0.84000,1.00000,1.00000",
+                  "display-p3:0.12000,0.46000,0.96000,1.00000"
+                ]
+              }
+            }
+          ],
+          "image-name": "blade-3.svg",
+          "name": "blade-3"
+        }
+      ],
+      "lighting": "individual",
+      "name": "Blades",
+      "shadow": {
+        "kind": "layer-color",
+        "opacity": 0.5
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": true,
+        "value": 0.4
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": [
+      "macOS"
+    ]
+  }
+}

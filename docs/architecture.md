@@ -1,0 +1,75 @@
+# How Waft works
+
+Waft is about 9,500 lines of code, nearly all Swift, with no dependencies. This page explains the decisions that aren't obvious from the code.
+
+```mermaid
+flowchart LR
+    subgraph account["Your account"]
+        app["Waft<br/>the app"]
+        stage["WaftStage<br/>the 3D Mac"]
+    end
+    subgraph root["Root"]
+        helper["WaftHelper"]
+        rules["FanController<br/>every rule about the fans"]
+    end
+    smc[("SMC<br/>sensors and fans")]
+    app --> stage
+    app -- "reads" --> smc
+    app -- "asks for speeds, over XPC" --> helper
+    helper --> rules
+    rules -- "sets" --> smc
+```
+
+| Module | What it does | May use |
+|---|---|---|
+| `WaftCore` | Reads sensors and fans, knows sensor names and which Mac this is, works out the Smart curve | macOS only |
+| `FanControl` | Takes fans from macOS and gives them back | `WaftCore` |
+| `WaftHelper` | The root helper. Connects `FanControl` to XPC, sleep and shutdown, and nothing else | `FanControl` |
+| `WaftStage` | Builds and draws the 3D Mac. Knows nothing about fans or sensors beyond the numbers it's given | `WaftCore` |
+| `Waft` | The app | everything but `FanControl` |
+
+## Controlling the fans
+
+Apple doesn't document any of this, so the rules assume that every step can fail.
+
+**Taking them.** On M1, M2 and M5, a fan accepts manual mode directly. Many M3 and M4 Macs refuse until an unlock key is set and macOS lets go, which can take a few seconds. The hardware accepts a change at once but keeps reporting the old value for a while, up to 280 ms on an M1 Max, so nothing counts until it has been read back.
+
+**Giving them back.** Every path that isn't a fresh, valid request ends in `release()`, which writes, reads back and repeats until the hardware agrees:
+
+| What happens | Who notices | What follows |
+|---|---|---|
+| Waft quits or crashes | The connection closes | Given back at once |
+| Waft hangs | 10 seconds without a word | Given back |
+| The temperature can't be read | 10 seconds without a reading | Given back |
+| The chip reaches 95 °C | The helper, every second | Full speed until it's below 85 °C |
+| The Mac goes to sleep | The helper, before it does | Given back |
+| Another app changes the fans three times in a minute | The helper, every second | Given back, and Waft steps aside |
+| The helper itself dies | It left a mark in `/var/run` | macOS restarts it, and it gives the fans back first |
+
+The rules take the time as a number and the hardware as a protocol, so the tests run hours of trouble in a few milliseconds: writes that fail, readings that lag, a rival app, a helper that dies halfway.
+
+## Trusting the right app
+
+A root helper that sets fan speeds must not take orders from just anyone. Usually it checks for the developer's paid Apple signature, which Waft doesn't have. Instead, installing the helper writes the code hash of that exact build of Waft into a file only root can change, and macOS checks it for every connection. The price is that each update asks for your password again.
+
+## The 3D Mac
+
+Each Mac is a JSON file of measurements: the case, ports, vents, parts and the paths air takes. `MacBuilder` turns it into shapes, so correcting a vent means changing a number. There are no 3D files, and no artwork by Apple.
+
+- **RealityKit draws into a plain Metal view** through `RealityRenderer`, so the app and `make renders` share the same code.
+- **All the air is one mesh.** RealityKit does some bookkeeping for each mesh that changes, and that cost far more than working out the air.
+- **It draws only as often as something moves**: not at all when nothing does, and at a low rate for a slow fan.
+- **Your wallpaper** is shrunk, kept in memory for the Mac's screen, and never saved.
+
+On a 16-inch MacBook Pro with M1 Max, Waft takes about 11% of one CPU core with its window open in everyday use, up to 16% with the fans at full speed, and 0.6% with only the menu bar item.
+
+## Tests
+
+`make test` runs more than 120 tests, written with Swift Testing. Besides the fan rules, they check that:
+
+- every Mac's air starts and ends at a vent, and nothing sticks out of its case
+- every control has a name that VoiceOver can speak, by using the app through macOS's accessibility interface
+- a problem report never holds a name, a path or a serial number
+- the script that installs the helper refuses files it shouldn't trust
+
+What can't be tested without a Mac to hand is whether its fans obey. That's what [reports](../CONTRIBUTING.md#tell-us-how-your-mac-does) are for.

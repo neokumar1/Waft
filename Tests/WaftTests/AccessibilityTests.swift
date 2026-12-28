@@ -81,18 +81,18 @@ import WaftStage
         try await use(try #require(windows.first { text($0, "AXIdentifier") == id }))
     }
 
-    private func model() async -> AppModel {
+    private func model(_ settings: TemporarySettings) async -> AppModel {
         var (mac, sensors) = await SensorReader().identify()
         mac.fanCount = max(mac.fanCount, 1)
-        let model = AppModel(preferences: Preferences(defaults: UserDefaults(suiteName: "dev.waft.tests.accessibility")!), mac: mac,
+        let model = AppModel(preferences: Preferences(defaults: settings.defaults), mac: mac,
                              body: MacBodies.body(model: "MacBookPro18,2", marketingName: mac.marketingName), sensors: sensors)
         await model.tick()
         return model
     }
 
     @Test func everyControlHasASpokenName() async throws {
-        let model = await model()
-        defer { UserDefaults.standard.removePersistentDomain(forName: "dev.waft.tests.accessibility") }
+        let settings = try TemporarySettings(), model = await model(settings)
+        defer { settings.remove() }
         let screens: [(name: String, view: AnyView)] = [
             ("curve", AnyView(CurveEditor())), ("manual", AnyView(ManualSliders())), ("menu", AnyView(MenuBarView())),
             ("sidebar", AnyView(SensorInspector(stage: StageModel()))), ("settings", AnyView(SettingsView())),
@@ -109,8 +109,8 @@ import WaftStage
     }
 
     @Test func theCurveCanBeChangedWithVoiceOver() async throws {
-        let model = await model()
-        defer { UserDefaults.standard.removePersistentDomain(forName: "dev.waft.tests.accessibility") }
+        let settings = try TemporarySettings(), model = await model(settings)
+        defer { settings.remove() }
         try await show(CurveEditor().environment(model)) { window in
             let sliders = stops(window).filter { $0.role == "AXSlider" }
             #expect(sliders.map(\.name) == (1...3).flatMap { ["Point \($0) temperature", "Point \($0) fan speed"] })
@@ -124,8 +124,8 @@ import WaftStage
     }
 
     @Test func theCaseOpensWithVoiceOver() async throws {
-        let model = await model()
-        defer { UserDefaults.standard.removePersistentDomain(forName: "dev.waft.tests.accessibility") }
+        let settings = try TemporarySettings(), model = await model(settings)
+        defer { settings.remove() }
         try await show(MainView().environment(model), size: CGSize(width: 1080, height: 740)) { window in
             var button: Stop?
             for _ in 0..<50 where button == nil {
@@ -142,8 +142,8 @@ import WaftStage
 
     @Test func partsInsideAreSpoken() async throws {
         Self.startApp()
-        let model = await model(), stage = StageModel(), size = CGSize(width: 1080, height: 740)
-        defer { UserDefaults.standard.removePersistentDomain(forName: "dev.waft.tests.accessibility") }
+        let settings = try TemporarySettings(), model = await model(settings), stage = StageModel(), size = CGSize(width: 1080, height: 740)
+        defer { settings.remove() }
         await stage.load(body: try #require(model.body), finish: .matching(artwork: nil), mac: try #require(model.mac))
         stage.fit(StageRoom(size: size, header: CGRect(x: 24, y: 60, width: 350, height: 66), coveredBottom: 130))
         stage.toggleInside()

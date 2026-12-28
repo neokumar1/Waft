@@ -232,7 +232,7 @@ final class AppModel {
         guard newMode != mode else { return }
         problem = nil
         helper.forgetFailure()
-        guard newMode == .system || (helper.state == .installed && !needsNotice) else {
+        guard newMode == .system || DebugState.shows("tour") || (helper.state == .installed && !needsNotice) else {
             modeAfterPrompt = newMode
             isShowingFanPrompt = true
             return

@@ -1,0 +1,35 @@
+name: Icon
+
+# Makes the app icon for people without Xcode. Download the result from the run's page,
+# look at the pictures, and copy Assets.car to Support.
+on:
+  workflow_dispatch:
+  push:
+    paths: [Support/AppIcon.icon/**, scripts/icon.sh, .github/workflows/icon.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  icon:
+    name: Make the icon
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compile
+        run: make icon
+      - name: Draw every look
+        run: |
+          tool="$(xcode-select -p)/../Applications/Icon Composer.app/Contents/Executables/ictool"
+          for look in Default Dark ClearLight ClearDark TintedLight TintedDark; do
+            "$tool" Support/AppIcon.icon --export-image --output-file "build/icon/$look.png" \
+              --platform macOS --rendition "$look" --width 512 --height 512 --scale 2
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: icon
+          path: build/icon
+          if-no-files-found: error

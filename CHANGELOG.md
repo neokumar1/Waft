@@ -1,0 +1,11 @@
+# What's new in Waft
+
+## 0.9.0
+
+The first public version. It's a beta: everything works on the Mac it was made on, a 16-inch MacBook Pro with M1 Max, and now needs trying on others.
+
+- **Your Mac in 3D.** Turn it, look inside, and see each part's temperature. The air moves as fast as your fans really turn. There's a model for every Mac with Apple silicon.
+- **Four ways to run the fans.** System, Smart, Manual and Max, with a helper that gives the fans back to macOS whenever something goes wrong.
+- **The menu bar.** Temperature, fan speed or both, and everything important in one click.
+- **Details.** Rest the pointer on a part to see how busy it is, what's using it, and how your battery is doing.
+- **Report a Problem.** Waft writes the technical part for you and shows you all of it first.

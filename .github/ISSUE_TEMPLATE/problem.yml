@@ -1,0 +1,24 @@
+name: Something went wrong
+description: Waft crashed, the fans misbehaved, or something looks wrong.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        If Waft still opens, choose **Help > Report a Problem…** there instead. It fills in this form for you.
+  # Waft fills in "what" and "details" by these names. See ProblemReport.swift.
+  - type: textarea
+    id: what
+    attributes:
+      label: What went wrong?
+      description: What did you do, and what happened? You can drag a picture in here.
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details from Waft
+      description: If Waft doesn't open, write down your Mac's model and macOS version (Apple menu > About This Mac) and which Waft you have.
+      render: text
+    validations:
+      required: true
