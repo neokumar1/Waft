@@ -378,17 +378,18 @@ public final class MacStage {
 
     private func framing(in room: StageRoom) -> (lift: Float, backOff: Float) {
         let size = room.size, isInside = rig.isInside, points = isInside ? outline.core : outline.core + outline.rest
-        var trial = rig
-        trial.current = isInside ? rig.inside : rig.home
+        let rig = rig, pose = isInside ? rig.inside : rig.home
 
         /// Whether the whole Mac can be seen with this framing, and some space around its name is free.
         func fits(_ framing: (lift: Float, backOff: Float), keepingClear margin: CGSize = .zero) -> Bool {
-            (trial.lift, trial.backOff) = framing
+            var trial = rig
+            (trial.current, trial.lift, trial.backOff) = (pose, framing.lift, framing.backOff)
             let seen = trial.extent(of: points, in: size)
             // An open notebook may reach behind the fan control with its wrist rest, where there's nothing to pick.
             let bottom = body.kind == .laptop && isInside ? .infinity : size.height - room.coveredBottom
             let header = CGRect(x: 0, y: 0, width: room.header.maxX + margin.width, height: room.header.maxY + margin.height)
-            return seen.minY >= 0 && seen.maxY <= bottom && !trial.covers(header, with: points, in: size)
+            guard seen.minY >= 0, seen.maxY <= bottom else { return false }
+            return !trial.covers(header, with: points, in: size)
         }
 
         if body.kind == .laptop || !isInside {
@@ -399,9 +400,9 @@ public final class MacStage {
             if fits(usual) { return usual }
         }
         // Slim Macs have room beside their name, even with the labels that stick out when open.
-        let beside = rig.framing(points, from: trial.current, within: room.space(besideHeader: true), of: size)
+        let beside = rig.framing(points, from: pose, within: room.space(besideHeader: true), of: size)
         if fits(beside, keepingClear: CGSize(width: isInside ? 60 : 14, height: 14)) { return beside }
-        return rig.framing(points, from: trial.current, within: room.space(besideHeader: false), of: size)
+        return rig.framing(points, from: pose, within: room.space(besideHeader: false), of: size)
     }
 
     /// Whether the Mac lies behind its own name, or is about to.
