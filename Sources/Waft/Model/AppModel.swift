@@ -309,12 +309,16 @@ final class AppModel {
         let lines = shown.map { fan in
             MenuBarReading.Line(name: shown.count == 2 ? (fan.id == 0 ? "L" : "R") : "", speed: FanNames.speed(fan.rpm))
         }
-        let next = switch preferences.menuBar {
+        // In Celsius that's rare, and a chip around 100 degrees mustn't make the menu bar jump back and forth.
+        let degrees = hottestCore.map { preferences.usesFahrenheit ? 100 : $0 } ?? 0
+        let hasThreeDigits = degrees >= 99.5 || menuBar.hasThreeDigits && degrees >= 90
+        var next = switch preferences.menuBar {
         case .icon: MenuBarReading()
         case .temperature: MenuBarReading(temperature: temperature)
         case .fanSpeed: lines.isEmpty ? MenuBarReading(temperature: temperature) : MenuBarReading(fans: lines)
         case .both: MenuBarReading(temperature: temperature, fans: lines)
         }
+        next.hasThreeDigits = hasThreeDigits
         if next != menuBar { menuBar = next }
     }
 

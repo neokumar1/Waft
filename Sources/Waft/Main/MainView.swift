@@ -235,7 +235,8 @@ struct StageLabels: View {
     private func pill(_ label: StageLabel) -> some View {
         HStack(spacing: 5) {
             Text(name(label))
-            Text(value(label)).fontWeight(.semibold).monospacedDigit()
+            let shown = value(label)
+            Text(shown.text).rolling(shown.number, text: shown.text).fontWeight(.semibold).monospacedDigit()
         }
         .font(.callout)
         .padding(.horizontal, 10)
@@ -253,13 +254,14 @@ struct StageLabels: View {
         label.fan.map { FanNames.name($0, of: model.fans.count) } ?? label.name
     }
 
-    private func value(_ label: StageLabel) -> String {
-        if let fan = label.fan { return model.shownFans.first { $0.id == fan }.map { FanNames.speed($0.rpm) } ?? "–" }
-        return model.preferences.format(label.group.flatMap(model.hottest))
+    private func value(_ label: StageLabel) -> (text: String, number: Double) {
+        if let fan = label.fan { return model.shownFans.first { $0.id == fan }.map { (FanNames.speed($0.rpm), $0.rpm) } ?? ("–", 0) }
+        let temperature = label.group.flatMap(model.hottest)
+        return (model.preferences.format(temperature), temperature ?? 0)
     }
 
     private func spoken(_ label: StageLabel) -> String {
-        label.fan != nil ? value(label) : model.preferences.spoken(label.group.flatMap(model.hottest))
+        label.fan != nil ? value(label).text : model.preferences.spoken(label.group.flatMap(model.hottest))
     }
 }
 

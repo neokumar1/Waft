@@ -153,7 +153,7 @@ struct MeterRow: View {
                     }
                 }
                 .frame(height: 5)
-            Text(value).monospacedDigit().frame(width: 74, alignment: .trailing)
+            Text(value).rolling(amount, text: value).monospacedDigit().frame(width: 74, alignment: .trailing)
         }
         .motion(.smooth(duration: 0.4), value: amount)
         .accessibilityElement()

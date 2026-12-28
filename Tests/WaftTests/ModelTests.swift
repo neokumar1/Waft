@@ -10,6 +10,7 @@ private actor PretendMac: HardwareReader, FanHelper {
     /// How many fans the next readings leave out.
     var missing = 0
     var isAnswering = true
+    var temperature = 60.0
     /// Holds back every answer about speeds until someone calls `answer`.
     var isSlow = false
     private var held: [CheckedContinuation<Void, Never>] = []
@@ -19,6 +20,7 @@ private actor PretendMac: HardwareReader, FanHelper {
                                  memoryGB: 16, fanCount: 2, colorCode: nil)
 
     func leaveOut(_ count: Int) { missing = count }
+    func warm(to degrees: Double) { temperature = degrees }
     func beSlow() { isSlow = true }
     func stopAnswering() { isAnswering = false }
     func answer() {
@@ -33,7 +35,7 @@ private actor PretendMac: HardwareReader, FanHelper {
     private(set) var asked: [Int] = []
     func read(_ keys: [FourCC]) -> Snapshot {
         asked.append(keys.count)
-        return Snapshot(temperatures: Dictionary(uniqueKeysWithValues: keys.prefix(8).map { ($0, 60) }), fans: readFans())
+        return Snapshot(temperatures: Dictionary(uniqueKeysWithValues: keys.prefix(8).map { ($0, temperature) }), fans: readFans())
     }
 
     func setSpeeds(_ rpm: [Double]) async -> FanControlState? {
@@ -180,6 +182,21 @@ private actor PretendMac: HardwareReader, FanHelper {
         await until { next.isReady }
         #expect(next.mode == .system)
         await next.shutDown()
+    }
+
+    /// A chip at about 100 degrees mustn't make everything in the menu bar jump back and forth.
+    @Test func theMenuBarMakesRoomForAThirdDigitOnce() async {
+        model.preferences.usesFahrenheit = false
+        var room: [Bool] = []
+        for degrees in [60.0, 99, 100, 99, 95, 101, 85, 99] {
+            await device.warm(to: degrees)
+            await model.tick()
+            room.append(model.menuBar.hasThreeDigits)
+        }
+        #expect(room == [false, false, true, true, true, true, false, false])
+        model.preferences.usesFahrenheit = true
+        model.updateMenuBar()
+        #expect(model.menuBar.hasThreeDigits)
     }
 
     /// After an update of Waft, the helper that's installed makes room for the new one, before anyone needs it.

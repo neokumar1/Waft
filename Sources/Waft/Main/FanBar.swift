@@ -43,8 +43,9 @@ struct FanBar: View {
 }
 
 enum FanNames {
-    static func number(_ rpm: Double) -> String { rpm < 1 ? "Off" : Int(rpm.rounded()).formatted() }
-    static func speed(_ rpm: Double) -> String { rpm < 1 ? "Off" : "\(number(rpm)) rpm" }
+    static let off = "Off"
+    static func number(_ rpm: Double) -> String { rpm < 1 ? off : Int(rpm.rounded()).formatted() }
+    static func speed(_ rpm: Double) -> String { rpm < 1 ? off : "\(number(rpm)) rpm" }
 
     static func name(_ index: Int, of count: Int) -> String {
         switch count {
@@ -152,7 +153,8 @@ struct ManualSliders: View {
                 HStack {
                     Text(name)
                     Spacer()
-                    Text("\(rpm.formatted()) rpm").monospacedDigit().foregroundStyle(.secondary)
+                    let text = "\(rpm.formatted()) rpm"
+                    Text(text).rolling(Double(rpm), text: text).monospacedDigit().foregroundStyle(.secondary)
                 }
                 .font(.callout)
                 NotchedSlider(name: name, spokenValue: "\(rpm) rpm",

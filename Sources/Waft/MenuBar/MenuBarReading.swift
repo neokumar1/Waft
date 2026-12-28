@@ -1,11 +1,13 @@
 import AppKit
 
-/// What the menu bar item says, and a picture of it. The picture is always as wide as
-/// the widest reading, so nothing in the menu bar moves when the numbers change.
+/// What the menu bar item says, and a picture of it. The picture has room for the widest number, so nothing
+/// in the menu bar moves when the numbers change. Only while every fan is off it's narrower.
 struct MenuBarReading: Equatable {
     var temperature: String?
     /// One line per fan, for example "L" and "5,350 rpm".
     var fans: [Line] = []
+    /// Whether to keep room for a temperature of 100 and more.
+    var hasThreeDigits = false
 
     struct Line: Equatable {
         var name: String
@@ -18,17 +20,18 @@ struct MenuBarReading: Equatable {
     private static let gap: CGFloat = 6
     private static var large: NSFont { NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .medium) }
     private static var small: NSFont { NSFont.monospacedDigitSystemFont(ofSize: 9.5, weight: .medium) }
-    // No reading is wider than these.
-    private static let widestTemperature = ceil(size("000°", large).width)
-    private static let widestSpeeds = (large: ceil(size("0,000 rpm", large).width), small: ceil(size("0,000 rpm", small).width))
 
+    private static func width(_ text: String, _ font: NSFont) -> CGFloat { ceil(size(text, font).width) }
     private static func size(_ text: String, _ font: NSFont) -> CGSize { (text as NSString).size(withAttributes: [.font: font]) }
 
     /// A single fan has room for full-size text.
     private var fanFont: NSFont { fans.count == 1 ? Self.large : Self.small }
-    private var nameWidth: CGFloat { fans.map { Self.size($0.name, fanFont).width }.max().map { $0 > 0 ? ceil($0) + 3 : 0 } ?? 0 }
-    private var temperatureWidth: CGFloat { temperature == nil ? 0 : Self.widestTemperature }
-    private var fanWidth: CGFloat { fans.isEmpty ? 0 : nameWidth + (fans.count == 1 ? Self.widestSpeeds.large : Self.widestSpeeds.small) }
+    private var nameWidth: CGFloat { fans.map { Self.width($0.name, fanFont) }.max().map { $0 > 0 ? $0 + 3 : 0 } ?? 0 }
+    private var temperatureWidth: CGFloat { temperature == nil ? 0 : Self.width(hasThreeDigits ? "000°" : "00°", Self.large) }
+    private var fanWidth: CGFloat {
+        guard !fans.isEmpty else { return 0 }
+        return nameWidth + Self.width(fans.allSatisfy { $0.speed == FanNames.off } ? FanNames.off : "0,000 rpm", fanFont)
+    }
 
     var width: CGFloat { temperatureWidth + fanWidth + (temperature != nil && !fans.isEmpty ? Self.gap : 0) }
 
