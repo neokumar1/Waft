@@ -11,7 +11,7 @@ struct MenuBarLabel: View {
 
     var body: some View {
         Group {
-            if model.menuBar.isEmpty { Image(systemName: "fan") } else { Image(nsImage: model.menuBar.image) }
+            if model.menuBar.isEmpty { Image(systemName: "fan") } else { Image(nsImage: model.menuBarImage) }
         }
         .accessibilityLabel(spoken)
         // The sheet that asks for permission belongs to the main window, which may be closed.

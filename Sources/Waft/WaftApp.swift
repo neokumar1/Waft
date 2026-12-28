@@ -157,13 +157,14 @@ struct WaftCommands: Commands {
         CommandGroup(replacing: .saveItem) {
             Button("Export History…", systemImage: "square.and.arrow.up") { HistoryExport.run(model.history) }
                 .keyboardShortcut("e")
-                .disabled(model.history.samples.isEmpty)
+                // Not the history itself, or every reading would build the menus again.
+                .disabled(!model.isReady)
         }
         // Nothing to choose on a Mac without fans.
         if model.mac?.fanCount != 0 {
             CommandMenu(model.mac?.fanCount == 1 ? "Fan" : "Fans") {
                 ForEach(Array(FanMode.allCases.enumerated()), id: \.element) { index, mode in
-                    Toggle(mode.title, isOn: Binding(get: { model.mode == mode }, set: { if $0 { model.select(mode) } }))
+                    Toggle(mode.title, isOn: Binding(get: { model.mode == mode }, set: { _ in model.select(mode) }))
                         .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")))
                 }
                 .disabled(!model.isReady)

@@ -75,6 +75,8 @@ final class AppModel {
     private(set) var isOnBattery = false
     /// Changes only when the text does, so the menu bar isn't redrawn for nothing.
     private(set) var menuBar = MenuBarReading()
+    /// Kept, so that macOS only draws the menu bar item again when it says something new.
+    private(set) var menuBarImage = MenuBarReading().image
 
     private(set) var mode: FanMode = .system
     private(set) var control: FanControlState = .system {
@@ -326,7 +328,7 @@ final class AppModel {
         case .both: MenuBarReading(temperature: temperature, fans: lines)
         }
         next.hasThreeDigits = hasThreeDigits
-        if next != menuBar { menuBar = next }
+        if next != menuBar { (menuBar, menuBarImage) = (next, next.image) }
     }
 
     private static func readIsOnBattery() -> Bool {
@@ -338,9 +340,10 @@ final class AppModel {
     // MARK: - Fans
 
     func select(_ newMode: FanMode) {
-        guard newMode != mode else { return }
+        // After a problem the mode already is System, and choosing it says that the message was read.
         problem = nil
         helper.forgetFailure()
+        guard newMode != mode else { return }
         guard newMode == .system || ["tour", "modes", "switch"].contains(where: DebugState.shows) || (helper.state == .installed && !needsNotice) else {
             modeAfterPrompt = newMode
             isShowingFanPrompt = true

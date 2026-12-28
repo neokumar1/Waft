@@ -20,6 +20,12 @@ struct ChartTests {
         #expect(history([50, 51, 52, 53]).thinned.count == 4)
     }
 
+    @Test func settingTheClockBackLeavesNothingFromTheFuture() {
+        var all = history([50, 51, 52, 53])
+        all.append(Sample(date: Date(timeIntervalSinceReferenceDate: 1003), cpu: 60, gpu: 55, fanRPM: [], watts: nil))
+        #expect(all.samples.map(\.cpu) == [50, 51, 60])
+    }
+
     @Test func aSpikeNeverGoesMissing() {
         for spike in 100..<120 {
             var temperatures = [Double](repeating: 50, count: 300)

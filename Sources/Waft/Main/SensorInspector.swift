@@ -25,7 +25,7 @@ struct SensorInspector: View {
         // A `List` takes three frames to build, just when the sidebar should start to move.
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 11) {
-                heading { Text("Last Hour") }
+                heading { HistoryTitle() }
                 HistoryChart()
                 ForEach(SensorGroup.allCases) { group in
                     if let sensors = visible[group], !sensors.isEmpty {
@@ -68,6 +68,8 @@ struct SensorInspector: View {
             .buttonStyle(.plain)
             .foregroundStyle(stage.selection == part ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
             .help("Show the \(group.title) in the 3D model")
+        } else if !SensorGroup.detailed.contains(group) {
+            Text(group.title)
         } else {
             Button { hover.toggle(group.id.rawValue) } label: { Text(group.title) }.buttonStyle(.plain)
         }

@@ -356,6 +356,14 @@ private actor PretendMac: HardwareReader, FanHelper {
         #expect(model.problem == nil)
     }
 
+    @Test func choosingSystemClearsAnOldProblemToo() async {
+        await device.stopAnswering()
+        model.select(.max)
+        await until { model.problem == .unreachable }
+        model.select(.system)
+        #expect(model.problem == nil && model.mode == .system)
+    }
+
     /// Sensors of parts that are switched off stay out of sight until they read something.
     @Test func onlySensorsThatReadSomethingAreShown() async {
         #expect(model.sensors.count > 8 && model.visibleSensors.count == 8)
@@ -439,5 +447,21 @@ private actor PretendMac: HardwareReader, FanHelper {
         #expect(finish("Mac99,1", "MacBook Pro (16-inch, M9)", code: nil) == "silver")
         #expect(finish("Mac99,1", "MacBook Pro (16-inch, M9)", code: 63) == "silver")
         #expect(finish("Mac99,1", "Something new", code: 9) == "silver")
+    }
+}
+
+struct HistoryTitles {
+    private func title(after seconds: Double) -> String {
+        var history = History()
+        for second in [0, seconds] { history.append(Sample(date: Date(timeIntervalSinceReferenceDate: second), cpu: 50, gpu: 45, fanRPM: [], watts: nil)) }
+        return history.title
+    }
+
+    @Test func sayHowFarBackTheChartGoes() {
+        #expect(History().title == "Last minute")
+        #expect(title(after: 60) == "Last minute")
+        #expect(title(after: 300) == "Last 5 minutes")
+        #expect(title(after: 3600) == "Last hour")
+        #expect(title(after: 3650) == "Last hour")
     }
 }
