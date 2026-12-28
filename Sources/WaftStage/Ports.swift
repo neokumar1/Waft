@@ -43,13 +43,13 @@ extension MacBuilder {
         }
     }
 
-    func addPorts() async {
+    func addPorts() {
         var pieces: [Finishing: [Entity]] = [:]
         // A notebook's ports are in the half that stays. Everywhere else they're cut into the part that turns to glass.
         let parent = body.kind == .laptop ? root : cover
         for port in body.ports {
             if port.plug == .panel {
-                let panel = await wrapped(port)
+                let panel = wrapped(port)
                 parent.addChild(panel)
                 pieces[.panel, default: []].append(panel)
                 continue
@@ -62,17 +62,19 @@ extension MacBuilder {
             holder.orientation = simd_quatf(angle: turn, axis: [0, 1, 0]) * simd_quatf(angle: .pi / 2 + lean, axis: [1, 0, 0])
             parent.addChild(holder)
             for (look, path) in Self.shapes(of: port, isOnBlack: isOnBlack) where !path.isEmpty {
-                let piece = await Meshes.raise(path, height: 0.5, segments: 4)
+                let piece = Meshes.raise(path, height: 0.5, segments: 4)
                 holder.addChild(piece.placed(0, look.rise - 0.5, 0))
                 pieces[look, default: []].append(piece)
             }
         }
-        for look in Finishing.allCases {
-            guard let entities = pieces[look], let joined = await Meshes.join(entities, in: parent) else { continue }
-            joined.paint(look.material(finish))
-            joined.name = Seen.solid
-            parent.addChild(joined)
-            entities.forEach { $0.removeFromParent() }
+        whenRaised.append { [finish, pieces] in
+            for look in Finishing.allCases {
+                guard let entities = pieces[look], let joined = Meshes.join(entities, in: parent) else { continue }
+                joined.paint(look.material(finish))
+                joined.name = Seen.solid
+                parent.addChild(joined)
+                entities.forEach { $0.removeFromParent() }
+            }
         }
     }
 
@@ -116,11 +118,11 @@ extension MacBuilder {
     }
 
     /// A panel across the back of a box, which follows it round the corners.
-    private func wrapped(_ port: MacBody.Port) async -> Entity {
+    private func wrapped(_ port: MacBody.Port) -> Entity {
         let rise = Finishing.panel.rise * 2, w = shell.width, d = shell.depth, r = shell.cornerRadius
         let band = Meshes.outline(width: w + rise, depth: d + rise, radius: r).subtracting(Meshes.outline(width: w - 2, depth: d - 2, radius: r - 1))
             .intersection(Path(CGRect(x: CGFloat(port.at - port.width / 2), y: CGFloat(-d / 2 - 1), width: CGFloat(port.width), height: CGFloat(r * 1.4))))
-        return await Meshes.raise(band, height: port.height).placed(0, port.y - port.height / 2, 0)
+        return Meshes.raise(band, height: port.height).placed(0, port.y - port.height / 2, 0)
     }
 
     /// Everything you'd see of a port from straight on, with y pointing down.

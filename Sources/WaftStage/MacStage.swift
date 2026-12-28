@@ -74,9 +74,10 @@ public final class MacStage {
     /// strobe, and any faster than this the blades can appear to spin backwards.
     static let fanSlowdown: Float = 130
 
-    /// - Parameter wallpaper: For the Mac's screen. Without one, Waft paints its own.
-    public init(body: MacBody, finish: Finish, chip: String, fanCount: Int, wallpaper: CGImage? = nil) async throws {
+    /// - Parameter wallpaper: Loads the picture for the Mac's screen. Without one, Waft paints its own.
+    public init(body: MacBody, finish: Finish, chip: String, fanCount: Int, wallpaper: @escaping @Sendable () async -> CGImage? = { nil }) async throws {
         self.body = body
+        async let studio = Textures.studio()
         renderer = try RealityRenderer()
         builder = MacBuilder(body: body, finish: finish, chip: chip, fanCount: fanCount)
         await builder.build(wallpaper: wallpaper)
@@ -150,7 +151,7 @@ public final class MacStage {
         renderer.activeCamera = camera
         renderer.cameraSettings.isToneMappingEnabled = false
         renderer.cameraSettings.antialiasing = .multisample4X
-        if let studio = Textures.studio() {
+        if let studio = await studio {
             renderer.lighting.resource = try await EnvironmentResource(equirectangular: studio)
         }
         let sun = DirectionalLight()
@@ -335,6 +336,56 @@ public final class MacStage {
         try renderer.updateAndRender(deltaTime: dt, cameraOutput: output, onComplete: { _ in completed?() })
     }
 
+    /// Draws one frame into a picture.
+    public func picture(width: Int, height: Int, dt: TimeInterval = 0) async throws -> CGImage {
+        try await start(width: width, height: height, dt: dt).image()
+    }
+
+    /// The view a window opens with: the Mac at rest, before any air moves. Nil while the case is open.
+    /// It can be drawn at any time, whichever way the Mac is turned, and the window never shows it.
+    public func openingPicture(width: Int, height: Int) async throws -> CGImage? { try await startOpening(width: width, height: height)?.image() }
+
+    private func startOpening(width: Int, height: Int) throws -> Exposure? {
+        guard rig.openness == 0, !rig.isInside else { return nil }
+        var opening = rig
+        (opening.current, opening.lift, opening.backOff) = (rig.home, rig.liftGoal, rig.backOffGoal)
+        let moving = [air?.entity, heat].compactMap { $0 }.filter(\.isEnabled)
+        moving.forEach { $0.isEnabled = false }
+        camera.look(at: opening.center, from: opening.position, relativeTo: nil)
+        defer {
+            moving.forEach { $0.isEnabled = true }
+            camera.look(at: rig.center, from: rig.position, relativeTo: nil)
+        }
+        return try start(width: width, height: height, dt: 0)
+    }
+
+    /// A frame on its way to becoming a picture.
+    @MainActor private struct Exposure {
+        let texture: any MTLTexture
+        let isDone: AsyncStream<Void>
+
+        func image() async throws -> CGImage {
+            for await _ in isDone {}
+            let bytes = texture.width * 4
+            var data = Data(count: bytes * texture.height)
+            data.withUnsafeMutableBytes {
+                texture.getBytes($0.baseAddress!, bytesPerRow: bytes, from: MTLRegionMake2D(0, 0, texture.width, texture.height), mipmapLevel: 0)
+            }
+            guard let image = CGImage.stage(data, width: texture.width, height: texture.height) else { throw CocoaError(.featureUnsupported) }
+            return image
+        }
+    }
+
+    private func start(width: Int, height: Int, dt: TimeInterval) throws -> Exposure {
+        let size = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm_srgb, width: width, height: height, mipmapped: false)
+        size.usage = [.renderTarget, .shaderRead]
+        size.storageMode = .shared
+        guard let texture = MTLCreateSystemDefaultDevice()?.makeTexture(descriptor: size) else { throw CocoaError(.featureUnsupported) }
+        let (isDone, finish) = AsyncStream.makeStream(of: Void.self)
+        try render(to: texture, dt: dt) { finish.finish() }
+        return Exposure(texture: texture, isDone: isDone)
+    }
+
     /// Call before letting go of the stage. RealityKit keeps its full-size render
     /// targets for the next scene, about 250 MB on a Retina display, so draw a few
     /// tiny frames to make it swap them for small ones.
@@ -356,13 +407,20 @@ public final class MacStage {
     // MARK: - Interaction
 
     public var openness: Float { rig.openness }
-    /// Fits the Mac into the part of the view that nothing covers.
+    /// Fits the Mac into the part of the view that nothing covers. The first time it's there at once.
+    /// - Parameter framing: Where to begin instead, as it was in an earlier `framing`.
     /// - Returns: False if that's how it was already.
     @discardableResult
-    public func fit(_ room: StageRoom) -> Bool {
+    public func fit(_ room: StageRoom, from framing: SIMD2<Float>? = nil) -> Bool {
+        let isFirst = self.room == nil
         self.room = room
-        return fit()
+        let changed = fit()
+        if isFirst { (rig.lift, rig.backOff) = framing.map { ($0.x, $0.y) } ?? (rig.liftGoal, rig.backOffGoal) }
+        return changed
     }
+
+    /// How far up the Mac sits in the view, and how far away.
+    public var framing: SIMD2<Float> { [rig.liftGoal, rig.backOffGoal] }
 
     @discardableResult
     private func fit() -> Bool {
@@ -459,6 +517,16 @@ public final class MacStage {
         let a = (box.min - ray.origin) * inverse, b = (box.max - ray.origin) * inverse
         let near = simd_min(a, b).max(), far = simd_max(a, b).min()
         return near <= far && far > 0 ? near : nil
+    }
+}
+
+extension CGImage {
+    /// A picture from pixels in the order the stage draws them. Nil if there are too few or too many.
+    public static func stage(_ pixels: Data, width: Int, height: Int) -> CGImage? {
+        guard pixels.count == width * height * 4, let space = CGColorSpace(name: CGColorSpace.sRGB), let provider = CGDataProvider(data: pixels as CFData) else { return nil }
+        let info = CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue).union(.byteOrder32Little)
+        return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4, space: space,
+                       bitmapInfo: info, provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     }
 }
 

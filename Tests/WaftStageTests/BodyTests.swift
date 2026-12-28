@@ -272,7 +272,7 @@ private extension NotebookBase {
     @Test(arguments: MacBodies.all.map(\.name)) func nothingSticksOut(_ name: String) async throws {
         let body = try #require(MacBodies.all.first { $0.name == name }), shell = body.shell
         let builder = MacBuilder(body: body, finish: .matching(artwork: nil), chip: "M4", fanCount: body.fanCount)
-        await builder.build(wallpaper: nil)
+        await builder.build()
         let isDisplay = body.kind == .display, top = body.kind == .tower ? shell.height - 55 : shell.height
         let half = isDisplay ? SIMD2(shell.width, shell.panelHeight ?? 0) / 2 : SIMD2(shell.width, shell.depth) / 2
         var farthest: Float = 0, count = 0

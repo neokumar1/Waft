@@ -24,6 +24,8 @@ import WaftStage
     private static let model = ProcessInfo.processInfo.environment["WAFT_MAC"]
     static let isOn = !words.isEmpty || model != nil
     static func shows(_ word: String) -> Bool { words.contains(word) }
+    /// Keeps the pictures Waft saves of pretend Macs apart from the real one.
+    static let variant = (shows("private") ? " private" : "") + (model.map { " " + $0 } ?? "")
 
     static func shown(_ mac: MacIdentity, _ sensors: [Sensor]) -> (MacIdentity, [Sensor]) {
         var mac = mac
@@ -97,6 +99,7 @@ import WaftStage
     #else
     static let isOn = false
     static func shows(_ word: String) -> Bool { false }
+    static let variant = ""
     static func shown(_ mac: MacIdentity, _ sensors: [Sensor]) -> (MacIdentity, [Sensor]) { (mac, sensors) }
     static func shown(_ fans: [Fan]) -> [Fan] { fans }
     static func tour(_ model: AppModel, _ stage: StageModel) async {}

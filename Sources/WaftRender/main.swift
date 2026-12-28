@@ -1,40 +1,19 @@
 // Renders Macs to PNG files. Run it without arguments to see how.
 
 import AppKit
-import CoreImage
-import Metal
 import WaftCore
 import WaftStage
 
 @MainActor
 func snapshot(_ stage: MacStage, size: Int, to url: URL) async throws {
-    guard let device = MTLCreateSystemDefaultDevice() else { throw CocoaError(.featureUnsupported) }
-    let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm_srgb, width: size * 8 / 5, height: size, mipmapped: false)
-    descriptor.usage = [.renderTarget, .shaderRead]
-    descriptor.storageMode = .shared
-    guard let texture = device.makeTexture(descriptor: descriptor) else { throw CocoaError(.featureUnsupported) }
     // Large scenes take a few frames to reach the GPU.
-    for _ in 0..<12 {
+    for _ in 0..<11 {
         stage.step(1.0 / 60)
-        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
-            do { try stage.render(to: texture, dt: 1.0 / 60) { done.resume() } } catch { done.resume() }
-        }
+        _ = try await stage.picture(width: size * 8 / 5, height: size, dt: 1.0 / 60)
     }
-    let space = CGColorSpace(name: CGColorSpace.sRGB)!
-    let bytes = texture.width * 4
-    var data = Data(count: bytes * texture.height)
-    data.withUnsafeMutableBytes {
-        texture.getBytes($0.baseAddress!, bytesPerRow: bytes, from: MTLRegionMake2D(0, 0, texture.width, texture.height), mipmapLevel: 0)
-    }
-    let info = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue).union(.byteOrder32Little)
-    let render = CGImage(width: texture.width, height: texture.height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: bytes, space: space,
-                         bitmapInfo: info, provider: CGDataProvider(data: data as CFData)!, decode: nil, shouldInterpolate: false, intent: .defaultIntent)!
-    let canvas = CGContext(data: nil, width: texture.width, height: texture.height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
-                           bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-    let frame = CGRect(x: 0, y: 0, width: texture.width, height: texture.height)
-    canvas.draw(render, in: frame)
-    let png = NSBitmapImageRep(cgImage: canvas.makeImage()!).representation(using: .png, properties: [:])!
-    try png.write(to: url)
+    stage.step(1.0 / 60)
+    let image = try await stage.picture(width: size * 8 / 5, height: size, dt: 1.0 / 60)
+    try NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])!.write(to: url)
 }
 
 /// The chip only changes how the package is drawn.
@@ -81,7 +60,7 @@ Task { @MainActor in
             exit(EXIT_FAILURE)
         }
         for body in bodies {
-            let stage = try await MacStage(body: body, finish: .matching(artwork: "-" + (option("finish") ?? "silver")), chip: chip(for: body), fanCount: body.fanCount, wallpaper: wallpaper)
+            let stage = try await MacStage(body: body, finish: .matching(artwork: "-" + (option("finish") ?? "silver")), chip: chip(for: body), fanCount: body.fanCount) { wallpaper }
             stage.reading = StageReading(
                 temperatures: [.cpu: 78, .gpu: 64, .memory: 55, .battery: 33, .storage: 41],
                 fans: (0..<body.fanCount).map { Fan(id: $0, rpm: 3600, minimum: 1500, maximum: 5500) }, watts: 45)

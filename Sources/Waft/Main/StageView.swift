@@ -137,6 +137,7 @@ final class StageNSView: NSView {
     private func updateDrawableSize() {
         let scale = window?.backingScaleFactor ?? 2
         metal.contentsScale = scale
+        model.scale = scale
         metal.drawableSize = CGSize(width: max(bounds.width * scale, 1), height: max(bounds.height * scale, 1))
         wake()
     }
@@ -169,13 +170,20 @@ final class StageNSView: NSView {
         do {
             try stage.render(to: drawable.texture, dt: dt) { [weak self] in
                 target.present()
-                DispatchQueue.main.async { self?.isRendering = false }
+                DispatchQueue.main.async { self?.finished() }
             }
         } catch {
             isRendering = false
         }
-        hasDrawn = true
         if motion == .still || !isVisible { link.isPaused = true }
+    }
+
+    private func finished() {
+        isRendering = false
+        guard !hasDrawn else { return }
+        hasDrawn = true
+        Opening.mark("drawn")
+        model.didDraw()
     }
 
     // MARK: - Input

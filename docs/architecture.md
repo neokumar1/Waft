@@ -59,7 +59,7 @@ Each Mac is a JSON file of measurements: the case, ports, vents, parts and the p
 - **RealityKit draws into a plain Metal view** through `RealityRenderer`, so the app and `make renders` share the same code.
 - **All the air is one mesh.** RealityKit does some bookkeeping for each mesh that changes, and that cost far more than working out the air.
 - **It draws only as often as something moves**: not at all when nothing does, and at a low rate for a slow fan.
-- **Your wallpaper** is shrunk, kept in memory for the Mac's screen, and never saved.
+- **Your wallpaper** is shrunk and kept in memory for the Mac's screen. Waft also saves a picture of the 3D Mac to show while its window opens, and your wallpaper is visible on the screen in it. That picture stays in `~/Library/Caches/dev.waft.Waft`, which only you can read, and uninstalling deletes it.
 
 On a 16-inch MacBook Pro with M1 Max, Waft takes about 11% of one CPU core with its window open in everyday use, up to 16% with the fans at full speed, and 0.6% with only the menu bar item.
 

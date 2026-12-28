@@ -12,9 +12,21 @@ enum Meshes {
         return Path(roundedRect: rect, cornerRadius: CGFloat(radius), style: .continuous)
     }
 
+    private static var jobs: [UUID: Task<Void, Never>] = [:]
+    /// Stands in for a shape that's still being made.
+    static let blank = MeshResource.generatePlane(width: 0, height: 0)
+
+    /// Waits for every shape that has been asked for.
+    static func finish() async { for job in Array(jobs.values) { await job.value } }
+
     /// Raises a flat outline into a solid whose underside sits at y = 0.
     /// The outline's x and y become the stage's x and z.
-    static func raise(_ outline: Path, height: Float, chamfer: Float = 0, topOnly: Bool = false, segments: Int = 10) async -> Entity {
+    ///
+    /// RealityKit answers on its next frame, however small the shape. So this returns at once, and a
+    /// whole Mac waits for one frame or two instead of one for each of its hundred shapes. Call
+    /// `finish()` before using what's inside.
+    /// - Parameter facing: Keeps only the faces that look up, or down.
+    static func raise(_ outline: Path, height: Float, chamfer: Float = 0, topOnly: Bool = false, segments: Int = 10, facing: Facing? = nil) -> Entity {
         // Extrusion works along +z, so stand the outline up and then lay the result down.
         let flip = CGAffineTransform(scaleX: CGFloat(mm), y: CGFloat(-mm))
         var options = MeshResource.ShapeExtrusionOptions()
@@ -26,46 +38,55 @@ enum Meshes {
             options.chamferRadius = bevel * mm
             options.chamferMode = topOnly ? .front : .both
         }
-        let holder = Entity()
-        let mesh: MeshResource
-        do {
-            // Mirroring reverses the winding, which would turn some shapes inside out.
-            mesh = try await merged(MeshResource(extruding: outline.applying(flip).normalized(eoFill: false), extrusionOptions: options))
-        } catch {
-            assertionFailure("Couldn't extrude \(outline.boundingRect): \(error)")
-            return holder
-        }
-        let model = ModelEntity(mesh: mesh, materials: [])
+        let holder = Entity(), model = ModelEntity(mesh: blank, materials: [])
         model.orientation = simd_quatf(angle: -.pi / 2, axis: [1, 0, 0])
-        model.position.y = -mesh.bounds.min.z
         holder.addChild(model)
+        // Mirroring reverses the winding, which would turn some shapes inside out.
+        let shape = outline.applying(flip).normalized(eoFill: false), id = UUID()
+        jobs[id] = Task { [options] in
+            defer { jobs[id] = nil }
+            do {
+                let mesh = try merged(await MeshResource(extruding: shape, extrusionOptions: options), facing: facing)
+                model.model?.mesh = mesh
+                model.position.y = -mesh.bounds.min.z
+            } catch {
+                assertionFailure("Couldn't extrude \(shape.boundingRect): \(error)")
+                model.removeFromParent()
+            }
+        }
         return holder
     }
 
+    enum Facing: Float { case up = 1, down = -1 }
+
     /// Extruding makes several pieces per shape, and each one is a separate draw call.
     /// A keyboard alone comes to 390, so join them into one.
-    private static func merged(_ mesh: MeshResource) async throws -> MeshResource {
+    private static func merged(_ mesh: MeshResource, facing side: Facing?) throws -> MeshResource {
         var positions: [SIMD3<Float>] = [], normals: [SIMD3<Float>] = [], indices: [UInt32] = []
         for part in mesh.contents.models.flatMap({ Array($0.parts) }) {
-            guard let triangles = part.triangleIndices, let partNormals = part.normals, partNormals.count == part.positions.count else { return mesh }
-            let start = UInt32(positions.count), own = part.positions.elements, corners = triangles.elements
+            guard let (own, partNormals, corners) = part.solid else { return mesh }
+            let start = UInt32(positions.count)
             positions += own
             // RealityKit lights the underside of a shape as if it were the top, so turn those normals over.
             let first = corners.prefix(3).map { own[Int($0)] }
             let facing = first.count == 3 ? cross(first[1] - first[0], first[2] - first[0]).z : 0
-            let isUnderside = facing < 0 && partNormals.elements.allSatisfy { $0.z > 0.9 }
-            normals += isUnderside ? partNormals.elements.map { -$0 } : partNormals.elements
-            indices += corners.map { $0 + start }
+            let isUnderside = facing < 0 && partNormals.allSatisfy { $0.z > 0.9 }
+            normals += isUnderside ? partNormals.map { -$0 } : partNormals
+            guard let side else { indices += corners.map { $0 + start }; continue }
+            // Before it's laid down, a shape's top faces along z.
+            for first in stride(from: 0, to: corners.count - 2, by: 3) where normals[Int(start + corners[first])].z * side.rawValue > 0.9 {
+                indices += corners[first...(first + 2)].map { $0 + start }
+            }
         }
-        return try await solid(positions, normals, indices)
+        return try solid(positions, normals, indices)
     }
 
-    private static func solid(_ positions: [SIMD3<Float>], _ normals: [SIMD3<Float>], _ indices: [UInt32]) async throws -> MeshResource {
+    private static func solid(_ positions: [SIMD3<Float>], _ normals: [SIMD3<Float>], _ indices: [UInt32]) throws -> MeshResource {
         var descriptor = MeshDescriptor(name: "solid")
         descriptor.positions = MeshBuffer(positions)
         descriptor.normals = MeshBuffer(normals)
         descriptor.primitives = .triangles(indices)
-        return try await MeshResource(from: [descriptor])
+        return try MeshResource.generate(from: [descriptor])
     }
 
     /// The corner points of a rounded block standing on the desk, in metres.
@@ -115,7 +136,7 @@ enum Meshes {
     ///   - floor: Closes the first ring.
     ///   - roof: Closes the last ring.
     ///   - inward: Faces the inside, for the walls of a hollow.
-    static func skin(_ rings: [[SIMD3<Float>]], creases: Set<Int> = [], floor: Bool = false, roof: Bool = false, inward: Bool = false) async -> Entity {
+    static func skin(_ rings: [[SIMD3<Float>]], creases: Set<Int> = [], floor: Bool = false, roof: Bool = false, inward: Bool = false) -> Entity {
         let count = rings[0].count
         assert(rings.allSatisfy { $0.count == count }, "rings differ")
         /// Which way each band faces, at every point around it.
@@ -172,55 +193,35 @@ enum Meshes {
                 indices += turns ? [start + index, start + next, start + middle] : [start + next, start + index, start + middle]
             }
         }
-        guard let mesh = try? await solid(positions, normals, indices) else { return Entity() }
+        guard let mesh = try? solid(positions, normals, indices) else { return Entity() }
         return ModelEntity(mesh: mesh, materials: [])
     }
 
     /// Joins solids into one, so parts that share a material cost one draw call between them.
-    static func join(_ entities: [Entity], in space: Entity) async -> ModelEntity? {
+    static func join(_ entities: [Entity], in space: Entity) -> ModelEntity? {
         var positions: [SIMD3<Float>] = [], normals: [SIMD3<Float>] = [], indices: [UInt32] = []
         func gather(_ entity: Entity) {
             for part in entity.components[ModelComponent.self]?.mesh.contents.models.flatMap({ Array($0.parts) }) ?? [] {
-                guard let triangles = part.triangleIndices, let own = part.normals, own.count == part.positions.count else { continue }
+                guard let (own, facing, corners) = part.solid else { continue }
                 let start = UInt32(positions.count)
                 let matrix = entity.transformMatrix(relativeTo: space)
-                positions += part.positions.elements.map { let p = matrix * SIMD4($0, 1); return SIMD3(p.x, p.y, p.z) }
-                normals += own.elements.map { let n = matrix * SIMD4($0, 0); return normalize(SIMD3(n.x, n.y, n.z)) }
-                indices += triangles.elements.map { $0 + start }
+                positions += own.map { let p = matrix * SIMD4($0, 1); return SIMD3(p.x, p.y, p.z) }
+                normals += facing.map { let n = matrix * SIMD4($0, 0); return normalize(SIMD3(n.x, n.y, n.z)) }
+                indices += corners.map { $0 + start }
             }
             for child in entity.children { gather(child) }
         }
         entities.forEach(gather)
         guard !indices.isEmpty else { return nil }
-        return (try? await solid(positions, normals, indices)).map { ModelEntity(mesh: $0, materials: []) }
+        return (try? solid(positions, normals, indices)).map { ModelEntity(mesh: $0, materials: []) }
     }
 
-    static func slab(width: Float, depth: Float, height: Float, radius: Float, chamfer: Float = 0.6) async -> Entity {
-        await raise(outline(width: width, depth: depth, radius: radius), height: height, chamfer: chamfer)
-    }
-
-    /// A flat shape that can only be seen from one side.
-    static func sheet(_ outline: Path, facingUp: Bool) async -> Entity {
-        let solid = await raise(outline, height: 0.4)
-        guard let model = solid.children.first as? ModelEntity, let contents = model.model?.mesh.contents else { return solid }
-        var positions: [SIMD3<Float>] = [], normals: [SIMD3<Float>] = [], indices: [UInt32] = []
-        for part in contents.models.flatMap({ Array($0.parts) }) {
-            guard let triangles = part.triangleIndices, let own = part.normals else { continue }
-            let start = UInt32(positions.count), all = triangles.elements
-            positions += part.positions.elements
-            normals += own.elements
-            // Before it's laid down, a shape's top faces along z.
-            for first in stride(from: 0, to: all.count - 2, by: 3) where own.elements[Int(all[first])].z * (facingUp ? 1 : -1) > 0.9 {
-                indices += all[first...(first + 2)].map { $0 + start }
-            }
-        }
-        guard let mesh = try? await Self.solid(positions, normals, indices) else { return solid }
-        model.model?.mesh = mesh
-        return solid
+    static func slab(width: Float, depth: Float, height: Float, radius: Float, chamfer: Float = 0.6) -> Entity {
+        raise(outline(width: width, depth: depth, radius: radius), height: height, chamfer: chamfer)
     }
 
     /// A round tube along a path. The path should bend gently.
-    static func tube(_ path: [SIMD3<Float>], radius: Float) async -> Entity {
+    static func tube(_ path: [SIMD3<Float>], radius: Float) -> Entity {
         let around = 20
         var positions: [SIMD3<Float>] = [], normals: [SIMD3<Float>] = [], indices: [UInt32] = []
         var side = SIMD3<Float>(0, 0, 1)
@@ -242,7 +243,7 @@ enum Meshes {
                 indices += [last + step, last + next, row + next, last + step, row + next, row + step]
             }
         }
-        guard let mesh = try? await solid(positions, normals, indices) else { return Entity() }
+        guard let mesh = try? solid(positions, normals, indices) else { return Entity() }
         return ModelEntity(mesh: mesh, materials: [])
     }
 
@@ -371,6 +372,20 @@ enum Meshes {
         descriptor.normals = MeshBuffer(normals)
         descriptor.primitives = .triangles(indices)
         return try? MeshResource.generate(from: [descriptor])
+    }
+}
+
+extension MeshResource.Part {
+    /// The corners, which way each faces, and the triangles between them.
+    ///
+    /// Read in the types they're stored as. `triangleIndices` turns 16 bit numbers into 32 bit ones
+    /// one at a time, which took a third of the time it takes to build a Mac.
+    var solid: (positions: [SIMD3<Float>], normals: [SIMD3<Float>], triangles: [UInt32])? {
+        func stored<Value>(_ id: MeshBuffers.Identifier, _ type: Value.Type) -> [Value]? { buffers[id]?.get(type)?.elements }
+        guard let positions = stored(MeshBuffers.positions.id, SIMD3<Float>.self), let normals = stored(MeshBuffers.normals.id, SIMD3<Float>.self),
+              normals.count == positions.count,
+              let triangles = stored(MeshBuffers.triangleIndices.id, UInt16.self)?.map(UInt32.init) ?? triangleIndices?.elements else { return nil }
+        return (positions, normals, triangles)
     }
 }
 

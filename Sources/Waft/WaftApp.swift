@@ -138,7 +138,7 @@ struct WaftCommands: Commands {
                 Toggle(mode.title, isOn: Binding(get: { model.mode == mode }, set: { if $0 { model.select(mode) } }))
                     .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")))
             }
-            .disabled(!model.hasFans)
+            .disabled(!model.hasFans || !model.isReady)
         }
         InspectorCommands()
         // Everything is explained where it's used, so there's no separate help book.

@@ -2,7 +2,8 @@ import AppKit
 import ImageIO
 import WaftStage
 
-/// The picture on the user's desktop, for the 3D Mac's screen. It's kept in memory only.
+/// The picture on the user's desktop, for the 3D Mac's screen. Waft keeps no copy of the file. It can
+/// be seen, as small as it is on that screen, in the picture Waft opens with. See `Poster`.
 struct Wallpaper: Equatable {
     let file: URL
     private let modified: Date?
@@ -10,6 +11,9 @@ struct Wallpaper: Equatable {
     private let isDark: Bool
     /// Shows through pictures that don't fill the screen.
     private let backdrop: CGColor?
+
+    /// Tells one picture from another.
+    var stamp: String { "\(file.path) \(modified?.timeIntervalSince1970 ?? 0) \(isDark)" }
 
     /// Nil if macOS doesn't say which picture it is, or would ask for permission before Waft could read it.
     @MainActor init?(on screen: NSScreen?, isDark: Bool) {

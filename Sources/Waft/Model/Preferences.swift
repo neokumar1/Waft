@@ -58,6 +58,8 @@ final class Preferences {
     var alertSeconds: Int { didSet { defaults.set(alertSeconds, forKey: "alertSeconds") } }
     var systemOnBattery: Bool { didSet { defaults.set(systemOnBattery, forKey: "systemOnBattery") } }
     var fansLinked: Bool { didSet { defaults.set(fansLinked, forKey: "fansLinked") } }
+    /// Whether the main window has its sidebar open.
+    var showsTemperatures: Bool { didSet { defaults.set(showsTemperatures, forKey: "showsTemperatures") } }
     var showsAllSensors: Bool { didSet { defaults.set(showsAllSensors, forKey: "showsAllSensors") } }
     var smartWasOn: Bool { didSet { defaults.set(smartWasOn, forKey: "smartWasOn") } }
     /// Off unless someone turns it on, because it's the only time Waft would use the internet by itself.
@@ -85,6 +87,7 @@ final class Preferences {
         alertSeconds = defaults.integer(forKey: "alertSeconds")
         systemOnBattery = defaults.bool(forKey: "systemOnBattery")
         fansLinked = defaults.bool(forKey: "fansLinked")
+        showsTemperatures = defaults.bool(forKey: "showsTemperatures")
         showsAllSensors = defaults.bool(forKey: "showsAllSensors")
         smartWasOn = defaults.bool(forKey: "smartWasOn")
         checksForUpdates = defaults.bool(forKey: "checksForUpdates")

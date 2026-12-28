@@ -20,7 +20,8 @@ import WaftCore
         details.start()
         let start = ContinuousClock.now
         let parts: [SensorGroup] = [.cpu, .memory, .storage]
-        while parts.contains(where: { details.stats[$0] == nil }), .now - start < .seconds(5) { try await Task.sleep(for: .milliseconds(5)) }
+        // The limit only catches a hang. Other tests may be keeping the main thread busy.
+        while parts.contains(where: { details.stats[$0] == nil }), .now - start < .seconds(20) { try await Task.sleep(for: .milliseconds(5)) }
         #expect(parts.allSatisfy { details.stats[$0] != nil })
         details.stop()
         #expect(details.stats.isEmpty)

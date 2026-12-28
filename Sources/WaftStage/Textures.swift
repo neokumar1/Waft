@@ -282,7 +282,7 @@ enum Textures {
 
     /// One soft light in the studio. Angles are degrees: a turn of 0 is in front of the Mac and
     /// 90 to its right, and a rise of 90 is straight up.
-    private struct Light {
+    private struct Light: Sendable {
         var turn: Float, rise: Float
         var width: Float, height: Float
         /// How far its edge takes to fade.
@@ -298,7 +298,7 @@ enum Textures {
     }
 
     /// A photo studio, as the light that arrives from every direction.
-    static func studio() -> CGImage? {
+    @concurrent nonisolated static func studio() async -> CGImage? {
         let lights = [
             // A window behind to the left, which shades the deck from one corner to the other.
             Light(turn: -140, rise: 42, width: 50, height: 22, soft: 46, level: 1.05),

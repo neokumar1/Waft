@@ -116,7 +116,7 @@ extension MacBuilder {
         }
     }
 
-    func buildLaptop() async {
+    func buildLaptop() {
         let base = NotebookBase(shell)
         let w = shell.width, d = shell.depth
         let metal = Materials.aluminium(finish)
@@ -124,16 +124,16 @@ extension MacBuilder {
 
         // The base: an outside, walls and a dark floor, so there's room for the insides.
         let outside = base.outside()
-        let shellSkin = await Meshes.skin(outside, creases: NotebookBase.creases, floor: true)
-        let walls = await Meshes.skin(base.walls(), inward: true)
-        if let tub = await Meshes.join([shellSkin, walls], in: root) {
+        let shellSkin = Meshes.skin(outside, creases: NotebookBase.creases, floor: true)
+        let walls = Meshes.skin(base.walls(), inward: true)
+        if let tub = Meshes.join([shellSkin, walls], in: root) {
             tub.paint(metal)
             root.addChild(tub)
         }
-        let lining = await Meshes.skin(base.lining(), floor: true, inward: true)
+        let lining = Meshes.skin(base.lining(), floor: true, inward: true)
         lining.paint(Self.liner)
         root.addChild(lining)
-        await addFeet()
+        addFeet()
 
         /// Lies on the deck, which tips forwards on wedge shapes. Heights are from its surface.
         func onDeck(_ entity: Entity, _ y: Float, _ z: Float = 0, x: Float = 0, in parent: Entity? = nil) {
@@ -145,7 +145,7 @@ extension MacBuilder {
 
         // The cut edge under the deck. Matte, so it doesn't glare when seen from above.
         let brim = Self.path(outside[outside.count - 1])
-        let edge = await Meshes.raise(brim.subtracting(Self.path(base.walls()[1])), height: 0.15)
+        let edge = Meshes.raise(brim.subtracting(Self.path(base.walls()[1])), height: 0.15)
         edge.paint(Self.edge)
         onDeck(edge, -0.45, in: insides)
 
@@ -161,20 +161,20 @@ extension MacBuilder {
         let hingeGap = Path(roundedRect: CGRect(x: CGFloat(-gap / 2), y: CGFloat(-d / 2 - 4), width: CGFloat(gap), height: 11.6), cornerRadius: 0.8)
         let well = Meshes.outline(width: Float(keyboard.size.width), depth: keysDepth, radius: 2.6).offsetBy(dx: 0, dy: CGFloat(keyboardZ))
         let padHole = Meshes.outline(width: pad[0], depth: pad[1], radius: 4.5).offsetBy(dx: 0, dy: CGFloat(padZ))
-        let deck = await Meshes.raise(brim.subtracting(hingeGap).subtracting(well).subtracting(padHole), height: 1.8)
+        let deck = Meshes.raise(brim.subtracting(hingeGap).subtracting(well).subtracting(padHole), height: 1.8)
         deck.paint(metal)
         deck.name = Seen.faint
         onDeck(deck, -1.8)
         // Under the gap, the hinge's black cover.
-        let hingeCover = await Meshes.slab(width: gap + 3, depth: 5.4, height: 3, radius: 0.5, chamfer: 0)
+        let hingeCover = Meshes.slab(width: gap + 3, depth: 5.4, height: 3, radius: 0.5, chamfer: 0)
         hingeCover.paint(Materials.opening)
         onDeck(hingeCover, -4.9, -d / 2 + 6.5, in: root)
 
-        let wellFloor = await Meshes.raise(well, height: 0.3)
+        let wellFloor = Meshes.raise(well, height: 0.3)
         // Without the black tray, the keys sit in a hollow in the aluminium, which they keep in shadow.
         wellFloor.paint(shell.blackWell == true ? Materials.opening : Materials.aluminium(finish, shade: 0.62))
         onDeck(wellFloor, -1.7)
-        let keys = await Meshes.raise(keyboard.outline, height: 1.2, chamfer: 0.22, topOnly: true, segments: 2)
+        let keys = Meshes.raise(keyboard.outline, height: 1.2, chamfer: 0.22, topOnly: true, segments: 2)
         let isLight = shell.lightKeyboard == true
         keys.paint(isLight ? Materials.surface([0.82, 0.82, 0.82], roughness: 0.6) : Materials.keys)
         onDeck(keys, -1.4, keyboardZ)
@@ -183,11 +183,11 @@ extension MacBuilder {
             onDeck(print, -0.14, keyboardZ)
         }
 
-        let trackpad = await Meshes.raise(Meshes.outline(width: pad[0] - 1, depth: pad[1] - 1, radius: 4), height: 1.6)
+        let trackpad = Meshes.raise(Meshes.outline(width: pad[0] - 1, depth: pad[1] - 1, radius: 4), height: 1.6)
         trackpad.paint(metal)
         onDeck(trackpad, -1.63, padZ)
         // A shallow seam around it. A deeper one would be too thin to draw evenly from afar.
-        let seam = await Meshes.raise(padHole, height: 1)
+        let seam = Meshes.raise(padHole, height: 1)
         seam.paint(Materials.aluminium(finish, shade: 0.72))
         onDeck(seam, -1.14)
 
@@ -206,11 +206,11 @@ extension MacBuilder {
         glow = (thrown, CGRect(x: CGFloat((glowWidth - Float(keyboard.size.width)) / 2 / glowWidth), y: CGFloat((keyboardZ - keysDepth / 2 + d / 2 - 8) / glowDepth),
                                width: keyboard.size.width / CGFloat(glowWidth), height: CGFloat(keysDepth / glowDepth)))
 
-        await addLid(to: base)
+        addLid(to: base)
     }
 
     /// The lid, open at a comfortable angle, with its lower edge out of sight behind the deck.
-    private func addLid(to base: NotebookBase) async {
+    private func addLid(to base: NotebookBase) {
         let w = shell.width, r = shell.cornerRadius, thickness = shell.lid ?? 4
         let depth = shell.depth - 3.2, sunk: Float = 3.2
         let hinge = Entity().placed(0, base.top, -shell.depth / 2 + 3.3)
@@ -227,7 +227,7 @@ extension MacBuilder {
             let angle = Float(step) / Float(steps) * .pi / 2
             return ring(edge[0] * (1 - cos(angle)), thickness - edge[1] * (1 - sin(angle)))
         }
-        let back = await Meshes.skin([ring(1.4, 0), ring(0, 0)] + rounding, creases: [1], roof: true)
+        let back = Meshes.skin([ring(1.4, 0), ring(0, 0)] + rounding, creases: [1], roof: true)
         back.paint(Materials.aluminium(finish))
         back.name = Seen.faint
         hinge.addChild(back)
@@ -236,13 +236,13 @@ extension MacBuilder {
         let border = (w - screen[0]) / 2
         let screenEnd = depth - sunk - (shell.topBorder ?? border), screenStart = screenEnd - screen[1]
         // Dark metal frames the glass and shows as a strip below it. Only the newest screens cover it.
-        let frame = await Meshes.raise(Meshes.outline(width: w - 1.6, depth: depth - 1.6, radius: r - 0.8).offsetBy(dx: 0, dy: CGFloat(depth / 2 - sunk)), height: 0.3)
+        let frame = Meshes.raise(Meshes.outline(width: w - 1.6, depth: depth - 1.6, radius: r - 0.8).offsetBy(dx: 0, dy: CGFloat(depth / 2 - sunk)), height: 0.3)
         frame.paint(Materials.strip)
         hinge.addChild(frame.placed(0, -0.1, 0))
         let isAllGlass = shell.cutout == .island
         let glassStart = isAllGlass ? 1.4 - sunk : screenStart - 4.8
         let glassEnd = depth - sunk - 1.4, round = CGFloat(r - 1.4), low = isAllGlass ? round : 0.4
-        let glass = await Meshes.raise(
+        let glass = Meshes.raise(
             Path(roundedRect: CGRect(x: CGFloat(-w / 2 + 1.4), y: CGFloat(glassStart), width: CGFloat(w - 2.8), height: CGFloat(glassEnd - glassStart)),
                  cornerRadii: .init(topLeading: low, bottomLeading: round, bottomTrailing: round, topTrailing: low), style: .continuous),
             // Next to nothing, because a thicker edge would glint in a few pixels here and there.
@@ -257,18 +257,18 @@ extension MacBuilder {
     }
 
     /// Four low rubber feet, a little narrower at the desk.
-    private func addFeet() async {
+    private func addFeet() {
         func circle(_ radius: Float, _ y: Float) -> [SIMD3<Float>] {
             (0..<28).map { let angle = Float($0) / 28 * 2 * .pi; return [sin(angle) * radius, y, cos(angle) * radius] }
         }
         var feet: [Entity] = []
         for x in [-1, 1] as [Float] {
             for z in [-1, 1] as [Float] {
-                let foot = await Meshes.skin([circle(8.2, 0), circle(9.6, NotebookBase.feet + 0.3)], floor: true)
+                let foot = Meshes.skin([circle(8.2, 0), circle(9.6, NotebookBase.feet + 0.3)], floor: true)
                 feet.append(foot.placed(x * (shell.width / 2 - 26.5), 0, z * (shell.depth / 2 - 26.5)))
             }
         }
-        guard let joined = await Meshes.join(feet, in: root) else { return }
+        guard let joined = Meshes.join(feet, in: root) else { return }
         joined.paint(Materials.darkPlastic)
         root.addChild(joined)
     }

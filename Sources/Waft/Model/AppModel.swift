@@ -51,6 +51,10 @@ final class AppModel {
     @ObservationIgnored let events = EventLog()
 
     private(set) var mac: MacIdentity?
+    /// True once there are readings, and it's clear who's in charge of the fans.
+    private(set) var isReady: Bool
+    /// How the window looked last time, for opening it before anything else is known.
+    @ObservationIgnored private(set) var poster: Poster?
     private(set) var body: MacBody?
     private(set) var artwork: MacArtwork?
     private(set) var sensors: [Sensor] = []
@@ -119,6 +123,7 @@ final class AppModel {
         self.mac = mac
         self.body = body
         self.sensors = sensors
+        isReady = mac != nil
     }
 
     var hasFans: Bool { (mac?.fanCount ?? 0) > 0 }
@@ -137,15 +142,17 @@ final class AppModel {
     func start() {
         guard loop == nil else { return }
         events.note(.opened)
+        poster = Poster(file: Poster.file(isDark: NSApp.effectiveAppearance.isDark))
+        if let mac = poster?.scene.mac { show(mac) }
+        Opening.mark("started")
         Task { await checkForUpdatesDaily() }
         Task { await lookForCrash() }
         loop = Task {
             let found = await reader.identify()
             let (mac, sensors) = DebugState.shown(found.0, found.1)
             self.sensors = sensors
-            artwork = MacArtwork(mac: mac)
-            body = MacBodies.body(model: mac.modelIdentifier, marketingName: mac.marketingName)
-            self.mac = mac
+            if mac != self.mac { show(mac) }
+            Opening.mark("identified")
             await helper.refresh()
             if mac.fanCount > 0 { events.note(.helper(helper.state)) }
             if viewers > 0, helper.state == .installed { await client.wake() }
@@ -160,9 +167,25 @@ final class AppModel {
             if DebugState.shows("problem") { problem = .refused }
             while !Task.isCancelled {
                 await tick()
+                if !isReady {
+                    isReady = true
+                    Opening.mark("ready")
+                }
                 try? await Task.sleep(for: Self.interval, tolerance: .milliseconds(400))
             }
         }
+    }
+
+    private func show(_ mac: MacIdentity) {
+        artwork = MacArtwork(mac: mac)
+        body = MacBodies.body(model: mac.modelIdentifier, marketingName: mac.marketingName)
+        self.mac = mac
+    }
+
+    /// The picture to open the window with. From the second time on it has to be read again.
+    func takePoster() -> Poster? {
+        defer { poster = nil }
+        return poster ?? Poster(file: Poster.file(isDark: NSApp.effectiveAppearance.isDark))
     }
 
     // MARK: - Reading

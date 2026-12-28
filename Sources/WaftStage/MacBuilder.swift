@@ -107,30 +107,36 @@ final class MacBuilder {
         self.fanCount = fanCount
     }
 
-    /// - Parameter wallpaper: For the Mac's screen. Without one, Waft paints its own.
-    func build(wallpaper: CGImage?) async {
+    /// - Parameter wallpaper: Loads the picture for the Mac's screen. Without one, Waft paints its own.
+    func build(wallpaper: @escaping @Sendable () async -> CGImage? = { nil }) async {
+        async let picture = wallpaper()
         root.addChild(cover)
         root.addChild(insides)
         insides.addChild(above)
         switch body.kind {
-        case .laptop: await buildLaptop()
-        case .box: await buildBox()
-        case .display: await buildDisplay()
-        case .tower: await buildTower()
+        case .laptop: buildLaptop()
+        case .box: buildBox()
+        case .display: buildDisplay()
+        case .tower: buildTower()
         }
-        await addPorts()
-        await show(wallpaper)
+        addPorts()
+        body.parts.forEach(add)
+        await show(picture)
+        await Meshes.finish()
+        whenRaised.forEach { $0() }
+        whenRaised = []
+        joinFixed()
         glass = cover.clone(recursive: true)
         keepGlass(glass)
         glass.isEnabled = false
         root.addChild(glass)
-        for part in body.parts { await add(part) }
-        await joinFixed()
         addShadow()
     }
 
     // MARK: - Enclosures
 
+    /// What can only be done once every shape is there.
+    var whenRaised: [() -> Void] = []
     /// Parts inside that never move or change colour, by what they're made of.
     private var fixed: [Look: [Entity]] = [:]
     private var fixedAbove: [Look: [Entity]] = [:]
@@ -175,10 +181,10 @@ final class MacBuilder {
         if isAddingAbove { fixedAbove[look, default: []].append(entity) } else { fixed[look, default: []].append(entity) }
     }
 
-    private func joinFixed() async {
+    private func joinFixed() {
         for (pieces, parent) in [(fixed, insides), (fixedAbove, above)] {
             for look in Look.allCases {
-                guard let entities = pieces[look], let joined = await Meshes.join(entities, in: parent) else { continue }
+                guard let entities = pieces[look], let joined = Meshes.join(entities, in: parent) else { continue }
                 joined.paint(look.material)
                 parent.addChild(joined)
                 entities.forEach { $0.removeFromParent() }

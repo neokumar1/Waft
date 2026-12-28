@@ -5,7 +5,7 @@ import WaftStage
 struct MainView: View {
     @Environment(AppModel.self) private var model
     @State private var stage = StageModel()
-    @State private var showsInspector = false
+    @State private var showsInspectorNow = DebugState.shows("inspector")
     /// Where things are in the window, so the Mac can stay clear of them.
     @State private var stageFrame = CGRect.zero
     @State private var headerFrame = CGRect.zero
@@ -19,11 +19,12 @@ struct MainView: View {
             if let mac = model.mac {
                 if let current = stage.stage {
                     StageView(model: stage, stage: current, reading: model.stageReading, name: mac.marketingName)
-                        .transition(.opacity)
+                        .opacity(stage.isLive || stage.poster != nil ? 1 : 0)
                     StageLabels(stage: stage, width: stageFrame.width)
                 } else if model.body == nil || stage.hasFailed {
                     PlainArtwork()
                 }
+                if let poster = stage.poster { PosterView(poster: poster, stage: stage).opacity(stage.isLive ? 0 : 1) }
             }
         }
         // The Mac runs under the toolbar but stops at the inspector, so nothing hides behind it.
@@ -40,45 +41,50 @@ struct MainView: View {
         .overlay(alignment: .bottom) {
             VStack(spacing: 12) {
                 InvitationBar()
-                if model.hasFans { FanBar() }
+                if model.hasFans, model.isReady { FanBar().transition(.opacity) }
             }
             .animation(.smooth(duration: 0.3), value: model.invitation)
+            .animation(.easeOut(duration: 0.2), value: model.isReady)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barHeight = $0 > 0 ? $0 + 24 : 0 }
             .padding(.bottom, 24)
         }
-        .inspector(isPresented: $showsInspector) {
+        .inspector(isPresented: showsInspector) {
             SensorInspector(stage: stage).inspectorColumnWidth(min: 260, ideal: 290, max: 360)
         }
         .toolbar {
             ToolbarSpacer(.flexible)
             ToolbarItemGroup {
-                if stage.stage != nil {
+                if stage.stage != nil || stage.poster != nil {
                     Button(stage.isInside ? "Close Case" : "Look Inside", systemImage: stage.isInside ? "square.3.layers.3d.down.right" : "square.3.layers.3d.top.filled") {
                         stage.toggleInside()
                     }
                     .help(stage.isInside ? "Close the case" : "Look inside this Mac")
                     .keyboardShortcut("i")
                 }
-                Button("Temperatures", systemImage: "sidebar.trailing") { showsInspector.toggle() }
+                Button("Temperatures", systemImage: "sidebar.trailing") { showsInspector.wrappedValue.toggle() }
                     .help("Show or hide temperatures")
             }
         }
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .sheet(isPresented: $model.isShowingFanPrompt) { FanPrompt() }
-        .task(id: model.body?.id) {
-            guard let body = model.body, let mac = model.mac else { return }
+        // Building the 3D Mac keeps the main thread busy, so the first readings go before it, and
+        // with a picture to look at the fan bar can finish appearing too.
+        .task(id: model.isReady ? model.mac?.deviceModelCodes : nil) {
+            guard model.isReady, let body = model.body, let mac = model.mac else { return }
+            if stage.poster != nil { try? await Task.sleep(for: .milliseconds(250)) }
             await stage.load(body: body, finish: model.artwork?.finish ?? .matching(artwork: nil), mac: mac)
+            guard !Task.isCancelled else { return }
             if stage.hasFailed { model.events.note(.noStage) }
             if DebugState.shows("inside") { stage.toggleInside() }
             if DebugState.shows("tour") { await DebugState.tour(model, stage) }
             if DebugState.shows("switch") { await DebugState.switchModes(model) }
         }
-        .animation(.smooth(duration: 0.6), value: stage.stage == nil)
-        .onChange(of: room) { stage.fit(room) }
-        .onChange(of: stage.stage == nil) { stage.fit(room) }
+        .onChange(of: room, initial: true) { stage.fit(room) }
         .onAppear {
+            Opening.mark("window")
+            stage.prepare(with: model.takePoster())
+            stage.isAsOpened = { model.mode == (model.preferences.smartWasOn ? .smart : .system) && model.invitation == nil }
             model.viewerAppeared()
-            if DebugState.isOn { showsInspector = DebugState.shows("inspector") }
         }
         .onDisappear {
             model.viewerDisappeared()
@@ -88,8 +94,40 @@ struct MainView: View {
 }
 
 extension MainView {
+    /// Opens the way it was left.
+    private var showsInspector: Binding<Bool> {
+        DebugState.isOn ? $showsInspectorNow : Bindable(model.preferences).showsTemperatures
+    }
+
     private var room: StageRoom {
         StageRoom(size: stageFrame.size, header: headerFrame.offsetBy(dx: -stageFrame.minX, dy: -stageFrame.minY), coveredBottom: barHeight)
+    }
+}
+
+/// The Mac as it looked last time, in the place where the 3D one will be.
+struct PosterView: View {
+    let poster: Poster
+    let stage: StageModel
+    @State private var last = CGSize.zero
+
+    var body: some View {
+        GeometryReader { space in
+            // The camera fits the height, so a window of another shape only shows more or less at the sides.
+            let scale = poster.scene.scale * poster.scene.size.height / max(space.size.height, 1)
+            Image(decorative: poster.image, scale: scale)
+                .frame(width: space.size.width, height: space.size.height)
+                .clipped()
+        }
+        .contentShape(.rect)
+        // A drag that began on the picture goes on turning the 3D one.
+        .gesture(DragGesture(minimumDistance: 1).onChanged { drag in
+            stage.isTurningPoster = true
+            stage.turn([Float(drag.translation.width - last.width), Float(drag.translation.height - last.height)])
+            last = drag.translation
+        }.onEnded { _ in
+            stage.isTurningPoster = false
+            last = .zero
+        })
     }
 }
 

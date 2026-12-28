@@ -3,7 +3,7 @@ import IOKit
 import SystemConfiguration
 
 /// What this Mac is, read entirely from macOS. Nothing is looked up online.
-public struct MacIdentity: Equatable, Sendable {
+public struct MacIdentity: Codable, Equatable, Sendable {
     public var computerName: String
     /// For example "MacBook Pro (16-inch, 2021)".
     public var marketingName: String

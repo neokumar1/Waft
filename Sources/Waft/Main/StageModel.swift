@@ -9,6 +9,10 @@ import WaftStage
 @MainActor @Observable
 final class StageModel {
     private(set) var stage: MacStage?
+    /// The Mac as it looked last time, to see and turn until the 3D one is there.
+    private(set) var poster: Poster?
+    /// Whether the 3D one has been drawn.
+    private(set) var isLive = false
     /// Without graphics to draw with, such as in a virtual machine, the window shows a picture instead.
     private(set) var hasFailed = false
     private(set) var labels: [StageLabel] = []
@@ -18,17 +22,74 @@ final class StageModel {
     private(set) var selection: String?
     /// Asks the view to draw again after it has gone idle.
     @ObservationIgnored var wake: () -> Void = {}
+    /// Whether the window looks as it will next time it opens, apart from the Mac.
+    @ObservationIgnored var isAsOpened: () -> Bool = { true }
     @ObservationIgnored private var wallpaper: Wallpaper?
+    @ObservationIgnored private var mac: MacIdentity?
+    @ObservationIgnored private var room: StageRoom?
+    /// Keeps the picture, by then invisible, until the drag that began on it ends.
+    @ObservationIgnored var isTurningPoster = false { didSet { if !isTurningPoster, isLive { poster = nil } } }
+    /// How far the picture was dragged, for the 3D Mac to catch up with.
+    @ObservationIgnored private var turned = SIMD2<Float>.zero
+    /// What the saved pictures show, dark and light.
+    @ObservationIgnored private var saved: [Bool: Poster.Scene] = [:]
+    @ObservationIgnored private var saving: Task<Void, Never>?
+
+    /// The window is about to appear.
+    func prepare(with poster: Poster?) {
+        guard stage == nil else { return }
+        self.poster = poster
+        if let poster { saved[NSApp.effectiveAppearance.isDark] = poster.scene }
+    }
 
     func load(body: MacBody, finish: Finish, mac: MacIdentity) async {
-        guard stage == nil else { return }
-        wallpaper = Wallpaper(on: NSApp.keyWindow?.screen, isDark: NSApp.effectiveAppearance.isDark)
-        let new = try? await MacStage(body: body, finish: finish, chip: mac.chip, fanCount: mac.fanCount, wallpaper: wallpaper?.load())
+        // It turned out to be another Mac than last time.
+        if stage != nil || poster.map({ $0.scene.mac.deviceModelCodes != mac.deviceModelCodes }) == true { unload() }
+        self.mac = mac
+        let picture = Wallpaper(on: NSApp.keyWindow?.screen, isDark: NSApp.effectiveAppearance.isDark)
+        wallpaper = picture
+        let new = try? await MacStage(body: body, finish: finish, chip: mac.chip, fanCount: mac.fanCount) { await picture?.load() }
         // If the window has closed in the meantime, nobody would ever free the scene again.
         guard !Task.isCancelled else { return }
+        if let new {
+            if let room { new.fit(room, from: poster?.scene.framing) }
+            if isInside { new.goInside() }
+            new.orbit(dx: turned.x, dy: turned.y)
+        } else {
+            poster = nil
+        }
         stage = new
         hasFailed = new == nil
+        Opening.mark("built")
     }
+
+    /// The 3D Mac can be seen from now on, in the same place as the picture.
+    func didDraw() {
+        withAnimation(.easeOut(duration: poster == nil ? 0.35 : 0.2)) { isLive = true } completion: { [weak self] in
+            if let self, !isTurningPoster { poster = nil }
+        }
+        savePoster()
+    }
+
+    /// Keeps the picture for next time up to date. Waits for a quiet moment, and does nothing if
+    /// the picture would come out the same.
+    private func savePoster() {
+        saving?.cancel()
+        saving = Task(priority: .utility) {
+            try? await Task.sleep(for: .seconds(1.5))
+            guard !Task.isCancelled, isLive, isAsOpened(), let stage, let mac, let room, room.size.width > 1, let scale else { return }
+            let isDark = NSApp.effectiveAppearance.isDark
+            let scene = Poster.Scene(mac: mac, wallpaper: wallpaper?.stamp, size: room.size, scale: scale, framing: stage.framing)
+            guard scene != saved[isDark],
+                  let image = try? await stage.openingPicture(width: Int(room.size.width * scale), height: Int(room.size.height * scale)) else { return }
+            saved[isDark] = scene
+            try? await Poster(scene: scene, image: image).save(to: Poster.file(isDark: isDark))
+            Opening.mark("saved")
+        }
+    }
+
+    /// Pixels to a point where the Mac is drawn.
+    @ObservationIgnored var scale: Double?
 
     /// macOS doesn't say when the wallpaper changes, so this is called whenever it might have.
     func updateWallpaper(on screen: NSScreen?, isDark: Bool) {
@@ -41,13 +102,19 @@ final class StageModel {
             guard current == wallpaper else { return }
             await stage.show(picture)
             wake()
+            savePoster()
         }
     }
 
     /// Frees the scene, which is most of the app's memory, when the window closes.
     func unload() {
+        saving?.cancel()
         if let old = stage { Task { await old.shrink() } }
         stage = nil
+        poster = nil
+        isLive = false
+        isTurningPoster = false
+        turned = .zero
         labels = []
         isInside = false
         hidesHeader = false
@@ -55,7 +122,7 @@ final class StageModel {
     }
 
     func toggleInside() {
-        guard let stage else { return }
+        guard let stage else { return isInside.toggle() }
         if stage.rig.isInside { stage.goHome() } else { stage.goInside() }
         sync()
     }
@@ -74,14 +141,24 @@ final class StageModel {
     /// Copies camera state out of the stage, only when it has really changed.
     func sync() {
         guard let stage else { return }
-        if isInside != stage.rig.isInside { isInside = stage.rig.isInside }
+        if isInside != stage.rig.isInside {
+            isInside = stage.rig.isInside
+            if !isInside { savePoster() }
+        }
         if selection != stage.selection { selection = stage.selection }
         if hidesHeader != stage.hidesHeader { hidesHeader = stage.hidesHeader }
         wake()
     }
 
     func fit(_ room: StageRoom) {
+        self.room = room
         if stage?.fit(room) == true { sync() }
+        savePoster()
+    }
+
+    /// Turns the Mac, or remembers to if it's still a picture.
+    func turn(_ delta: SIMD2<Float>) {
+        if let stage { stage.orbit(dx: delta.x, dy: delta.y); sync() } else { turned += delta }
     }
 
     func updateLabels(size: CGSize) {
