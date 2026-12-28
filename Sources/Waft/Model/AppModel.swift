@@ -209,7 +209,7 @@ final class AppModel {
 
     /// Said next to the CPU's temperatures where they can't be matched to its cores one by one.
     var coreNote: String? {
-        guard let cores = mac?.cpuCores, sensors.count(where: { $0.group == .cpu }) != cores else { return nil }
+        guard let cores = mac?.cpuCores, !SensorCatalog.isOnePerCore(sensors) else { return nil }
         let count = visibleSensors.count { $0.group == .cpu }
         return "\(count) \(count == 1 ? "sensor" : "sensors") for \(cores) cores"
     }

@@ -10,7 +10,7 @@ enum Event: Codable, Equatable, Sendable {
     case opened
     case chose(FanMode)
     case fans(FanControlState)
-    /// The fans got to the speed that was asked for.
+    /// The speed that was asked for.
     case arrived(seconds: Double)
     case problem(FanProblem)
     case helper(HelperInstaller.State)
@@ -21,9 +21,9 @@ enum Event: Codable, Equatable, Sendable {
         switch self {
         case .opened: "Waft opened"
         case .chose(let mode): "Chose \(mode.title)"
-        case .fans(let state): "Fans: \(state.summary)"
-        case .arrived(let seconds): "Fans arrived after \(String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), seconds)) s"
-        case .problem(.otherApp): "Problem: another app has the fans"
+        case .fans(let state): "Fan control: \(state.summary)"
+        case .arrived(let seconds): "Reached the speed after \(String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), seconds)) s"
+        case .problem(.otherApp): "Problem: another app has fan control"
         case .problem(.refused): "Problem: this Mac refused the change"
         case .problem(.unreachable): "Problem: no answer from the helper"
         case .helper(let state): "Helper: \(state.summary)"

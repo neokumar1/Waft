@@ -123,6 +123,11 @@ public enum SensorCatalog {
         return sensors
     }
 
+    /// Whether every CPU sensor is named after one core.
+    public static func isOnePerCore(_ sensors: [Sensor]) -> Bool {
+        sensors.allSatisfy { $0.group != .cpu || $0.isNamed && !$0.name.contains("Sensor") }
+    }
+
     /// Sensors this Mac has. Named sensors come first, in catalogue order.
     ///
     /// Parts that are switched off read 0 until they wake up, so this includes sensors without

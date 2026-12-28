@@ -151,14 +151,19 @@ struct HistoryChart: View {
 
 @MainActor
 enum HistoryExport {
+    private static var open: NSSavePanel?
+
     static func run(_ history: History) {
         // From the menu bar, another app is in front.
         NSApp.activate()
+        if let open { return open.makeKeyAndOrderFront(nil) }
         let panel = NSSavePanel()
+        open = panel
         panel.allowedContentTypes = [.commaSeparatedText]
         panel.nameFieldStringValue = "Waft History.csv"
-        // Waft goes on in the meantime, because the helper takes the fans back if it hears nothing for ten seconds.
+        // Not modal, so Waft's other windows can still be used in the meantime.
         panel.begin { response in
+            open = nil
             guard response == .OK, let url = panel.url else { return }
             do { try history.csv.write(to: url, atomically: true, encoding: .utf8) } catch { NSAlert(error: error).runModal() }
         }

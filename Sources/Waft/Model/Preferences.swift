@@ -15,6 +15,8 @@ enum MenuBarContent: String, CaseIterable, Identifiable {
     }
 
     static func choices(hasFans: Bool) -> [Self] { hasFans ? allCases : [.temperature, .icon] }
+    /// What it comes to on this Mac. Settings can come from one that has fans.
+    func shown(hasFans: Bool) -> Self { Self.choices(hasFans: hasFans).contains(self) ? self : .temperature }
 }
 
 enum Appearance: String, CaseIterable, Identifiable {

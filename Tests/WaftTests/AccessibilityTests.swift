@@ -91,7 +91,7 @@ private struct WithFans: HardwareReader {
         defer { window.close() }
         try await wait(.milliseconds(300))
         let windows = get(AXUIElementCreateApplication(getpid()), "AXWindows") as? [AXUIElement] ?? []
-        try await use(try #require(windows.first { text($0, "AXIdentifier") == id }))
+        try await use(try #require(windows.first { text($0, "AXIdentifier") == id }, "macOS hides every window while the screen is locked, so unlock it for these tests"))
     }
 
     private func model(_ settings: TemporarySettings, fans: Int = 2, helper: HelperInstaller = HelperInstaller()) async -> AppModel {
@@ -103,7 +103,7 @@ private struct WithFans: HardwareReader {
         return model
     }
 
-    /// The first steps, the question about permission, Settings and the report, on Macs with no fan, one and two.
+    /// The first steps, the question about permission, the fan control, Settings and the report, on Macs with no fan, one and two.
     @Test(arguments: [0, 1, 2]) func everySentenceCountsTheFansRight(fans: Int) async throws {
         let settings = try TemporarySettings(), model = await model(settings, fans: fans, helper: HelperInstaller(state: .missing))
         defer { settings.remove() }
@@ -118,8 +118,16 @@ private struct WithFans: HardwareReader {
             }
             #expect(stops(window).contains { $0.name == "Done" }, "that wasn't the last step")
         }
-        if fans > 0 { try await show(FanPrompt().environment(model)) { read($0) } }
-        try await show(SettingsView().environment(model)) { read($0) }
+        if fans > 0 {
+            try await show(FanPrompt().environment(model)) { read($0) }
+            try await show(FanBar().environment(model)) { read($0) }
+            for event in [Event.fans(.waft), .arrived(seconds: 4), .problem(.otherApp), .problem(.refused), .problem(.unreachable)] { model.events.note(event) }
+        }
+        model.preferences.menuBar = .both
+        try await show(SettingsView().environment(model)) { window in
+            read(window)
+            #expect(stops(window).contains { $0.role == "AXPopUpButton" && $0.value == (fans > 0 ? "Temperature and fan speed" : "Temperature") }, "nothing is chosen for the menu bar")
+        }
         model.askForReport(.macWorks)
         if fans > 0 { try await show(ReportView().environment(model)) { read($0) } }
         said += [FanProblem.otherApp, .refused, .unreachable].map { $0.message(model.fansWord) }.filter { _ in fans > 0 }
@@ -132,6 +140,7 @@ private struct WithFans: HardwareReader {
             #expect(everything.matches(of: /(?i)\bfans?\b/).count == everything.matches(of: /no fan to control/).count, "\(everything)")
         case 1:
             #expect(everything.contains("Control the fan yourself?") && everything.contains("Allow Waft to control the fan?"))
+            #expect(everything.contains("Reached the speed"), "the report isn't there")
             #expect(!everything.contains(/(?i)\bfans\b/), "\(everything)")
         default:
             #expect(everything.contains("Control the fans yourself?") && everything.contains("the left fan"))

@@ -150,13 +150,15 @@ private actor PretendMac: HardwareReader, FanHelper {
     /// The table for an M4 has twelve sensors, and the pretend Mac ten cores and eight readings.
     @Test func waftSaysWhenSensorsAreNotCores() {
         #expect(model.coreNote == "8 sensors for 10 cores")
-        let cores = model.sensors.filter { $0.group == .cpu }.prefix(10)
-        #expect(AppModel(preferences: model.preferences, mac: PretendMac.mac, sensors: Array(cores)).coreNote == nil)
+        #expect(AppModel(preferences: model.preferences, mac: PretendMac.mac, sensors: SensorCatalog.named(chip: "M4", cores: [8, 4])).coreNote == nil)
     }
 
     @Test func macsWithoutFansAreNotOfferedTheirSpeed() {
         #expect(MenuBarContent.choices(hasFans: false) == [.temperature, .icon])
         #expect(MenuBarContent.choices(hasFans: true) == MenuBarContent.allCases)
+        // Chosen on a Mac with fans, and brought along to one without.
+        #expect(MenuBarContent.allCases.map { $0.shown(hasFans: false) } == [.temperature, .temperature, .temperature, .icon])
+        #expect(MenuBarContent.allCases.map { $0.shown(hasFans: true) } == MenuBarContent.allCases)
     }
 
     @Test func aFreshCopyGoesOnWhereTheLastOneStopped() {

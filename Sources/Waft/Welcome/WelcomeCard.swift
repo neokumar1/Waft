@@ -78,10 +78,7 @@ struct WelcomeCard: View {
             VStack(spacing: 14) {
                 text("Make it yours", "You can change all of this later in Settings.")
                 VStack(alignment: .leading, spacing: 10) {
-                    Picker("Show in menu bar", selection: Bindable(model.preferences).menuBar) {
-                        ForEach(MenuBarContent.choices(hasFans: model.hasFans)) { Text($0.title).tag($0) }
-                    }
-                    .onChange(of: model.preferences.menuBar) { model.updateMenuBar() }
+                    MenuBarPicker()
                     MenuBarToggle()
                     LoginToggle()
                 }

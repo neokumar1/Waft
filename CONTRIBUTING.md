@@ -7,7 +7,7 @@ The most useful thing you can do is try Waft on a Mac nobody has confirmed. Once
 1. the name, chip, cores and memory are right
 2. the temperatures look sensible, and which ones are missing or misnamed
 3. Smart, Manual and Max change the fan speed, and System gives it back
-4. the left and right fans are the right way round
+4. the left and right fans are the right way round, if there are two
 5. the vents, the airflow and the parts inside match the real Mac
 
 If something goes wrong instead, choose **Help > Report a Problem**.

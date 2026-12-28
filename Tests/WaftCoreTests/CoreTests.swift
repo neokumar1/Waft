@@ -111,6 +111,9 @@ import Testing
         #expect(names("Tp01 Te05", "M4", cores: []).allSatisfy { $0.contains("Sensor") })
         // Those that a Mac doesn't have leave no gaps.
         #expect(names("Tp05 Tp0D Te0S", "M4", cores: [2, 1]) == ["Performance Core 1", "Performance Core 2", "Efficiency Core 1"])
+        #expect(SensorCatalog.isOnePerCore(SensorCatalog.named(chip: "M1", cores: [8, 2])))
+        #expect(!SensorCatalog.isOnePerCore(SensorCatalog.named(chip: "M1", cores: [2, 8])), "the total alone says nothing")
+        #expect(!SensorCatalog.isOnePerCore(SensorCatalog.resolve(present: ["Tp99"], chip: "M99")))
     }
 
     @Test func everyCoreIsOfSomeKind() throws {

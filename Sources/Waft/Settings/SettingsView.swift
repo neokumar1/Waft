@@ -12,9 +12,7 @@ struct SettingsView: View {
         Form {
             Section {
                 MenuBarToggle()
-                Picker("Show in menu bar", selection: $preferences.menuBar) {
-                    ForEach(MenuBarContent.choices(hasFans: model.hasFans)) { Text($0.title).tag($0) }
-                }
+                MenuBarPicker()
                 LoginToggle()
                 Picker("Appearance", selection: $preferences.appearance) {
                     ForEach(Appearance.allCases) { Text($0.title).tag($0) }
@@ -76,7 +74,6 @@ struct SettingsView: View {
         .formStyle(.grouped)
         .frame(width: 440)
         .fixedSize(horizontal: false, vertical: true)
-        .onChange(of: preferences.menuBar) { model.updateMenuBar() }
         .onChange(of: preferences.usesFahrenheit) { model.updateMenuBar() }
         .task { await model.helper.refresh() }
         .task { await checkNotifications() }
@@ -112,6 +109,17 @@ struct SettingsView: View {
     }
 
     private static let notificationSettings = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")!
+}
+
+struct MenuBarPicker: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Picker("Show in menu bar", selection: Binding(get: { model.preferences.menuBar.shown(hasFans: model.hasFans) }, set: { model.preferences.menuBar = $0 })) {
+            ForEach(MenuBarContent.choices(hasFans: model.hasFans)) { Text($0.title).tag($0) }
+        }
+        .onChange(of: model.preferences.menuBar) { model.updateMenuBar() }
+    }
 }
 
 struct MenuBarToggle: View {
