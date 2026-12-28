@@ -588,6 +588,17 @@ public final class MacStage {
     public func orbit(dx: Float, dy: Float) { rig.orbit(dx: dx, dy: dy) }
     /// Jumps to an angle in degrees, at a multiple of the usual distance. For pictures.
     public func look(yaw: Float, pitch: Float, distance: Float) { rig.jump(yaw: yaw * .pi / 180, pitch: pitch * .pi / 180, distance: rig.home.distance * distance) }
+    /// Puts the camera exactly somewhere, for films. In the app, how open the case is follows from how close you are. Here it doesn't.
+    /// - Parameters:
+    ///   - distance: A multiple of the usual distance.
+    ///   - openness: 0 with the case closed, 1 with it open.
+    ///   - depth: What to look at, from 0 for the middle of the Mac to 1 for the middle of its insides.
+    ///   - part: A part to look at instead, by as much as `closeness`.
+    package func pose(yaw: Float, pitch: Float, distance: Float, openness: Float, depth: Float, part: String? = nil, closeness: Float = 0) {
+        var target = rig.home.target + (rig.inside.target - rig.home.target) * depth
+        if let part = part.flatMap({ id in builder.parts.first { $0.id == id } }) { target += (part.bounds.center - target) * closeness }
+        rig.pose(yaw: yaw * .pi / 180, pitch: pitch * .pi / 180, distance: rig.home.distance * distance, openness: openness, target: target)
+    }
     public func fling(vx: Float, vy: Float) { if !reduceMotion { rig.fling(vx: vx, vy: vy) } }
     public func zoom(by factor: Float) { rig.zoom(by: factor); fit() }
     /// Call when someone has finished zooming.

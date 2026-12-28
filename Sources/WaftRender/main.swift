@@ -26,6 +26,18 @@ func chip(for body: MacBody) -> String {
 }
 
 let arguments = CommandLine.arguments
+if arguments.count > 3, arguments[1] == "--film" {
+    Task { @MainActor in
+        do {
+            try await Camera.shoot(Array(arguments.dropFirst(2)))
+            exit(EXIT_SUCCESS)
+        } catch {
+            print("Failed: \(error)")
+            exit(EXIT_FAILURE)
+        }
+    }
+    RunLoop.main.run()
+}
 guard arguments.count > 1 else {
     print("""
     Usage: WaftRender <folder> [name] [options]
@@ -41,6 +53,8 @@ guard arguments.count > 1 else {
       --whole              Draws the air with RealityKit too, to compare.
       --rpm 1700           The speed of the fans, which run from 1500 to 5500. 0 is off.
       --stopping           The moments after the fans stop, to check that nothing jumps.
+    Or: WaftRender --film <shots.json> <film.mp4> [--shot name]
+        WaftRender --film <shots.json> <picture.png> --at 3.5
     """)
     exit(EXIT_FAILURE)
 }

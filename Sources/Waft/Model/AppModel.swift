@@ -340,7 +340,7 @@ final class AppModel {
         guard newMode != mode else { return }
         problem = nil
         helper.forgetFailure()
-        guard newMode == .system || DebugState.shows("tour") || DebugState.shows("switch") || (helper.state == .installed && !needsNotice) else {
+        guard newMode == .system || ["tour", "modes", "switch"].contains(where: DebugState.shows) || (helper.state == .installed && !needsNotice) else {
             modeAfterPrompt = newMode
             isShowingFanPrompt = true
             return

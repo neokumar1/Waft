@@ -21,6 +21,7 @@ import WaftStage
 /// saving (as in Low Power Mode on a Mac with 8 GB),
 /// still (as with Reduce Motion on), switch (changes the fan mode over and over, sometimes in mid-animation),
 /// real (behaves as if there were no words, so it does take focus), soon (gives memory back after five seconds, not sixty),
+/// modes (picks one after another with the air it brings, every WAFT_BEAT seconds, for films),
 /// welcome (the first steps; step2, step3 or installer picks one), closes (shuts the window after six seconds) and tour (plays the scene in the README, over and over).
 @MainActor enum DebugState {
     #if DEBUG
@@ -103,6 +104,39 @@ import WaftStage
         }
     }
 
+    /// Picks one mode after another with the air it brings, and drags the slider in Manual. For films of the window.
+    static func stepModes(_ model: AppModel) async {
+        let start = ContinuousClock.now, beat = ProcessInfo.processInfo.environment["WAFT_BEAT"].flatMap(Double.init) ?? 1
+        func wait(until seconds: Double) async { try? await Task.sleep(until: start + .seconds(seconds), tolerance: .zero) }
+        func run(at air: Double) async {
+            level = air
+            await model.tick()
+        }
+        var time = 8.0
+        await run(at: 0.04)
+        while !Task.isCancelled {
+            for mode in [FanMode.system, .smart, .manual, .max] {
+                await wait(until: time)
+                model.select(mode)
+                let smart = model.preferences.curve.speed(at: model.hottestCore ?? 60)
+                switch mode {
+                case .system: await run(at: 0.04)
+                case .smart: await run(at: smart)
+                case .max: await run(at: 1)
+                case .manual:
+                    for step in 0...20 {
+                        await wait(until: time + beat * (0.42 + 0.02 * Double(step)))
+                        func eased(_ step: Int) -> Double { smart + (0.85 - smart) * (0.5 - cos(.pi * Double(max(step, 0)) / 20) / 2) }
+                        model.setManualLevel(eased(step), fan: 0)
+                        // Fans take a moment to follow.
+                        await run(at: eased(step - 14))
+                    }
+                }
+                time += beat
+            }
+        }
+    }
+
     static func switchModes(_ model: AppModel) async {
         while !Task.isCancelled {
             for (mode, pause) in [(FanMode.smart, 700), (.manual, 700), (.max, 700), (.system, 700), (.smart, 120), (.system, 120), (.manual, 120), (.smart, 700), (.system, 700)] {
@@ -128,6 +162,7 @@ import WaftStage
     static func shown(_ mac: MacIdentity, _ sensors: [Sensor]) -> (MacIdentity, [Sensor]) { (mac, sensors) }
     static func shown(_ fans: [Fan]) -> [Fan] { fans }
     static func tour(_ model: AppModel, _ stage: StageModel) async {}
+    static func stepModes(_ model: AppModel) async {}
     static func switchModes(_ model: AppModel) async {}
     static func hover(_ hover: DetailHover, over stage: StageModel) async {}
     #endif
