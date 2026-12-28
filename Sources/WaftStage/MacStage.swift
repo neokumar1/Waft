@@ -569,6 +569,8 @@ public final class MacStage {
     public func look(yaw: Float, pitch: Float, distance: Float) { rig.jump(yaw: yaw * .pi / 180, pitch: pitch * .pi / 180, distance: rig.home.distance * distance) }
     public func fling(vx: Float, vy: Float) { if !reduceMotion { rig.fling(vx: vx, vy: vy) } }
     public func zoom(by factor: Float) { rig.zoom(by: factor); fit() }
+    /// Call when someone has finished zooming.
+    public func settle(after step: Float? = nil) { rig.settle(after: step); fit() }
     public func goHome() { selection = nil; rig.goHome(); fit() }
     public func goInside() { rig.goInside(); fit() }
 

@@ -38,7 +38,7 @@ struct ProblemReport: Sendable {
         guard mac.fanCount > 0 else { return ["No fans"] }
         return ["Fan mode \(mode.title), \(control.summary), helper \(helper.summary)"]
             + fans.map { "Fan \($0.id + 1): \(Int($0.rpm)) rpm, range \(Int($0.minimum)) to \(Int($0.maximum))" }
-            + (fans.count == mac.fanCount ? [] : ["\(fans.count) of \(mac.fanCount) fans can be read"])
+            + (fans.count == mac.fanCount ? [] : ["\(fans.count) of \(mac.fanCount) \(mac.fanCount == 1 ? "fan" : "fans") can be read"])
     }
 
     /// The hardware's own names, because those are what a contributor needs to fix one.

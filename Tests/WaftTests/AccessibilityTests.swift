@@ -6,11 +6,12 @@ import WaftCore
 import WaftStage
 @testable import Waft
 
-/// This Mac's own temperatures with two pretend fans, because some Macs, such as GitHub's, have none.
+/// This Mac's own temperatures with pretend fans, because some Macs, such as GitHub's, have none.
 private struct WithFans: HardwareReader {
+    var count = 2
     let real = SensorReader()
     func identify() async -> (mac: MacIdentity, sensors: [Sensor]) { await real.identify() }
-    func readFans() async -> [Fan] { (0..<2).map { Fan(id: $0, rpm: 2000, minimum: 1500, maximum: 5500) } }
+    func readFans() async -> [Fan] { (0..<count).map { Fan(id: $0, rpm: 2000, minimum: 1500, maximum: 5500) } }
     func read(_ keys: [FourCC]) async -> Snapshot {
         var snapshot = await real.read(keys)
         snapshot.fans = await readFans()
@@ -93,13 +94,49 @@ private struct WithFans: HardwareReader {
         try await use(try #require(windows.first { text($0, "AXIdentifier") == id }))
     }
 
-    private func model(_ settings: TemporarySettings) async -> AppModel {
+    private func model(_ settings: TemporarySettings, fans: Int = 2, helper: HelperInstaller = HelperInstaller()) async -> AppModel {
         var (mac, sensors) = await SensorReader().identify()
-        mac.fanCount = 2
+        mac.fanCount = fans
         let model = AppModel(preferences: Preferences(defaults: settings.defaults), mac: mac,
-                             body: MacBodies.body(model: "MacBookPro18,2", marketingName: mac.marketingName), sensors: sensors, reader: WithFans())
+                             body: MacBodies.body(model: "MacBookPro18,2", marketingName: mac.marketingName), sensors: sensors, reader: WithFans(count: fans), helper: helper)
         await model.tick()
         return model
+    }
+
+    /// The first steps, the question about permission, Settings and the report, on Macs with no fan, one and two.
+    @Test(arguments: [0, 1, 2]) func everySentenceCountsTheFansRight(fans: Int) async throws {
+        let settings = try TemporarySettings(), model = await model(settings, fans: fans, helper: HelperInstaller(state: .missing))
+        defer { settings.remove() }
+        var said: [String] = []
+        func read(_ window: AXUIElement) { said += stops(window).flatMap { [$0.name, $0.value, text($0.element, "AXPlaceholderValue")] }.filter { !$0.isEmpty } }
+        try await show(WelcomeCard(stage: StageModel()).environment(model)) { window in
+            read(window)
+            for button in fans > 0 ? ["Continue", "Later"] : ["Continue"] {
+                perform("AXPress", on: try #require(stops(window).first { $0.role == "AXButton" && $0.name == button }, "there's no \(button)"))
+                try await wait(.milliseconds(600))
+                read(window)
+            }
+            #expect(stops(window).contains { $0.name == "Done" }, "that wasn't the last step")
+        }
+        if fans > 0 { try await show(FanPrompt().environment(model)) { read($0) } }
+        try await show(SettingsView().environment(model)) { read($0) }
+        model.askForReport(.macWorks)
+        if fans > 0 { try await show(ReportView().environment(model)) { read($0) } }
+        said += [FanProblem.otherApp, .refused, .unreachable].map { $0.message(model.fansWord) }.filter { _ in fans > 0 }
+
+        let everything = said.joined(separator: "\n")
+        #expect(everything.contains("Meet your Mac") && everything.contains("Make it yours") && everything.contains("Notify me"))
+        switch fans {
+        case 0:
+            #expect(everything.contains("It has no fan to control"))
+            #expect(everything.matches(of: /(?i)\bfans?\b/).count == everything.matches(of: /no fan to control/).count, "\(everything)")
+        case 1:
+            #expect(everything.contains("Control the fan yourself?") && everything.contains("Allow Waft to control the fan?"))
+            #expect(!everything.contains(/(?i)\bfans\b/), "\(everything)")
+        default:
+            #expect(everything.contains("Control the fans yourself?") && everything.contains("the left fan"))
+            #expect(!everything.contains(/\bthe fan\b(?! helper)/), "\(everything)")
+        }
     }
 
     @Test func everyControlHasASpokenName() async throws {

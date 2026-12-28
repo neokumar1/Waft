@@ -26,6 +26,9 @@ public struct Sensor: Identifiable, Hashable, Sendable {
 /// Apple doesn't publish these. The CPU, GPU and memory tables are adapted from
 /// Stats (MIT, © Serhiy Mytrovtsiy); see THIRD_PARTY.md. Keys that a given Mac
 /// doesn't have are dropped when it is scanned, so one table covers every tier.
+///
+/// Not every chip has one sensor per core. An M4 has eight for its four performance
+/// cores, and four for its six efficiency cores.
 public enum SensorCatalog {
     /// Temperatures outside this range mean the sensor is absent or switched off.
     public static let plausible = 10.0...130.0
@@ -98,26 +101,25 @@ public enum SensorCatalog {
         ("TCHP", "Charger", .other),
     ]
 
-    /// The named sensors that might exist on a chip, before checking the hardware.
-    public static func named(chip name: String) -> [Sensor] {
+    /// The sensors with a name.
+    /// - Parameters:
+    ///   - present: The keys this Mac has. Without them, everything that might exist on the chip.
+    ///   - cores: How many cores of each kind the chip has, fastest first. Sensors are only named
+    ///     after single cores if there's exactly one for each.
+    public static func named(chip name: String, present: Set<FourCC>? = nil, cores: [Int] = []) -> [Sensor] {
         var sensors: [Sensor] = []
-        func add(_ keys: [String], _ name: String, _ group: SensorGroup) {
-            for (index, text) in keys.enumerated() {
-                guard let key = FourCC(text) else { continue }
-                sensors.append(Sensor(key: key, name: "\(name) \(index + 1)", group: group))
-            }
+        func found(_ texts: [String]) -> [FourCC] { texts.compactMap { FourCC($0) }.filter { present?.contains($0) ?? true } }
+        func add(_ keys: [FourCC], _ name: String, _ group: SensorGroup) {
+            sensors += keys.enumerated().map { Sensor(key: $0.element, name: "\(name) \($0.offset + 1)", group: group) }
         }
         if let chip = table(for: name) {
-            add(chip.superCores, "Super Core", .cpu)
-            add(chip.performance, "Performance Core", .cpu)
-            add(chip.efficiency, "Efficiency Core", .cpu)
-            add(chip.gpu, "GPU Cluster", .gpu)
-            add(chip.memory, "Memory", .memory)
+            let kinds = [("Super", found(chip.superCores)), ("Performance", found(chip.performance)), ("Efficiency", found(chip.efficiency))]
+            let isOneEach = kinds.map(\.1.count).filter { $0 > 0 } == cores
+            for (kind, keys) in kinds { add(keys, isOneEach ? "\(kind) Core" : "\(kind) Core Sensor", .cpu) }
+            add(found(chip.gpu), "GPU Sensor", .gpu)
+            add(found(chip.memory), "Memory", .memory)
         }
-        for (text, name, group) in common {
-            guard let key = FourCC(text) else { continue }
-            sensors.append(Sensor(key: key, name: name, group: group))
-        }
+        for (text, name, group) in common { sensors += found([text]).map { Sensor(key: $0, name: name, group: group) } }
         return sensors
     }
 
@@ -125,14 +127,13 @@ public enum SensorCatalog {
     ///
     /// Parts that are switched off read 0 until they wake up, so this includes sensors without
     /// a believable temperature. Without them, nobody would notice those parts getting hot later.
-    public static func scan(_ smc: SMCConnection, chip: String) -> [Sensor] {
+    public static func scan(_ smc: SMCConnection, chip: String, cores: [Int] = MacIdentity.coreCounts()) -> [Sensor] {
         let readings = smc.keys(startingWith: ["T"]).compactMap { key in smc.number(key).map { (key, $0) } }
-        return resolve(present: readings.map(\.0), asleep: Set(readings.filter { !plausible.contains($0.1) }.map(\.0)), chip: chip)
+        return resolve(present: readings.map(\.0), asleep: Set(readings.filter { !plausible.contains($0.1) }.map(\.0)), chip: chip, cores: cores)
     }
 
-    static func resolve(present: [FourCC], asleep: Set<FourCC> = [], chip: String) -> [Sensor] {
-        let available = Set(present)
-        let sensors = named(chip: chip).filter { available.contains($0.key) }
+    static func resolve(present: [FourCC], asleep: Set<FourCC> = [], chip: String, cores: [Int] = []) -> [Sensor] {
+        let sensors = named(chip: chip, present: Set(present), cores: cores)
         let known = Set(sensors.map(\.key)), unnamed = present.filter { !known.contains($0) }
         func starts(_ key: FourCC, with prefixes: [String]) -> Bool { prefixes.contains { key.description.hasPrefix($0) } }
         /// Whether the names for a part suit this chip. If only sensors without a name are awake, they don't.

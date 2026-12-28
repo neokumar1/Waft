@@ -17,7 +17,8 @@ final class TemperatureAlert {
     }
 
     func update(temperature: Double?, preferences: Preferences) {
-        guard preferences.alertEnabled, let temperature else { hotSince = nil; return }
+        guard preferences.alertEnabled else { (hotSince, hasNotified) = (nil, false); return }
+        guard let temperature else { hotSince = nil; return }
         if temperature < preferences.alertTemperature {
             hotSince = nil
             if temperature < preferences.alertTemperature - 5 { hasNotified = false }

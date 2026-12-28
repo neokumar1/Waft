@@ -59,7 +59,7 @@ final class HelperInstaller {
             }
             return Self.runAsAdministrator(
                 Self.installScript(app: Bundle.main.bundlePath, requirement: requirement),
-                prompt: "Waft needs an administrator’s permission to install the helper that changes fan speeds.")
+                prompt: "Waft needs an administrator’s permission to install its fan helper.")
         }
     }
 

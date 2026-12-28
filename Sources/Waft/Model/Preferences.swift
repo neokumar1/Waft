@@ -13,6 +13,8 @@ enum MenuBarContent: String, CaseIterable, Identifiable {
         case .icon: "Icon only"
         }
     }
+
+    static func choices(hasFans: Bool) -> [Self] { hasFans ? allCases : [.temperature, .icon] }
 }
 
 enum Appearance: String, CaseIterable, Identifiable {
@@ -89,7 +91,8 @@ final class Preferences {
         self.isWelcomed = isWelcomed
         cleanedUpAfter = defaults.string(forKey: "cleanedUpAfter")
         defaults.register(defaults: [
-            "usesFahrenheit": Locale.current.measurementSystem == .us,
+            // As chosen in System Settings, which can differ from what's usual in the region.
+            "usesFahrenheit": UnitTemperature(forLocale: .current) == .fahrenheit,
             "alertTemperature": 95.0, "alertSeconds": 30, "fansLinked": true, "staysInMenuBar": true,
         ])
         appearance = defaults.string(forKey: "appearance").flatMap(Appearance.init) ?? .automatic

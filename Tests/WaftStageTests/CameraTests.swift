@@ -22,6 +22,40 @@ struct CameraTests {
         #expect(!isMoving, "nothing left to draw")
     }
 
+    /// Halfway in, the case would be neither solid nor clear, and hide the air.
+    @Test func zoomingEndsWithTheCaseOpenOrClosed() {
+        for step in 0...60 {
+            var rig = rig
+            rig.zoom(by: 1 - Float(step) / 100)
+            let wasInside = rig.isInside, wanted = rig.goal.distance
+            rig.settle()
+            #expect(rig.isInside == wasInside, "it goes to the nearer side")
+            _ = frames(120, of: &rig)
+            #expect(rig.openness == (wasInside ? 1 : 0), "after zooming to \(wanted)")
+            // Where the case was already open or closed, nothing moves by itself.
+            if wanted >= 1.6 || wanted <= 1.04 { #expect(rig.current.distance == wanted) }
+        }
+    }
+
+    /// One click at a time, with a rest after each.
+    @Test(arguments: [Float(0.99), 0.94, 0.85]) func aMouseWheelOpensAndClosesTheCase(step: Float) {
+        var rig = rig
+        func turn(_ step: Float, until isDone: (CameraRig) -> Bool) -> Int {
+            for click in 1...60 {
+                rig.zoom(by: step)
+                rig.settle(after: step)
+                _ = frames(120, of: &rig)
+                #expect(rig.openness == 0 || rig.openness == 1)
+                if isDone(rig) { return click }
+            }
+            return .max
+        }
+        #expect(turn(step) { $0.isInside } < 30)
+        #expect(rig.current.pitch >= inside.pitch * 0.85, "it looks into the case")
+        #expect(turn(1 / step) { !$0.isInside } < 30)
+        #expect(rig.goal.target == home.target)
+    }
+
     /// Changing your mind halfway has to bend the way there, not break it.
     @Test func keepsItsSpeedWhenInterrupted() {
         for wait in [6, 12, 20] {

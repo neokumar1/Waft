@@ -96,6 +96,28 @@ import Testing
         #expect(sensors.contains { $0.group == .cpu } && sensors.contains { $0.group == .gpu })
     }
 
+    /// An M4 Mac mini has 4 + 6 cores, but sensors for 8 + 4. Calling those "cores" would give it two too many.
+    @Test func sensorsAreOnlyCalledCoresIfThereIsOneForEach() {
+        func names(_ keys: String, _ chip: String, cores: [Int]) -> [String] {
+            SensorCatalog.resolve(present: keys.split(separator: " ").compactMap { FourCC(String($0)) }, chip: chip, cores: cores).map(\.name)
+        }
+        let m4 = names("Tp01 Tp05 Tp09 Tp0D Tp0V Tp0Y Tp0b Tp0e Te05 Te0S Te09 Te0H", "M4", cores: [4, 6])
+        #expect(m4.count == 12 && m4.first == "Performance Core Sensor 1" && m4.last == "Efficiency Core Sensor 4")
+        #expect(m4.allSatisfy { $0.contains("Sensor") })
+        let m1Max = names("Tp01 Tp05 Tp0D Tp0H Tp0L Tp0P Tp0X Tp0b Tp09 Tp0T", "M1 Max", cores: [8, 2])
+        #expect(m1Max == (1...8).map { "Performance Core \($0)" } + ["Efficiency Core 1", "Efficiency Core 2"])
+        // The right total isn't enough, and neither is knowing nothing about the cores.
+        #expect(names("Tp01 Tp05 Tp09 Te05", "M4", cores: [2, 2]).allSatisfy { $0.contains("Sensor") })
+        #expect(names("Tp01 Te05", "M4", cores: []).allSatisfy { $0.contains("Sensor") })
+        // Those that a Mac doesn't have leave no gaps.
+        #expect(names("Tp05 Tp0D Te0S", "M4", cores: [2, 1]) == ["Performance Core 1", "Performance Core 2", "Efficiency Core 1"])
+    }
+
+    @Test func everyCoreIsOfSomeKind() throws {
+        let kinds = MacIdentity.coreCounts()
+        #expect(!kinds.isEmpty && kinds.reduce(0, +) == MacIdentity.current(smc: nil).cpuCores)
+    }
+
     @Test func unknownChipsStillGroupCoreSensors() {
         let sensors = SensorCatalog.resolve(present: ["Tp99", "Tg42", "Tz00"], chip: "M99")
         #expect(sensors.map(\.group) == [.cpu, .gpu, .other])

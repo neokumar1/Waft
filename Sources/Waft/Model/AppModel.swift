@@ -21,9 +21,10 @@ enum FanMode: String, CaseIterable, Codable, Identifiable {
 enum FanProblem: String, Codable, Sendable {
     case otherApp, refused, unreachable
 
-    var message: String {
+    /// - Parameter fans: "fan" or "fans", whichever this Mac has.
+    func message(_ fans: String) -> String {
         switch self {
-        case .otherApp: "Another app is controlling the fans. Set it to automatic or quit it, then try again."
+        case .otherApp: "Another app is controlling the \(fans). Set it to automatic or quit it, then try again."
         case .refused: "This Mac didn’t accept the change, so macOS is still in control."
         case .unreachable: "Waft couldn’t reach its fan helper. Reinstall it in Settings."
         }
@@ -90,6 +91,8 @@ final class AppModel {
     private(set) var invitation: Invitation?
     private(set) var reportRequest = ReportRequest()
     var isShowingFanPrompt = false
+    /// The 3D Mac while its window is open, for the menus.
+    var stage: StageModel?
     /// Whether the first steps are showing, in the place of the fan control.
     private(set) var isWelcoming: Bool
     /// Manual speed per fan, from 0 (slowest) to 1 (fastest).
@@ -134,6 +137,8 @@ final class AppModel {
     }
 
     var hasFans: Bool { (mac?.fanCount ?? 0) > 0 }
+    /// "fan" on a Mac with only one, for every sentence about them.
+    var fansWord: String { mac?.fanCount == 1 ? "fan" : "fans" }
     var hasBattery: Bool { visibleSensors.contains { $0.group == .battery } }
     /// True until someone has confirmed that Waft works on this model.
     var isUnconfirmed: Bool {
@@ -201,6 +206,13 @@ final class AppModel {
 
     /// What drives the menu bar, the Smart curve and the alert.
     var hottestCore: Double? { [hottest(.cpu), hottest(.gpu)].compactMap { $0 }.max() }
+
+    /// Said next to the CPU's temperatures where they can't be matched to its cores one by one.
+    var coreNote: String? {
+        guard let cores = mac?.cpuCores, sensors.count(where: { $0.group == .cpu }) != cores else { return nil }
+        let count = visibleSensors.count { $0.group == .cpu }
+        return "\(count) \(count == 1 ? "sensor" : "sensors") for \(cores) cores"
+    }
 
     var stageReading: StageReading {
         StageReading(
@@ -524,7 +536,7 @@ final class AppModel {
     /// App Nap would slow the regular messages that tell the helper Waft is still running.
     private func updateActivity() {
         if control != .system, activity == nil {
-            activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Controlling the fans")
+            activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Fan control")
         } else if control == .system, let running = activity {
             ProcessInfo.processInfo.endActivity(running)
             activity = nil

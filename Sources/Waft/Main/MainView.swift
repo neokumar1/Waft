@@ -63,8 +63,7 @@ struct MainView: View {
                 SensorInspector(stage: stage)
                     .frame(width: Self.sidebar)
                     .background {
-                        Color(nsColor: .windowBackgroundColor)
-                            .overlay(.primary.opacity(0.04))
+                        SidebarBackground()
                             .overlay(alignment: .leading) { Rectangle().fill(.separator).frame(width: 1) }
                             .ignoresSafeArea()
                     }
@@ -75,12 +74,11 @@ struct MainView: View {
         .toolbar {
             ToolbarSpacer(.flexible)
             ToolbarItemGroup {
-                if stage.stage != nil || stage.poster != nil {
-                    Button(stage.isInside ? "Close Case" : "Look Inside", systemImage: stage.isInside ? "square.3.layers.3d.down.right" : "square.3.layers.3d.top.filled") {
+                if stage.canLookInside {
+                    Button(stage.insideTitle, systemImage: stage.isInside ? "square.3.layers.3d.down.right" : "square.3.layers.3d.top.filled") {
                         stage.toggleInside()
                     }
                     .help(stage.isInside ? "Close the case" : "Look inside this Mac")
-                    .keyboardShortcut("i")
                 }
                 Button("Temperatures", systemImage: "sidebar.trailing") { showsSidebar.wrappedValue.toggle() }
                     .help("Show or hide temperatures")
@@ -109,9 +107,11 @@ struct MainView: View {
             stage.isAsOpened = { model.mode == (model.preferences.smartWasOn ? .smart : .system) && model.invitation == nil && !model.isWelcoming }
             model.viewerAppeared()
             model.windowOpened()
+            model.stage = stage
         }
         .onDisappear {
             model.viewerDisappeared()
+            model.stage = nil
             stage.unload()
             // Closing the window is one way to be done with the first steps, or with an update.
             model.finishWelcome()

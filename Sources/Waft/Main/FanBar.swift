@@ -93,7 +93,7 @@ struct FanStatusText: View {
     private var isTrouble: Bool { model.problem != nil || model.helper.failure != nil }
 
     private var text: String {
-        if let problem = model.problem { return problem.message }
+        if let problem = model.problem { return problem.message(model.fansWord) }
         if let failure = model.helper.failure { return failure.message }
         if model.isTakingOver { return "Taking over from macOS. This can take a few seconds." }
         if model.control == .protecting { return "Too hot. Running at full speed until it cools." }
@@ -121,7 +121,7 @@ struct ManualSliders: View {
             if model.preferences.fansLinked || model.fans.count < 2 {
                 slider(0, name: model.fans.count > 1 ? "All fans" : "Fan")
             } else {
-                ForEach(model.fans) { slider($0.id, name: FanNames.name($0.id, of: model.fans.count)) }
+                ForEach(Array(model.fans.enumerated()), id: \.element.id) { slider($0.offset, name: FanNames.name($0.element.id, of: model.fans.count)) }
             }
             if model.fans.count > 1 {
                 Toggle("Same speed for all fans", isOn: Binding(get: { model.preferences.fansLinked }, set: { model.linkFans($0) }))
@@ -304,7 +304,7 @@ struct FanPrompt: View {
     var body: some View {
         VStack(spacing: 14) {
             Image(systemName: "fan").font(.system(size: 44, weight: .light)).foregroundStyle(.tint).accessibilityHidden(true)
-            Text(model.helper.state == .outdated ? "Update the fan helper" : "Allow Waft to change fan speeds?")
+            Text(model.helper.state == .outdated ? "Update the fan helper" : "Allow Waft to control the \(model.fansWord)?")
                 .font(.title3.weight(.semibold))
                 .accessibilityAddTraits(.isHeader)
             FanPermission()
@@ -331,14 +331,14 @@ struct FanPermission: View {
         if model.helper.state != .installed {
             Text("""
             macOS only lets an administrator do this, so Waft installs a small helper. \
-            It can set fan speeds and nothing else, and it gives the fans back to macOS whenever Waft quits.
+            It can only control the \(model.fansWord), and macOS takes over again whenever Waft quits.
             """)
             .foregroundStyle(.secondary)
         }
         if model.needsNotice, let mac = model.mac {
             Text("""
             Nobody has confirmed yet that this works on a \(mac.marketingName). \
-            If the fans don’t do what you expect, choose System and macOS takes over again.
+            If the \(model.fansWord) \(mac.fanCount == 1 ? "doesn’t" : "don’t") do what you expect, choose System and macOS takes over again.
             """)
         }
     }

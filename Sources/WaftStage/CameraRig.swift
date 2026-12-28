@@ -48,14 +48,28 @@ public struct CameraRig {
         farthest = home.distance * 1.5
     }
 
+    /// The nearest you can be with the case closed, and the farthest with it fully open.
+    private var closed: Float { home.distance * 0.80 }
+    private var open: Float { inside.distance * 1.04 }
+
     /// 0 with the case closed, 1 with it fully open. Depends only on how close you are.
     var openness: Float {
-        let start = home.distance * 0.80, end = inside.distance * 1.04
-        let t = min(max((start - current.distance) / (start - end), 0), 1)
+        let t = min(max((closed - current.distance) / (closed - open), 0), 1)
         return t * t * (3 - 2 * t)
     }
 
-    public var isInside: Bool { goal.distance < (home.distance * 0.80 + inside.distance * 1.04) / 2 }
+    public var isInside: Bool { goal.distance < (closed + open) / 2 }
+
+    /// In between, the case is neither solid nor clear. That's for passing through, not for staying.
+    /// - Parameter step: The last step of a mouse wheel or a key, to go on in that direction. Going to the nearer
+    ///   side would undo every single step, and the case would never open.
+    mutating func settle(after step: Float? = nil) {
+        guard goal.distance > open, goal.distance < closed else { return }
+        let end = step.map { $0 < 1 } ?? isInside ? open : closed
+        zoom(by: end / goal.distance)
+        goal.distance = end
+        stiffness = Self.free
+    }
 
     mutating func orbit(dx: Float, dy: Float) {
         stiffness = Self.held

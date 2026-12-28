@@ -31,6 +31,10 @@ struct SensorInspector: View {
                 ForEach(SensorGroup.allCases) { group in
                     if let sensors = visible[group], !sensors.isEmpty {
                         heading { header(group).componentDetail(group, id: group.id.rawValue, hover: hover, edge: .leading) }
+                        if group == .cpu, let note = model.coreNote {
+                            Text(note).font(.caption).foregroundStyle(.secondary).padding(.top, -6)
+                                .help("Apple decides where in the chip the sensors are, so there isn’t always one for each core.")
+                        }
                         ForEach(sensors) { SensorRow(sensor: $0) }
                     }
                 }
@@ -41,6 +45,12 @@ struct SensorInspector: View {
             }
             .padding(.horizontal, 18)
             .padding(.bottom, 16)
+        }
+        // Rows end below the toolbar's buttons instead of running on behind them, and fade out just before.
+        // Fading all of the sidebar would look the same, but macOS would do it again for every frame of the 3D Mac.
+        .clipped()
+        .overlay(alignment: .top) {
+            SidebarBackground().frame(height: 10).mask(LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)).allowsHitTesting(false)
         }
         .onDisappear { hover.close() }
     }
@@ -67,6 +77,10 @@ struct SensorInspector: View {
             Button { hover.toggle(group.id.rawValue) } label: { Text(group.title) }.buttonStyle(.plain)
         }
     }
+}
+
+struct SidebarBackground: View {
+    var body: some View { Color(nsColor: .windowBackgroundColor).overlay(.primary.opacity(0.04)) }
 }
 
 struct SensorRow: View {

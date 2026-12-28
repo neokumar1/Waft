@@ -71,7 +71,8 @@ struct ReportView: View {
     private var hint: String {
         switch kind {
         case .problem: "What did you do, and what happened?"
-        case .macWorks: "For example, which side got louder when you raised only the left fan"
+        case .macWorks: model.mac?.fanCount == 2 ? "For example, which side got louder when you raised only the left fan"
+            : "For example, whether you could hear the \(model.fansWord) speed up when you chose Max"
         }
     }
 
@@ -141,7 +142,7 @@ struct InvitationBar: View {
                     Text("The fan helper stopped unexpectedly.")
                     ReportButton(title: "Report…") { model.dismissInvitation() }
                 case .macWorks:
-                    Text("The fans responded. You’re one of the first with this Mac.")
+                    Text("The \(model.fansWord) responded. You’re one of the first with this Mac.")
                     ReportButton(title: "Tell Us…", kind: .macWorks) { model.dismissInvitation() }
                 }
                 Button("Dismiss", systemImage: "xmark") { model.dismissInvitation() }

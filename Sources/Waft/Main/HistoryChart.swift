@@ -43,7 +43,7 @@ struct HistoryChart: View {
             .accessibilityHidden(true)
         }
         .padding(.vertical, isCompact ? 0 : 4)
-        .contextMenu { Button("Export CSV…") { HistoryExport.run(model.history) } }
+        .contextMenu { Button("Export History…") { HistoryExport.run(model.history) } }
     }
 
     enum Line: String, CaseIterable {
@@ -152,10 +152,15 @@ struct HistoryChart: View {
 @MainActor
 enum HistoryExport {
     static func run(_ history: History) {
+        // From the menu bar, another app is in front.
+        NSApp.activate()
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.commaSeparatedText]
         panel.nameFieldStringValue = "Waft History.csv"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        do { try history.csv.write(to: url, atomically: true, encoding: .utf8) } catch { NSAlert(error: error).runModal() }
+        // Waft goes on in the meantime, because the helper takes the fans back if it hears nothing for ten seconds.
+        panel.begin { response in
+            guard response == .OK, let url = panel.url else { return }
+            do { try history.csv.write(to: url, atomically: true, encoding: .utf8) } catch { NSAlert(error: error).runModal() }
+        }
     }
 }

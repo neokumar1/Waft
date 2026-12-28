@@ -64,6 +64,11 @@ public struct MacIdentity: Codable, Equatable, Sendable {
         )
     }
 
+    /// How many cores of each kind the chip has, fastest first. For example 4 and 6 on an M4.
+    public static func coreCounts() -> [Int] {
+        (0..<(sysctlInt("hw.nperflevels") ?? 0)).compactMap { sysctlInt("hw.perflevel\($0).physicalcpu") }
+    }
+
     /// For example "27.2.1 (26B131)".
     public static var macOSVersion: String {
         let version = ProcessInfo.processInfo.operatingSystemVersion

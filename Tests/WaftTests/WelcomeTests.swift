@@ -19,6 +19,14 @@ import Testing
         #expect(Preferences(defaults: settings.defaults).isWelcomed)
     }
 
+    @Test func theFirstStepSaysWhatMovesTheAir() {
+        #expect(WelcomeCard.introduction("Mac Studio", fans: 2, isMoving: true) == "This is your Mac Studio, with the air its fans are moving right now. Drag to turn it.")
+        #expect(WelcomeCard.introduction("Mac mini", fans: 1, isMoving: true) == "This is your Mac mini, with the air its fan is moving right now. Drag to turn it.")
+        #expect(WelcomeCard.introduction("MacBook Pro", fans: 1, isMoving: false) == "This is your MacBook Pro. Drag to turn it.")
+        #expect(WelcomeCard.introduction("MacBook Air", fans: 0, isMoving: false)
+            == "This is your MacBook Air. It has no fan to control, but you can see how warm it gets inside. Drag to turn it.")
+    }
+
     /// For example the sidebar, in the installer's copy or before the last step.
     @Test func choosingSomethingEarlyDoesNotSkipTheFirstSteps() throws {
         let settings = try TemporarySettings()

@@ -126,6 +126,10 @@ final class StageModel {
         selection = nil
     }
 
+    /// Not with only a flat picture of a Mac that has no 3D model.
+    var canLookInside: Bool { stage != nil || poster != nil }
+    var insideTitle: String { isInside ? "Close Case" : "Look Inside" }
+
     func toggleInside() {
         guard let stage else { return isInside.toggle() }
         if stage.rig.isInside { stage.goHome() } else { stage.goInside() }

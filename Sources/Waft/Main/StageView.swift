@@ -48,6 +48,7 @@ final class StageNSView: NSView {
     private var velocity = SIMD2<Float>.zero
     private var lastDrag: TimeInterval = 0
     private var didDrag = false
+    private var settling: Task<Void, Never>?
 
     init(model: StageModel) {
         self.model = model
@@ -92,7 +93,8 @@ final class StageNSView: NSView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         NotificationCenter.default.removeObserver(self)
-        guard let window else { return stop() }
+        stop()
+        guard let window else { return }
         let link = displayLink(target: self, selector: #selector(frame(_:)))
         link.add(to: .main, forMode: .common)
         self.link = link
@@ -116,6 +118,7 @@ final class StageNSView: NSView {
         link = nil
         pressure?.cancel()
         pressure = nil
+        settling?.cancel()
     }
 
     private var isVisible: Bool { (DebugState.isOn && !DebugState.shows("covered")) || window?.occlusionState.contains(.visible) == true }
@@ -264,7 +267,7 @@ final class StageNSView: NSView {
     override func scrollWheel(with event: NSEvent) {
         // Trackpads report points, mouse wheels report lines.
         let amount = event.hasPreciseScrollingDeltas ? event.scrollingDeltaY * 0.004 : event.scrollingDeltaY * 0.06
-        zoom(Float(exp(-amount)))
+        zoom(Float(exp(-amount)), isStep: !event.hasPreciseScrollingDeltas)
     }
 
     override func magnify(with event: NSEvent) { zoom(Float(1 / max(1 + event.magnification, 0.2))) }
@@ -278,8 +281,8 @@ final class StageNSView: NSView {
         case .downArrow: stage.orbit(dx: 0, dy: -20)
         default:
             switch event.charactersIgnoringModifiers {
-            case "+", "=": return zoom(0.85)
-            case "-": return zoom(1.18)
+            case "+", "=": return zoom(0.85, isStep: true)
+            case "-": return zoom(1.18, isStep: true)
             case "\u{1B}": stage.goHome()
             default: return super.keyDown(with: event)
             }
@@ -287,9 +290,18 @@ final class StageNSView: NSView {
         model.sync()
     }
 
-    private func zoom(_ factor: Float) {
+    private func zoom(_ factor: Float, isStep: Bool = false) {
+        // Fingers resting on a trackpad.
+        guard factor != 1 else { return }
         stage?.zoom(by: factor)
         model.sync()
+        settling?.cancel()
+        settling = Task {
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled else { return }
+            stage?.settle(after: isStep ? factor : nil)
+            model.sync()
+        }
     }
 
     private func point(_ event: NSEvent) -> CGPoint {

@@ -55,22 +55,20 @@ struct WelcomeCard: View {
         case .installer:
             text("First, drag Waft to Applications", """
             This copy is still in its installer. Quit it, drag Waft onto the Applications folder in the \
-            installer’s window, and open it from there. Fan control and opening at login need it there.
+            installer’s window, and open it from there. \(model.hasFans ? "Fan control and opening at login need" : "Opening at login needs") it there.
             """)
         case .mac:
             VStack(spacing: 14) {
-                text("Meet your Mac", model.stageReading.fans.contains { $0.rpm > 0 }
-                    ? "This is your \(family), with the air its fans are moving right now. Drag to turn it."
-                    : "This is your \(family). Drag to turn it.")
-                Button(stage.isInside ? "Close Case" : "Look Inside") { stage.toggleInside() }.disabled(!stage.isLive)
+                text("Meet your Mac", Self.introduction(family, fans: model.mac?.fanCount ?? 0, isMoving: model.fans.contains { $0.rpm > 0 }))
+                Button(stage.insideTitle) { stage.toggleInside() }.disabled(!stage.isLive)
             }
         case .fans:
             VStack(spacing: 10) {
-                Text(isReady ? "Fan control is ready" : "Control the fans yourself?").font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                Text(isReady ? "Fan control is ready" : "Control the \(model.fansWord) yourself?").font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
                 if let failure = model.helper.failure {
                     Text(failure.message).foregroundStyle(.secondary)
                 } else if isReady {
-                    Text("Choose Smart, Manual or Max whenever you like. System gives the fans back to macOS.").foregroundStyle(.secondary)
+                    Text("Choose Smart, Manual or Max whenever you like. System gives the \(model.fansWord) back to macOS.").foregroundStyle(.secondary)
                 } else {
                     FanPermission()
                 }
@@ -81,7 +79,7 @@ struct WelcomeCard: View {
                 text("Make it yours", "You can change all of this later in Settings.")
                 VStack(alignment: .leading, spacing: 10) {
                     Picker("Show in menu bar", selection: Bindable(model.preferences).menuBar) {
-                        ForEach(MenuBarContent.allCases.filter { model.hasFans || $0 == .temperature || $0 == .icon }) { Text($0.title).tag($0) }
+                        ForEach(MenuBarContent.choices(hasFans: model.hasFans)) { Text($0.title).tag($0) }
                     }
                     .onChange(of: model.preferences.menuBar) { model.updateMenuBar() }
                     MenuBarToggle()
@@ -90,6 +88,16 @@ struct WelcomeCard: View {
                 .fixedSize()
             }
         }
+    }
+
+    static func introduction(_ family: String, fans: Int, isMoving: Bool) -> String {
+        let air = switch fans {
+        case 0: ". It has no fan to control, but you can see how warm it gets inside."
+        case 1 where isMoving: ", with the air its fan is moving right now."
+        case _ where isMoving: ", with the air its fans are moving right now."
+        default: "."
+        }
+        return "This is your \(family)\(air) Drag to turn it."
     }
 
     private func text(_ title: String, _ words: String) -> some View {

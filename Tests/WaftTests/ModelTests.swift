@@ -135,6 +135,30 @@ private actor PretendMac: HardwareReader, FanHelper {
         #expect(!model.isQuiet)
     }
 
+    /// While the alert is watching, Waft doesn't give its memory back.
+    @Test func anAlertThatIsTurnedOffStopsWatching() {
+        let alert = TemperatureAlert(), preferences = model.preferences
+        (preferences.alertEnabled, preferences.alertSeconds) = (true, 0)
+        alert.update(temperature: preferences.alertTemperature + 1, preferences: preferences)
+        alert.update(temperature: nil, preferences: preferences)
+        #expect(alert.isWatching, "a reading that's missing doesn't mean the Mac has cooled")
+        preferences.alertEnabled = false
+        alert.update(temperature: preferences.alertTemperature + 1, preferences: preferences)
+        #expect(!alert.isWatching)
+    }
+
+    /// The table for an M4 has twelve sensors, and the pretend Mac ten cores and eight readings.
+    @Test func waftSaysWhenSensorsAreNotCores() {
+        #expect(model.coreNote == "8 sensors for 10 cores")
+        let cores = model.sensors.filter { $0.group == .cpu }.prefix(10)
+        #expect(AppModel(preferences: model.preferences, mac: PretendMac.mac, sensors: Array(cores)).coreNote == nil)
+    }
+
+    @Test func macsWithoutFansAreNotOfferedTheirSpeed() {
+        #expect(MenuBarContent.choices(hasFans: false) == [.temperature, .icon])
+        #expect(MenuBarContent.choices(hasFans: true) == MenuBarContent.allCases)
+    }
+
     @Test func aFreshCopyGoesOnWhereTheLastOneStopped() {
         let next = AppModel(preferences: model.preferences, sensors: model.sensors, reader: device, client: device, helper: HelperInstaller(state: .installed))
         next.resume(model.handover)

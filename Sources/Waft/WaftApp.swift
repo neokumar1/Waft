@@ -154,14 +154,20 @@ struct WaftCommands: Commands {
                 .keyboardShortcut("e")
                 .disabled(model.history.samples.isEmpty)
         }
-        CommandMenu("Fans") {
-            ForEach(Array(FanMode.allCases.enumerated()), id: \.element) { index, mode in
-                Toggle(mode.title, isOn: Binding(get: { model.mode == mode }, set: { if $0 { model.select(mode) } }))
-                    .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")))
+        // Nothing to choose on a Mac without fans.
+        if model.mac?.fanCount != 0 {
+            CommandMenu(model.mac?.fanCount == 1 ? "Fan" : "Fans") {
+                ForEach(Array(FanMode.allCases.enumerated()), id: \.element) { index, mode in
+                    Toggle(mode.title, isOn: Binding(get: { model.mode == mode }, set: { if $0 { model.select(mode) } }))
+                        .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")))
+                }
+                .disabled(!model.isReady)
             }
-            .disabled(!model.hasFans || !model.isReady)
         }
         CommandGroup(before: .toolbar) {
+            Button(model.stage?.insideTitle ?? "Look Inside") { model.stage?.toggleInside() }
+                .keyboardShortcut("i")
+                .disabled(model.stage?.canLookInside != true)
             Button(model.preferences.showsTemperatures ? "Hide Temperatures" : "Show Temperatures") { model.preferences.showsTemperatures.toggle() }
                 .keyboardShortcut("i", modifiers: [.control, .command])
         }

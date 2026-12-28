@@ -13,7 +13,7 @@ struct SettingsView: View {
             Section {
                 MenuBarToggle()
                 Picker("Show in menu bar", selection: $preferences.menuBar) {
-                    ForEach(MenuBarContent.allCases) { Text($0.title).tag($0) }
+                    ForEach(MenuBarContent.choices(hasFans: model.hasFans)) { Text($0.title).tag($0) }
                 }
                 LoginToggle()
                 Picker("Appearance", selection: $preferences.appearance) {
@@ -92,16 +92,16 @@ struct SettingsView: View {
         switch model.updates.state {
         case .unknown, .checking: "Waft asks GitHub for the newest version number and sends nothing about you or this Mac."
         case .current: "This is the newest version."
-        case .available: "A newer version is ready to download. Drag it to your Applications folder and choose Replace."
+        case .available: "A newer version is ready to download. Quit Waft, drag the new one to your Applications folder and choose Replace."
         case .failed: "Waft couldn’t get an answer from GitHub. Check your internet connection and try again."
         }
     }
 
     private var helperNote: String {
         switch model.helper.state {
-        case .installed: "Installed. It runs only while Waft is controlling the fans."
+        case .installed: "Installed. It stops by itself when Waft doesn’t need it."
         case .outdated: "Waft has changed since the helper was installed, so it needs your permission again."
-        case .missing, .unknown: "Needed to change fan speeds. Temperatures work without it."
+        case .missing, .unknown: "Needed to control the \(model.fansWord). Temperatures work without it."
         }
     }
 
