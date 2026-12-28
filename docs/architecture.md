@@ -85,7 +85,7 @@ Measured on a 16-inch MacBook Pro with M1 Max:
 | Window open | 380 to 410 MB | 5 to 6% |
 | Window covered by others | 360 MB | 2% |
 | Window as large as the screen | 640 MB | 5% |
-| Inside the open case, fans at full speed | 375 MB | 17% |
+| Inside the open case, fans at full speed | 360 MB | 17 to 23% |
 
 About 200 MB of that is RealityKit itself: a scene with nothing but a grey box needs as much. It keeps most of it until Waft quits, even after the window closes. So a minute later Waft opens a fresh copy of itself and hands over the last hour, the highest temperatures and the events for a report, in a file only you can read. The fresh copy reads that file, deletes it and asks the old one to quit. This happens only while **Keep Waft in the menu bar** is on, no window, menu or question is open, and the fans are steady (`QuietRestart`, `AppModel.isQuiet`).
 
