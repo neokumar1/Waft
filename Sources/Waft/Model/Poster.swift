@@ -17,7 +17,7 @@ struct Poster {
         var size: CGSize
         var scale: Double
         /// See `MacStage.framing`.
-        var framing: SIMD2<Float>
+        var framing: SIMD3<Float>
     }
 
     let scene: Scene

@@ -146,7 +146,9 @@ final class StageNSView: NSView {
         savesMemory = light.savesMemory || DebugState.shows("saving")
         stage?.savesMemory = savesMemory
         updateWallpaper()
-        if model.isCovered == isVisible { model.isCovered = !isVisible }
+        // A window that's only just opening isn't covered.
+        let isCovered = hasDrawn && !isVisible
+        if model.isCovered != isCovered { model.isCovered = isCovered }
         if isVisible || !hasDrawn { wake() } else { link.isPaused = true }
     }
 

@@ -46,6 +46,9 @@ final class Enlarger: Sendable {
         return queue.device.makeTexture(descriptor: description).map(Canvas.init)
     }
 
+    /// The window is small enough to do without for now.
+    func rest() { spare.withLock { $0 = nil } }
+
     func enlarge(_ canvas: Canvas, to whole: Canvas, completed: (@Sendable () -> Void)?) {
         guard let commands = queue.makeCommandBuffer(), let encoder = commands.makeComputeCommandEncoder() else { completed?(); return }
         encoder.setComputePipelineState(pipeline)

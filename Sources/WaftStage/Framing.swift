@@ -16,11 +16,19 @@ public struct StageRoom: Equatable, Sendable {
     public var header: CGRect
     /// How much the fan control covers, with the gap below it.
     public var coveredBottom: CGFloat
+    /// How much the sidebar covers.
+    public var coveredRight: CGFloat
 
-    public init(size: CGSize, header: CGRect, coveredBottom: CGFloat) {
+    public init(size: CGSize, header: CGRect, coveredBottom: CGFloat, coveredRight: CGFloat = 0) {
         self.size = size
         self.header = header
         self.coveredBottom = coveredBottom
+        self.coveredRight = coveredRight
+    }
+
+    /// The same without the part under the sidebar.
+    var besideSidebar: StageRoom {
+        StageRoom(size: CGSize(width: size.width - coveredRight, height: size.height), header: header, coveredBottom: coveredBottom)
     }
 
     /// The free space above the fan control, with a little air around it: next to the name or only below it.
@@ -34,14 +42,14 @@ extension CameraRig {
     /// The camera once it has arrived where it's going.
     var arrived: CameraRig {
         var rig = self
-        (rig.current, rig.lift, rig.backOff) = (goal, liftGoal, backOffGoal)
+        (rig.current, rig.lift, rig.shift, rig.backOff) = (goal, liftGoal, shiftGoal, backOffGoal)
         return rig
     }
 
     /// How far to step back and lift the picture for some points to fill a part of the view.
     func framing(_ points: [SIMD3<Float>], from pose: Pose, within space: CGRect, of size: CGSize) -> (lift: Float, backOff: Float) {
         var trial = self
-        (trial.current, trial.lift, trial.backOff) = (pose, 0, 1)
+        (trial.current, trial.lift, trial.shift, trial.backOff) = (pose, 0, 0, 1)
         let view = SIMD2(Float(size.width), Float(size.height))
         // Nearer parts grow faster than others, so this takes a few rounds to settle.
         for _ in 0..<10 {

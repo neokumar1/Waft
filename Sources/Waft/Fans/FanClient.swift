@@ -42,18 +42,27 @@ actor FanClient: FanHelper {
     private func send(_ message: (FanHelperProtocol, @escaping @Sendable (Data) -> Void) -> Void) async -> FanControlState? {
         let connection = connection ?? makeConnection()
         self.connection = connection
+        // Taking the fans can keep the helper busy for half a minute on some Macs. After this long it
+        // isn't going to answer, and hanging up lets everyone who's waiting carry on.
+        let limit = Task {
+            try await Task.sleep(for: .seconds(45))
+            hangUp(connection)
+        }
+        defer { limit.cancel() }
         let state: FanControlState? = await withCheckedContinuation { continuation in
             // XPC calls exactly one of these two.
             let proxy = connection.remoteObjectProxyWithErrorHandler { _ in continuation.resume(returning: nil) }
             guard let helper = proxy as? FanHelperProtocol else { return continuation.resume(returning: nil) }
             message(helper) { continuation.resume(returning: HelperReply(data: $0)?.state) }
         }
-        if state == nil {
-            connection.invalidate()
-            // By now there may be a newer one, which works.
-            if self.connection === connection { self.connection = nil }
-        }
+        if state == nil { hangUp(connection) }
         return state
+    }
+
+    private func hangUp(_ connection: NSXPCConnection) {
+        connection.invalidate()
+        // By now there may be a newer one, which works.
+        if self.connection === connection { self.connection = nil }
     }
 
     private func makeConnection() -> NSXPCConnection {

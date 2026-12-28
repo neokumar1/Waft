@@ -1,4 +1,5 @@
 import SwiftUI
+import WaftStage
 
 extension EnvironmentValues {
     /// Whether things should change without moving: with Reduce Motion on in System Settings, or
@@ -35,11 +36,21 @@ private struct RollingNumber: ViewModifier {
     }
 }
 
+extension Animation {
+    /// For whatever moves together with the 3D Mac. It's on the same spring as the camera.
+    static let stage = Animation.spring(duration: CameraRig.response, bounce: 0)
+}
+
 extension AnyTransition {
     /// For controls that make room for themselves: the old ones are gone before the space
     /// closes, and the new ones appear once it's open, so nothing passes over its neighbours.
     static var inTurn: AnyTransition {
         .asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.2).delay(0.22)), removal: .opacity.animation(.easeOut(duration: 0.08)))
+    }
+
+    /// For things that belong together: they appear one after another and go all at once.
+    static func following(_ others: Int) -> AnyTransition {
+        .asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.2).delay(Double(others) * 0.04)), removal: .opacity.animation(.easeOut(duration: 0.12)))
     }
 }
 

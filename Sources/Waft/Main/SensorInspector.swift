@@ -23,26 +23,30 @@ struct SensorInspector: View {
     var body: some View {
         @Bindable var preferences = model.preferences
         let visible = Dictionary(grouping: model.visibleSensors, by: \.group)
-        List {
-            Section("Last Hour") { HistoryChart().listRowSeparator(.hidden) }
-            ForEach(SensorGroup.allCases) { group in
-                if let sensors = visible[group], !sensors.isEmpty {
-                    Section {
+        // A `List` takes three frames to build, just when the sidebar should start to move.
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 11) {
+                heading { Text("Last Hour") }
+                HistoryChart()
+                ForEach(SensorGroup.allCases) { group in
+                    if let sensors = visible[group], !sensors.isEmpty {
+                        heading { header(group).componentDetail(group, id: group.id.rawValue, hover: hover, edge: .leading) }
                         ForEach(sensors) { SensorRow(sensor: $0) }
-                    } header: {
-                        header(group).componentDetail(group, id: group.id.rawValue, hover: hover, edge: .leading)
                     }
                 }
+                // Not before the readings it adds to.
+                if !visible.isEmpty {
+                    Toggle("Show unidentified sensors", isOn: $preferences.showsAllSensors).toggleStyle(.checkbox).padding(.top, 8)
+                }
             }
-            // Not before the readings it adds to.
-            if !visible.isEmpty {
-                Toggle("Show unidentified sensors", isOn: $preferences.showsAllSensors)
-                    .toggleStyle(.checkbox)
-                    .listRowSeparator(.hidden)
-            }
+            .padding(.horizontal, 18)
+            .padding(.bottom, 16)
         }
-        .listStyle(.sidebar)
         .onDisappear { hover.close() }
+    }
+
+    private func heading(_ content: () -> some View) -> some View {
+        content().font(.subheadline.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 8).accessibilityAddTraits(.isHeader)
     }
 
     @ViewBuilder

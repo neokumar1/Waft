@@ -39,6 +39,28 @@ import Testing
         }
     }
 
+    /// Beside the sidebar it should look just as it does in a narrower window.
+    @Test func theSidebarLeavesTheMacWhole() async throws {
+        let body = try #require(MacBodies.body(model: "MacBookPro18,2", marketingName: ""))
+        let stage = try await MacStage(body: body, finish: .matching(artwork: nil), chip: "M1 Max", fanCount: 2)
+        stage.reduceMotion = true
+        for room in Self.rooms {
+            for isOpen in [false, true] {
+                if isOpen { stage.goInside() } else { stage.goHome() }
+                var covered = room
+                covered.coveredRight = 290
+                stage.fit(covered)
+                stage.step(1)
+                let seen = stage.rig.extent(of: isOpen ? stage.outline.core : stage.outline.core + stage.outline.rest, in: room.size)
+                #expect(seen.minX >= 0 && seen.maxX <= room.size.width - 290, "\(room.size) \(isOpen): \(seen)")
+                #expect(!stage.hidesHeader)
+                stage.fit(room)
+                stage.step(1)
+                #expect(stage.rig.shift == 0, "it comes back when the sidebar goes")
+            }
+        }
+    }
+
     @Test func theNameStepsAsideOnlyWhenTheMacNeedsTheRoom() async throws {
         let body = try #require(MacBodies.body(model: "Mac16,3", marketingName: ""))
         let stage = try await MacStage(body: body, finish: .matching(artwork: nil), chip: "M4", fanCount: body.fanCount)

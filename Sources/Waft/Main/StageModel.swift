@@ -42,7 +42,7 @@ final class StageModel {
         if let poster { saved[NSApp.effectiveAppearance.isDark] = poster.scene }
     }
 
-    func load(body: MacBody, finish: Finish, mac: MacIdentity) async {
+    func load(body: MacBody, finish: Finish, mac: MacIdentity, reading: StageReading = StageReading()) async {
         // It turned out to be another Mac than last time.
         if stage != nil || poster.map({ $0.scene.mac.deviceModelCodes != mac.deviceModelCodes }) == true { unload() }
         self.mac = mac
@@ -50,6 +50,8 @@ final class StageModel {
         wallpaper = picture
         let new = try? await MacStage(body: body, finish: finish, chip: mac.chip, fanCount: mac.fanCount) { await picture?.load() }
         // If the window has closed in the meantime, nobody would ever free the scene again.
+        new?.reading = reading
+        try? await new?.rehearse()
         guard !Task.isCancelled else { return }
         if let new {
             if let room { new.fit(room, from: poster?.scene.framing) }
@@ -112,6 +114,7 @@ final class StageModel {
         stage = nil
         poster = nil
         isLive = false
+        isCovered = false
         turned = .zero
         labels = []
         isInside = false

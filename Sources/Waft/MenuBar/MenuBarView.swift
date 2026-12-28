@@ -32,6 +32,14 @@ struct MenuBarLabel: View {
             if DebugState.shows("cards") { openWindow(id: "cards") }
             if DebugState.shows("settings") { openSettings() }
             if DebugState.shows("report") { openWindow(id: ReportView.window) }
+            if DebugState.shows("reopens") {
+                for _ in 0..<40 {
+                    try? await Task.sleep(for: .seconds(3))
+                    dismissWindow(id: "main")
+                    try? await Task.sleep(for: .seconds(1.5))
+                    openWindow(id: "main")
+                }
+            }
             if DebugState.shows("closes") {
                 try? await Task.sleep(for: .seconds(6))
                 dismissWindow(id: "main")

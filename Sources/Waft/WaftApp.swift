@@ -140,7 +140,10 @@ struct WaftCommands: Commands {
             }
             .disabled(!model.hasFans || !model.isReady)
         }
-        InspectorCommands()
+        CommandGroup(before: .toolbar) {
+            Button(model.preferences.showsTemperatures ? "Hide Temperatures" : "Show Temperatures") { model.preferences.showsTemperatures.toggle() }
+                .keyboardShortcut("i", modifiers: [.control, .command])
+        }
         // Everything is explained where it's used, so there's no separate help book.
         CommandGroup(replacing: .help) {
             ReportButton().environment(model)

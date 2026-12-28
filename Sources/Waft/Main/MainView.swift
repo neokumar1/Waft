@@ -5,11 +5,14 @@ import WaftStage
 struct MainView: View {
     @Environment(AppModel.self) private var model
     @State private var stage = StageModel()
-    @State private var showsInspectorNow = DebugState.shows("inspector")
+    @State private var showsSidebarNow = DebugState.shows("inspector")
     /// Where things are in the window, so the Mac can stay clear of them.
     @State private var stageFrame = CGRect.zero
     @State private var headerFrame = CGRect.zero
     @State private var barHeight: CGFloat = 0
+    @Environment(\.isStill) private var isStill
+
+    private static let sidebar: CGFloat = 290
 
     var body: some View {
         @Bindable var model = model
@@ -20,16 +23,16 @@ struct MainView: View {
                 if stage.stage != nil || stage.poster != nil {
                     StageView(model: stage, stage: stage.stage, reading: model.stageReading, name: mac.marketingName)
                         .opacity(stage.isLive || stage.poster != nil ? 1 : 0)
-                    StageLabels(stage: stage, width: stageFrame.width)
+                    StageLabels(stage: stage, width: stageFrame.width - covered)
                 } else if model.body == nil || stage.hasFailed {
                     PlainArtwork()
                 }
             }
         }
-        // The Mac runs under the toolbar but stops at the inspector, so nothing hides behind it.
-        .ignoresSafeArea(edges: [.top, .bottom, .leading])
+        // The Mac runs under the toolbar.
+        .ignoresSafeArea()
         .overlay(alignment: .topLeading) {
-            IdentityHeader(isNarrow: stageFrame.width < 900)
+            IdentityHeader(isNarrow: stageFrame.width - covered < 900)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { headerFrame = $0 }
                 .padding(.horizontal, 24)
                 .padding(.top, 8)
@@ -46,10 +49,24 @@ struct MainView: View {
             .animation(.easeOut(duration: 0.2), value: model.isReady)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barHeight = $0 > 0 ? $0 + 24 : 0 }
             .padding(.bottom, 24)
+            .padding(.trailing, covered)
         }
-        .inspector(isPresented: showsInspector) {
-            SensorInspector(stage: stage).inspectorColumnWidth(min: 260, ideal: 290, max: 360)
+        // Not an `inspector`: that one pushes everything out of the window and then snaps it back.
+        // Here the camera moves the Mac aside while the sidebar comes in.
+        .overlay(alignment: .trailing) {
+            if showsSidebar.wrappedValue {
+                SensorInspector(stage: stage)
+                    .frame(width: Self.sidebar)
+                    .background {
+                        Color(nsColor: .windowBackgroundColor)
+                            .overlay(.primary.opacity(0.04))
+                            .overlay(alignment: .leading) { Rectangle().fill(.separator).frame(width: 1) }
+                            .ignoresSafeArea()
+                    }
+                    .transition(isStill ? .opacity : .move(edge: .trailing))
+            }
         }
+        .motion(.stage, value: showsSidebar.wrappedValue)
         .toolbar {
             ToolbarSpacer(.flexible)
             ToolbarItemGroup {
@@ -60,7 +77,7 @@ struct MainView: View {
                     .help(stage.isInside ? "Close the case" : "Look inside this Mac")
                     .keyboardShortcut("i")
                 }
-                Button("Temperatures", systemImage: "sidebar.trailing") { showsInspector.wrappedValue.toggle() }
+                Button("Temperatures", systemImage: "sidebar.trailing") { showsSidebar.wrappedValue.toggle() }
                     .help("Show or hide temperatures")
             }
         }
@@ -72,10 +89,11 @@ struct MainView: View {
         .task(id: model.isReady ? model.mac?.deviceModelCodes : nil) {
             guard model.isReady, let body = model.body, let mac = model.mac else { return }
             if stage.poster != nil { try? await Task.sleep(for: .milliseconds(250)) }
-            await stage.load(body: body, finish: model.artwork?.finish ?? .matching(artwork: nil), mac: mac)
+            await stage.load(body: body, finish: model.artwork?.finish ?? .matching(artwork: nil), mac: mac, reading: model.stageReading)
             guard !Task.isCancelled else { return }
             if stage.hasFailed { model.events.note(.noStage) }
             if DebugState.shows("inside") { stage.toggleInside() }
+            if DebugState.shows("moves") { await DebugState.move(stage) { showsSidebar.wrappedValue.toggle() } }
             if DebugState.shows("tour") { await DebugState.tour(model, stage) }
             if DebugState.shows("switch") { await DebugState.switchModes(model) }
         }
@@ -95,12 +113,14 @@ struct MainView: View {
 
 extension MainView {
     /// Opens the way it was left.
-    private var showsInspector: Binding<Bool> {
-        DebugState.isOn ? $showsInspectorNow : Bindable(model.preferences).showsTemperatures
+    private var showsSidebar: Binding<Bool> {
+        DebugState.isOn ? $showsSidebarNow : Bindable(model.preferences).showsTemperatures
     }
 
+    private var covered: CGFloat { showsSidebar.wrappedValue ? Self.sidebar : 0 }
+
     private var room: StageRoom {
-        StageRoom(size: stageFrame.size, header: headerFrame.offsetBy(dx: -stageFrame.minX, dy: -stageFrame.minY), coveredBottom: barHeight)
+        StageRoom(size: stageFrame.size, header: headerFrame.offsetBy(dx: -stageFrame.minX, dy: -stageFrame.minY), coveredBottom: barHeight, coveredRight: covered)
     }
 }
 
@@ -172,22 +192,28 @@ struct StageLabels: View {
     var body: some View {
         let places = LabelLayout.offsets(for: stage.labels.map(\.point), widths: stage.labels.map { widths[$0.id] ?? 110 })
         ZStack(alignment: .topLeading) {
-            Path { path in
-                for (label, offset) in zip(stage.labels, places) {
+            ForEach(Array(zip(stage.labels, places)), id: \.0.id) { label, offset in
+                Path { path in
                     path.move(to: label.point)
                     path.addLine(to: CGPoint(x: label.point.x + offset.width, y: label.point.y + offset.height))
                 }
+                .stroke(.secondary, lineWidth: 1)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+                .transition(entrance(of: label))
             }
-            .stroke(.secondary, lineWidth: 1)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
             ForEach(Array(zip(stage.labels, places)), id: \.0.id) { label, offset in
                 button(label, at: CGPoint(x: label.point.x + offset.width, y: label.point.y + offset.height))
+                    .transition(entrance(of: label))
             }
         }
-        .animation(.smooth(duration: 0.25), value: stage.labels.isEmpty)
         .onChange(of: stage.labels.isEmpty) { hover.close() }
         .onDisappear { hover.close() }
+    }
+
+    /// From left to right.
+    private func entrance(of label: StageLabel) -> AnyTransition {
+        .following(stage.labels.filter { $0.point.x < label.point.x }.count)
     }
 
     private func button(_ label: StageLabel, at place: CGPoint) -> some View {

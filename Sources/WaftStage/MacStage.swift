@@ -55,6 +55,7 @@ public final class MacStage {
     /// A plain wall behind everything, because translucent wisps don't blend correctly onto a clear
     /// background. The renderer has a background colour too, but that doubles the memory for every pixel.
     private let backdrop = ModelEntity(mesh: .generatePlane(width: 100, height: 100), materials: [])
+    private var isCameraMoving = false
     private let builder: MacBuilder
     private let air: Air?
     private var airOnDark: UnlitMaterial?
@@ -208,7 +209,8 @@ public final class MacStage {
 
     @discardableResult
     public func step(_ dt: Float) -> StageMotion {
-        let isCameraMoving = rig.step(dt, animated: !reduceMotion)
+        // Before it sets off, frames are few and far between. The time since the last one isn't part of the way.
+        isCameraMoving = rig.step(isCameraMoving ? dt : min(dt, 1.0 / 60), animated: !reduceMotion)
         let open = rig.openness
 
         // The case turns to smoky glass where it stands, so the vents stay where they belong.
@@ -340,6 +342,7 @@ public final class MacStage {
     public func render(to texture: any MTLTexture, dt: TimeInterval, completed: (@Sendable () -> Void)? = nil) throws {
         let size = Enlarger.size(for: (texture.width, texture.height), savesMemory: savesMemory)
         guard let enlarger, size != (texture.width, texture.height), let canvas = enlarger.canvas(size, like: texture) else {
+            enlarger?.rest()
             let output = try RealityRenderer.CameraOutput(.singleProjection(colorTexture: texture))
             return try renderer.updateAndRender(deltaTime: dt, cameraOutput: output, onComplete: { _ in completed?() })
         }
@@ -360,8 +363,8 @@ public final class MacStage {
 
     private func startOpening(width: Int, height: Int) throws -> Exposure? {
         guard rig.openness == 0, !rig.isInside else { return nil }
-        var opening = rig
-        (opening.current, opening.lift, opening.backOff) = (rig.home, rig.liftGoal, rig.backOffGoal)
+        var opening = rig.arrived
+        opening.current = rig.home
         let moving = [air?.entity, heat].compactMap { $0 }.filter(\.isEnabled)
         moving.forEach { $0.isEnabled = false }
         camera.look(at: opening.center, from: opening.position, relativeTo: nil)
@@ -417,6 +420,19 @@ public final class MacStage {
     /// Changes the picture on the Mac's screen. Without one it shows Waft's own.
     public func show(_ wallpaper: CGImage?) async { await builder.show(wallpaper) }
 
+    /// Draws the open case where nobody sees it. The first time takes the renderer a fifth of a
+    /// second, and the case would stop halfway while it opens.
+    public func rehearse() async throws {
+        let place = rig
+        for distance in [(rig.home.distance * 0.8 + rig.inside.distance) / 2, rig.inside.distance] {
+            rig.current.distance = distance
+            step(0)
+            _ = try await start(width: 96, height: 60, dt: 0).image()
+        }
+        rig = place
+        step(0)
+    }
+
     // MARK: - Interaction
 
     public var openness: Float { rig.openness }
@@ -424,24 +440,23 @@ public final class MacStage {
     /// - Parameter framing: Where to begin instead, as it was in an earlier `framing`.
     /// - Returns: False if that's how it was already.
     @discardableResult
-    public func fit(_ room: StageRoom, from framing: SIMD2<Float>? = nil) -> Bool {
+    public func fit(_ room: StageRoom, from framing: SIMD3<Float>? = nil) -> Bool {
         let isFirst = self.room == nil
         self.room = room
         let changed = fit()
-        if isFirst { (rig.lift, rig.backOff) = framing.map { ($0.x, $0.y) } ?? (rig.liftGoal, rig.backOffGoal) }
+        if isFirst { (rig.lift, rig.shift, rig.backOff) = framing.map { ($0.x, $0.y, $0.z) } ?? (rig.liftGoal, rig.shiftGoal, rig.backOffGoal) }
         return changed
     }
 
-    /// How far up the Mac sits in the view, and how far away.
-    public var framing: SIMD2<Float> { [rig.liftGoal, rig.backOffGoal] }
+    /// How far up and to the left the Mac sits in the view, and how far away.
+    public var framing: SIMD3<Float> { [rig.liftGoal, rig.shiftGoal, rig.backOffGoal] }
 
     @discardableResult
     private func fit() -> Bool {
-        guard let room, room.size.width > 1, room.size.height > 1 else { return false }
-        let (lift, backOff) = framing(in: room)
-        guard abs(rig.liftGoal - lift) > 0.002 || abs(rig.backOffGoal - backOff) > 0.005 else { return false }
-        rig.liftGoal = lift
-        rig.backOffGoal = backOff
+        guard let room, room.size.width > room.coveredRight + 1, room.size.height > 1 else { return false }
+        let (lift, backOff) = framing(in: room.besideSidebar), shift = Float(room.coveredRight / 2 / room.size.height)
+        guard abs(rig.liftGoal - lift) > 0.002 || abs(rig.shiftGoal - shift) > 0.001 || abs(rig.backOffGoal - backOff) > 0.005 else { return false }
+        (rig.liftGoal, rig.shiftGoal, rig.backOffGoal) = (lift, shift, backOff)
         return true
     }
 
@@ -454,7 +469,7 @@ public final class MacStage {
         /// Whether the whole Mac can be seen with this framing, and some space around its name is free.
         func fits(_ framing: (lift: Float, backOff: Float), keepingClear margin: CGSize = .zero) -> Bool {
             var trial = rig
-            (trial.current, trial.lift, trial.backOff) = (pose, framing.lift, framing.backOff)
+            (trial.current, trial.lift, trial.shift, trial.backOff) = (pose, framing.lift, 0, framing.backOff)
             let seen = trial.extent(of: points, in: size)
             // An open notebook may reach behind the fan control with its wrist rest, where there's nothing to pick.
             let bottom = body.kind == .laptop && isInside ? .infinity : size.height - room.coveredBottom

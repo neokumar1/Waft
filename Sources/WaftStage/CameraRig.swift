@@ -1,9 +1,14 @@
 import Foundation
 import simd
 
-/// An orbiting camera that eases towards where it was asked to go.
+/// An orbiting camera on a spring. It sets off gently, never swings past where it was asked to go,
+/// and keeps its speed when it's asked to go somewhere else on the way.
 public struct CameraRig {
     static let fieldOfView: Float = 26
+    /// Roughly how many seconds the camera takes to get somewhere by itself.
+    public static let response = 0.52
+    /// How stiff the spring is then, and while the Mac is in someone's hand.
+    private static let free = Float(2 * Double.pi / response), held: Float = 22
 
     struct Pose: Equatable {
         var yaw: Float
@@ -17,9 +22,15 @@ public struct CameraRig {
     /// Moves the picture up by this share of the view's height, clear of controls below it.
     var lift: Float = 0
     var liftGoal: Float = 0
+    /// Moves it to the left in the same way, clear of the sidebar.
+    var shift: Float = 0
+    var shiftGoal: Float = 0
     /// Steps the camera back when there is less room. Doesn't count as zooming.
     var backOff: Float = 1
     var backOffGoal: Float = 1
+    /// Of everything that moves, in the order of `packed`.
+    private var speed = SIMD16<Float>.zero
+    private var stiffness = CameraRig.free
     let home: Pose
     let inside: Pose
     let closest: Float
@@ -47,6 +58,7 @@ public struct CameraRig {
     public var isInside: Bool { goal.distance < (home.distance * 0.80 + inside.distance * 1.04) / 2 }
 
     mutating func orbit(dx: Float, dy: Float) {
+        stiffness = Self.held
         goal.yaw -= dx * 0.008
         goal.pitch = min(max(goal.pitch + dy * 0.006, pitches.lowerBound), pitches.upperBound)
     }
@@ -54,14 +66,19 @@ public struct CameraRig {
     mutating func jump(yaw: Float, pitch: Float, distance: Float) {
         goal = Pose(yaw: yaw, pitch: pitch, distance: distance, target: goal.target)
         current = goal
+        speed = .zero
     }
 
     /// Carries a flick on after the pointer lets go.
-    mutating func fling(vx: Float, vy: Float) { orbit(dx: vx * 0.18, dy: vy * 0.10) }
+    mutating func fling(vx: Float, vy: Float) {
+        orbit(dx: vx * 0.18, dy: vy * 0.10)
+        stiffness = Self.free
+    }
 
     mutating func zoom(by factor: Float) {
         let wasInside = isInside
         goal.distance = min(max(goal.distance * factor, closest), farthest)
+        stiffness = isInside == wasInside ? Self.held : Self.free
         if isInside, !wasInside {
             // Look into the case as it opens, unless already looking from a better angle.
             goal.pitch = inside.pitch < 0 ? min(goal.pitch, inside.pitch * 0.85) : max(goal.pitch, inside.pitch * 0.85)
@@ -72,40 +89,53 @@ public struct CameraRig {
         }
     }
 
-    mutating func goHome() { goal = nearest(home) }
-    mutating func goInside() { goal = nearest(inside) }
+    mutating func goHome() { glide(to: home) }
+    mutating func goInside() { glide(to: inside) }
 
     mutating func focus(on point: SIMD3<Float>) {
-        goal = nearest(inside)
+        glide(to: inside)
         goal.target = point
         goal.distance = inside.distance * 0.52
     }
 
-    /// Avoids spinning the long way round after several turns.
-    private func nearest(_ pose: Pose) -> Pose {
-        var pose = pose
-        pose.yaw += (((current.yaw - pose.yaw) / (2 * .pi)).rounded()) * 2 * .pi
-        return pose
+    private mutating func glide(to pose: Pose) {
+        goal = pose
+        // Not the long way round after several turns.
+        goal.yaw += (((current.yaw - pose.yaw) / (2 * .pi)).rounded()) * 2 * .pi
+        stiffness = Self.free
+    }
+
+    private static func packed(_ pose: Pose, _ lift: Float, _ shift: Float, _ backOff: Float) -> SIMD16<Float> {
+        SIMD16(lowHalf: SIMD8(pose.yaw, pose.pitch, pose.distance, pose.target.x, pose.target.y, pose.target.z, lift, shift),
+               highHalf: SIMD8(backOff, 0, 0, 0, 0, 0, 0, 0))
     }
 
     /// Returns true while the camera is still moving.
     mutating func step(_ dt: Float, animated: Bool = true) -> Bool {
-        let blend = animated ? 1 - exp(-dt * 8) : 1
-        current.yaw += (goal.yaw - current.yaw) * blend
-        current.pitch += (goal.pitch - current.pitch) * blend
-        current.distance += (goal.distance - current.distance) * blend
-        current.target += (goal.target - current.target) * blend
-        lift += (liftGoal - lift) * blend
-        backOff += (backOffGoal - backOff) * blend
-        let rest = abs(liftGoal - lift) + abs(backOffGoal - backOff) + abs(goal.yaw - current.yaw) + abs(goal.pitch - current.pitch)
-            + abs(goal.distance - current.distance) * 4 + distance(goal.target, current.target) * 4
-        if rest < 0.0005 { current = goal; lift = liftGoal; backOff = backOffGoal; return false }
+        let end = Self.packed(goal, liftGoal, shiftGoal, backOffGoal)
+        // The exact position of a critically damped spring, so the frame rate makes no difference.
+        let away = Self.packed(current, lift, shift, backOff) - end, pull = speed + away * stiffness
+        let fade = exp(-stiffness * dt)
+        let now = end + (away + pull * dt) * fade
+        speed = (speed - pull * (stiffness * dt)) * fade
+        let isMoving = animated && (simd_reduce_add(simd_abs(now - end)) > 0.0003 || simd_reduce_add(simd_abs(speed)) > 0.003)
+        guard isMoving else {
+            self = arrived
+            speed = .zero
+            return false
+        }
+        current = Pose(yaw: now[0], pitch: now[1], distance: now[2], target: [now[3], now[4], now[5]])
+        (lift, shift, backOff) = (now[6], now[7], now[8])
+        // Thrown hard against the end of its range, it stops there.
+        let range = min(goal.pitch, pitches.lowerBound)...max(goal.pitch, pitches.upperBound)
+        if !range.contains(current.pitch) { (current.pitch, speed[1]) = (min(max(current.pitch, range.lowerBound), range.upperBound), 0) }
         return true
     }
 
     /// The point in the middle of the picture.
     var center: SIMD3<Float> {
-        current.target - axes.up * lift * 2 * current.distance * backOff * tan(Self.fieldOfView * .pi / 360)
+        let (right, up, _) = axes, height = 2 * current.distance * backOff * tan(Self.fieldOfView * .pi / 360)
+        return current.target + (right * shift - up * lift) * height
     }
 
     var position: SIMD3<Float> { center - axes.forward * current.distance * backOff }

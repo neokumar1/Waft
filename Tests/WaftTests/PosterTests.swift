@@ -15,7 +15,7 @@ import WaftStage
                               cpuCores: 10, gpuCores: 32, memoryGB: 32, fanCount: 2, colorCode: 1)
         let pixels = Data((0..<(40 * 30 * 4)).map { UInt8(truncatingIfNeeded: $0 &* 7) })
         let image = try #require(CGImage.stage(pixels, width: 40, height: 30))
-        return Poster(scene: Poster.Scene(mac: mac, wallpaper: "Lake", size: CGSize(width: 20, height: 15), scale: 2, framing: [0.1, 0.2]), image: image)
+        return Poster(scene: Poster.Scene(mac: mac, wallpaper: "Lake", size: CGSize(width: 20, height: 15), scale: 2, framing: [0.1, 0.2, 1]), image: image)
     }
 
     @Test func comesBackExactly() async throws {
