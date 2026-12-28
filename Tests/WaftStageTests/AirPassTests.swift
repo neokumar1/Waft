@@ -49,8 +49,10 @@ import WaftCore
         return (Double(sum) / Double(a.count), Double(seen) / Double(a.count))
     }
 
-    /// From the back, where air passes behind the lid, the stand and the case, and in front of a grille.
-    @Test(arguments: [("MacBookPro18,2", 200, 20), ("MacBookPro18,2", 28, 20), ("iMac21,1", 200, 10), ("Mac13,1", 200, 10), ("Mac14,8", 30, 15)])
+    /// Where air passes behind the lid, the stand and the case, and in front of a grille. An iMac's front stays when
+    /// it opens, and so does a Mac Studio's floor, so those are looked at from more sides.
+    @Test(arguments: [("MacBookPro18,2", 200, 20), ("MacBookPro18,2", 28, 20), ("iMac21,1", 200, 10), ("iMac21,1", 90, 10), ("iMac21,1", -60, 35),
+                      ("iMac21,1", 28, 20), ("Mac13,1", 200, 10), ("Mac13,1", 90, 10), ("Mac14,8", 30, 15)])
     func looksLikeRealityKit(_ view: (model: String, yaw: Int, pitch: Int)) async throws {
         let stage = try await stage(view.model, yaw: Float(view.yaw), pitch: Float(view.pitch))
         var last: (image: CGImage, gap: Double)?
@@ -61,14 +63,14 @@ import WaftCore
             let own = try await picture(stage)
             stage.drawsAirAlone = false
             let whole = try await picture(stage), gap = try difference(own, whole)
-            #expect(gap.average < 0.25 && gap.visible < 0.002, "\(gap), dark: \(isDark)")
+            #expect(gap.average < 0.15 && gap.visible < 0.0006, "\(gap), dark: \(isDark)")
             last = (whole, gap.average)
         }
-        // And there was some air to compare, far more than the difference.
+        // And there was some air to compare, far more than the difference. An iMac hides nearly all of it from the side.
         stage.reading.fans = stage.reading.fans.map { Fan(id: $0.id, rpm: 0, minimum: $0.minimum, maximum: $0.maximum) }
         for _ in 0..<300 { stage.step(1.0 / 30) }
         let (moving, gap) = try #require(last), still = try await picture(stage)
-        #expect(try difference(still, moving).average > gap * 4)
+        #expect(try gap < 0.005 || difference(still, moving).average > gap * 4)
     }
 
     /// A picture of how the Mac used to look would be worse than a slow one.
@@ -86,6 +88,14 @@ import WaftCore
         #expect(!stage.isAirAlone(on: texture))
         for _ in 0..<120 { stage.step(1.0 / 60) }
         try await settle(stage)
+        // Memory got short, so the picture should be drawn smaller, and sharp again afterwards.
+        for savesMemory in [true, false] {
+            stage.savesMemory = savesMemory
+            #expect(!stage.isAirAlone(on: texture))
+            try await settle(stage)
+            stage.savesMemory = savesMemory
+            #expect(stage.isAirAlone(on: texture), "nothing changed")
+        }
         stage.goInside()
         for _ in 0..<200 { stage.step(1.0 / 60) }
         for _ in 0..<15 { _ = try await picture(stage) }

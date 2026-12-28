@@ -127,6 +127,10 @@ private actor PretendMac: HardwareReader, FanHelper {
         model.viewerAppeared()
         #expect(!model.isQuiet)
         model.viewerDisappeared()
+        #expect(model.isQuiet)
+        model.preferences.smartWasOn = true
+        #expect(!model.isQuiet, "a fresh copy would start Smart by itself")
+        model.preferences.smartWasOn = false
         model.preferences.staysInMenuBar = false
         #expect(!model.isQuiet)
     }

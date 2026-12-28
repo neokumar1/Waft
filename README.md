@@ -24,9 +24,9 @@ Rest the pointer on a part to see how busy it is, which apps are using it, or ho
 
 ## In the menu bar
 
-The temperature, the fan speed or both stay in view, and one click shows the rest. With the window closed, Waft uses 22 MB of memory and less than 1% of one CPU core on an M1 Max.
+The temperature, the fan speed or both stay in view, and one click shows the rest. On its own there, Waft uses about 22 MB of memory and 1% of one CPU core on an M1 Max. The 3D view needs about 400 MB. Waft gives that back a minute after you close it. While Waft runs the fans, it waits until macOS has them again, so they're never interrupted.
 
-After the first time, opening Waft shows only this. Choose **Open Waft** in it, or open Waft again, to see your Mac. If you'd rather have an app that opens with your Mac and stays in the Dock, turn off **Keep Waft in the menu bar** in Settings.
+After the first time, opening Waft shows only this. Choose **Open Waft** in it, or open Waft again, to see your Mac. If you'd rather have an app that opens with your Mac and stays in the Dock, turn off **Keep Waft in the menu bar** in Settings. Waft then keeps that memory until you quit.
 
 <p>
 <picture>

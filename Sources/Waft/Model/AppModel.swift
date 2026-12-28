@@ -547,7 +547,8 @@ final class AppModel {
 
     /// Whether nobody would notice if a fresh copy of Waft took over now.
     var isQuiet: Bool {
-        preferences.staysInMenuBar && mode == .system && control == .system && !isTakingOver && !isWindingDown && !requests.isRunning
+        // With a new helper, Smart waits to be chosen again. A fresh copy would start it by itself.
+        preferences.staysInMenuBar && mode == .system && !preferences.smartWasOn && control == .system && !isTakingOver && !isWindingDown && !requests.isRunning
             && viewers == 0 && !isShowingFanPrompt && !isWelcoming && !helper.isWorking && problem == nil && invitation == nil && !alerts.isWatching
     }
 

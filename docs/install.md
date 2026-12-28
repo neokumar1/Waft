@@ -15,6 +15,12 @@ Waft has no paid Apple signature, so macOS asks you to decide. **Done** closes t
 | "Waft is damaged" | The download isn't complete. Delete it and download it again. |
 | "First, drag Waft to Applications" | You opened Waft inside the installer. Quit it, drag it over, and open the one in Applications. |
 
+## When no window opens
+
+After the first time, Waft opens in the menu bar only. Click the temperature there and choose **Open Waft**, or open Waft a second time.
+
+If you can't see the temperature, the menu bar may be full, and macOS hides what doesn't fit. Opening Waft a second time works then too. To get the window every time, turn off **Keep Waft in the menu bar** in Waft's settings.
+
 ## Fan control
 
 Setting it up is optional. Waft shows temperatures without it.

@@ -46,7 +46,7 @@ public final class MacStage {
     public var selection: String?
     public var reduceMotion = false
     /// Draws large windows less sharply.
-    public var savesMemory = false
+    public var savesMemory = false { didSet { if savesMemory != oldValue { version += 1 } } }
     public var background = CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1) { didSet { adaptToBackground() } }
     public internal(set) var rig: CameraRig
 
@@ -139,8 +139,10 @@ public final class MacStage {
         })
 
         if let air {
+            // Everything there is to see while the case is closed. Not all of it opens: an iMac's front and frame stay.
+            let closed = builder.root.children.filter { $0 !== builder.insides && $0 !== builder.glass }
             builder.root.addChild(air.entity)
-            airPass = await AirPass(air, solid: [builder.cover])
+            airPass = await AirPass(air, solid: closed)
             airOnLight = Textures.airOnLight.map { MacBuilder.decal($0) }
             // On a dark background strands add their light together, as they do on film.
             var adding = UnlitMaterial.Program.Descriptor()
@@ -396,9 +398,10 @@ public final class MacStage {
         let eye = other ?? rig
         camera.look(at: eye.center, from: eye.position, relativeTo: nil)
         if withAir { air?.update(eye: eye.position) }
-        let isShown = air?.entity.isEnabled ?? false
-        if !withAir { air?.entity.isEnabled = false }
-        defer { air?.entity.isEnabled = isShown }
+        // Only touched when needed, because this runs for every frame of the open case.
+        let hidden = withAir ? nil : air.map(\.entity).flatMap { $0.isEnabled ? $0 : nil }
+        hidden?.isEnabled = false
+        defer { hidden?.isEnabled = true }
         let size = Enlarger.size(for: (texture.width, texture.height), savesMemory: savesMemory)
         guard let enlarger, size != (texture.width, texture.height), let canvas = enlarger.canvas(size, like: texture) else {
             enlarger?.rest()

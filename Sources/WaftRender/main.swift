@@ -39,6 +39,7 @@ guard arguments.count > 1 else {
       --select gpu         Selects a part, with --view. A wrong name lists the right ones.
       --size 900           The height of each picture.
       --whole              Draws the air with RealityKit too, to compare.
+      --off                With the fans stopped.
       --stopping           The moments after the fans stop, to check that nothing jumps.
     """)
     exit(EXIT_FAILURE)

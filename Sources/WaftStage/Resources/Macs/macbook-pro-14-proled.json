@@ -5,7 +5,7 @@
   "verified": [],
   "source": "https://support.apple.com/en-us/148301",
   "match": ["MacBook Pro", "14-inch", "PROLED"],
-  "shell": { "width": 310.8, "depth": 216.3, "height": 15.0, "cornerRadius": 10, "lid": 3.8, "trackpad": [130, 80], "speakerGrilles": true, "screen": [302.4, 198.6], "cutout": "island", "blackWell": true, "hingeGap": 209, "fingerNotch": 62 },
+  "shell": { "width": 310.8, "depth": 216.3, "height": 15.0, "cornerRadius": 11.1, "lid": 3.8, "trackpad": [130, 80], "speakerGrilles": true, "screen": [302.4, 198.6], "cutout": "island", "blackWell": true, "hingeGap": 209, "fingerNotch": 62 },
   "cover": "top",
   "outside": { "yaw": 28, "pitch": 20 },
   "inside": { "yaw": 0, "pitch": 62 },

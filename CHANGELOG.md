@@ -9,5 +9,5 @@ The first public version. It's a beta: everything works on the Mac it was made o
 - **The menu bar.** Temperature, fan speed or both, and everything important in one click. Waft can live there alone, or open with your Mac in 3D and stay in the Dock.
 - **Details.** Rest the pointer on a part to see how busy it is, what's using it, and how your battery is doing.
 - **Easy to start with.** Drag Waft to Applications, follow three short steps, and let it throw the installer away.
-- **Light on your Mac.** Your Mac is on screen the moment the window opens. Waft does less on Macs with 8 GB, in Low Power Mode and when it's hot.
+- **Light on your Mac.** Your Mac is on screen the moment the window opens. While you only watch, Waft redraws the air and nothing else, and a minute after you close the window it gives the memory back, unless it's running the fans. Waft does less on Macs with 8 GB, in Low Power Mode and when it's hot.
 - **Report a Problem.** Waft writes the technical part for you and shows you all of it first.
