@@ -118,16 +118,54 @@ enum Meshes {
             case .quadCurve(let end, _): line(to: place(end))
             case .curve(let end, let first, let second):
                 let a = points.last ?? .zero, b = place(first), c = place(second), d = place(end)
-                for step in 1...5 {
-                    let t = Float(step) / 5, u = 1 - t
-                    points.append(a * (u * u * u) + b * (3 * u * u * t) + c * (3 * u * t * t) + d * (t * t * t))
-                }
+                points += bend(a, b, c, d)
             case .closeSubpath: if let start = points.first { line(to: start) }
             }
         }
         // The end meets the start.
         while points.count > 1, distance(points[0], points[points.count - 1]) < 0.001 { points.removeLast() }
         return points
+    }
+
+    /// Points along a curve, each turning by the same angle, so no edge can be seen however close you get.
+    /// Even steps along the curve would bunch up where it's nearly straight.
+    private nonisolated static func bend(_ a: SIMD2<Float>, _ b: SIMD2<Float>, _ c: SIMD2<Float>, _ d: SIMD2<Float>) -> [SIMD2<Float>] {
+        func angle(_ from: SIMD2<Float>, _ to: SIMD2<Float>) -> Float { abs(atan2(from.x * to.y - from.y * to.x, dot(from, to))) }
+        func point(_ t: Float) -> SIMD2<Float> {
+            let u = 1 - t, start = a * (u * u * u) + b * (3 * u * u * t)
+            return start + c * (3 * u * t * t) + d * (t * t * t)
+        }
+        let fine = 64, along = (0...fine).map { point(Float($0) / Float(fine)) }
+        var turned: [Float] = [0]
+        for index in 1..<fine { turned.append(turned[index - 1] + angle(along[index] - along[index - 1], along[index + 1] - along[index])) }
+        turned.append(turned[fine - 1])
+        let whole = turned[fine], steps = max(Int((whole * 180 / .pi / 2.6).rounded(.up)), 1)
+        guard steps > 1 else { return [d] }
+        var next = 0
+        return (1..<steps).map { step in
+            let wanted = whole * Float(step) / Float(steps)
+            while turned[next + 1] < wanted { next += 1 }
+            let share = (wanted - turned[next]) / max(turned[next + 1] - turned[next], 1e-6)
+            return point((Float(next) + 0.5 + share) / Float(fine))
+        } + [d]
+    }
+
+    /// The same line a little further in, everywhere by the same distance. A rounded rectangle with a smaller
+    /// size and radius comes close, but its corners don't quite follow.
+    nonisolated static func inset(_ ring: [SIMD2<Float>], by distance: Float) -> [SIMD2<Float>] {
+        let middle = ring.reduce(.zero, +) / Float(max(ring.count, 1))
+        return ring.indices.map { index in
+            let along = ring[(index + 1) % ring.count] - ring[(index + ring.count - 1) % ring.count]
+            let across = normalize(SIMD2(along.y, -along.x)) * distance
+            return ring[index] + (dot(across, middle - ring[index]) > 0 ? across : -across)
+        }
+    }
+
+    nonisolated static func path(_ ring: [SIMD2<Float>]) -> Path {
+        Path { path in
+            path.addLines(ring.map { CGPoint(x: CGFloat($0.x), y: CGFloat($0.y)) })
+            path.closeSubpath()
+        }
     }
 
     /// Stretches a surface over a stack of rings, for shapes an extrusion can't make.

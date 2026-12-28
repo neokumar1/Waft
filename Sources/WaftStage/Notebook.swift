@@ -6,8 +6,6 @@ import SwiftUI
 struct NotebookBase {
     /// The rubber feet, which Apple leaves out of a Mac's height.
     static let feet: Float = 1.6
-    /// The lid drops down behind the deck, so the base is this much shorter there.
-    static let step: Float = 3.6
     /// The thickness of the case: thin underneath, solid at the sides.
     private static let skin: Float = 1.2, wall: Float = 3.5
 
@@ -39,8 +37,8 @@ struct NotebookBase {
 
     private func thickness(at z: Float) -> Float { thickness - slope * (z + depth / 2) }
 
-    private func ring(inset: Float, step: Float = 0, stops: [Float] = [], height: (SIMD2<Float>) -> Float) -> [SIMD3<Float>] {
-        Meshes.ring(width: width - inset * 2, depth: depth - inset * 2 - step, radius: max(radius - inset, 1), z: step / 2, stops: stops,
+    private func ring(inset: Float, stops: [Float] = [], height: (SIMD2<Float>) -> Float) -> [SIMD3<Float>] {
+        Meshes.ring(width: width - inset * 2, depth: depth - inset * 2, radius: max(radius - inset, 1), stops: stops,
                     backStops: stops.isEmpty ? [] : [-gap / 2, -gap / 2 + 0.05, gap / 2 - 0.05, gap / 2])
             .map { [$0.x, Self.feet + height($0), $0.y] }
     }
@@ -57,7 +55,7 @@ struct NotebookBase {
         }
     }
 
-    private static let curveSteps = 9
+    static let curveSteps = 9
 
     /// The whole outside, from the desk to the edge of the deck.
     func outside() -> [[SIMD3<Float>]] {
@@ -69,25 +67,22 @@ struct NotebookBase {
         let half = notch / 2
         let bend: [Float] = [0, 0.08, 0.3, 0.7, 1.3, 2.1, 3, 4]
         let stops = bend.map { -half + $0 } + bend.reversed().map { half - $0 }
-        var rings = (0...Self.curveSteps).map { curve(Float($0) / Float(Self.curveSteps), inside: 0, stops: stops) }
-        // Where the back steps in, below the edge of the lid.
-        func ledge(_ point: SIMD2<Float>) -> Float { max(thickness(at: point.y) - 5, min(underside.y, thickness(at: point.y) * 0.9) + 0.02) }
-        rings.append(ring(inset: 0, stops: stops, height: ledge))
-        rings.append(ring(inset: 0, step: Self.step, stops: stops, height: ledge))
+        let rings = (0...Self.curveSteps).map { curve(Float($0) / Float(Self.curveSteps), inside: 0, stops: stops) }
         // The top edge has a fine bevel, which opens into a scoop at the notch.
-        let side = ring(inset: 0, step: Self.step, stops: stops) { thickness(at: $0.y) - 0.35 }
-        let edge = ring(inset: 0.35, step: Self.step, stops: stops) { thickness(at: $0.y) }
+        let side = ring(inset: 0, stops: stops) { thickness(at: $0.y) - 0.35 }
+        let edge = ring(inset: 0.35, stops: stops) { thickness(at: $0.y) }
         func isFront(_ point: SIMD3<Float>) -> Bool { point.z > self.depth / 2 - 1 }
-        // The back stays low where the lid drops in.
-        func sinks(_ point: SIMD3<Float>) -> Bool { point.z < -self.depth / 2 + Self.step + 1 && abs(point.x) < gap / 2 - 0.02 }
-        let low = side.map { isFront($0) ? $0 - [0, 3.5 * depth($0.x), 0] : sinks($0) ? $0 - [0, 4.3, 0] : $0 }
-        let high = edge.map { isFront($0) ? $0 - [0, 0, 3.4 * depth($0.x)] : sinks($0) ? $0 - [0, 4.6, 0] : $0 }
+        // Between its solid corners the back is low, to leave room for the hinge.
+        func sinks(_ point: SIMD3<Float>) -> Bool { point.z < -self.depth / 2 + 1 && abs(point.x) < gap / 2 - 0.02 }
+        let sunk = min(4.6, thickness - min(underside.y, thickness * 0.9) - 0.4)
+        let low = side.map { isFront($0) ? $0 - [0, 3.5 * depth($0.x), 0] : sinks($0) ? $0 - [0, sunk - 0.3, 0] : $0 }
+        let high = edge.map { isFront($0) ? $0 - [0, 0, 3.4 * depth($0.x)] : sinks($0) ? $0 - [0, sunk, 0] : $0 }
         let middle = zip(low, high).map { a, b in (a + b) / 2 - (isFront(a) ? [0, 0.55, 0.55] * depth(a.x) : .zero) }
         return rings + [low, middle, high]
     }
 
     /// Where `outside()` turns sharply.
-    static let creases: Set<Int> = [curveSteps + 1, curveSteps + 2, curveSteps + 3]
+    static let creases: Set<Int> = [curveSteps + 1]
 
     /// The floor inside, and the curve up from it.
     func lining() -> [[SIMD3<Float>]] {
@@ -96,7 +91,7 @@ struct NotebookBase {
 
     /// The upright walls inside.
     func walls() -> [[SIMD3<Float>]] {
-        [curve(1, inside: Self.wall), ring(inset: Self.wall, step: Self.step) { thickness(at: $0.y) - 0.3 }]
+        [curve(1, inside: Self.wall), ring(inset: Self.wall) { thickness(at: $0.y) - 0.3 }]
     }
 
     /// The outside at a height above the desk: how far in it is, and how far it leans under.
@@ -109,12 +104,7 @@ struct NotebookBase {
 }
 
 extension MacBuilder {
-    private static func path(_ ring: [SIMD3<Float>]) -> Path {
-        Path { path in
-            path.addLines(ring.map { CGPoint(x: CGFloat($0.x), y: CGFloat($0.z)) })
-            path.closeSubpath()
-        }
-    }
+    private static func path(_ ring: [SIMD3<Float>]) -> Path { Meshes.path(ring.map { [$0.x, $0.z] }) }
 
     func buildLaptop() {
         let base = NotebookBase(shell)
@@ -209,11 +199,11 @@ extension MacBuilder {
         addLid(to: base)
     }
 
-    /// The lid, open at a comfortable angle, with its lower edge out of sight behind the deck.
+    /// The lid, open at a comfortable angle. Its lower edge hangs just behind the base, out of sight.
     private func addLid(to base: NotebookBase) {
         let w = shell.width, r = shell.cornerRadius, thickness = shell.lid ?? 4
-        let depth = shell.depth - 3.2, sunk: Float = 3.2
-        let hinge = Entity().placed(0, base.top, -shell.depth / 2 + 3.3)
+        let depth = shell.depth, sunk: Float = 6.4
+        let hinge = Entity().placed(0, base.top, -shell.depth / 2 - 2.8)
         hinge.orientation = simd_quatf(angle: -112 * .pi / 180, axis: [1, 0, 0])
         cover.addChild(hinge)
 
@@ -236,20 +226,22 @@ extension MacBuilder {
         let border = (w - screen[0]) / 2
         let screenEnd = depth - sunk - (shell.topBorder ?? border), screenStart = screenEnd - screen[1]
         // Dark metal frames the glass and shows as a strip below it. Only the newest screens cover it.
-        let frame = Meshes.raise(Meshes.outline(width: w - 1.6, depth: depth - 1.6, radius: r - 0.8).offsetBy(dx: 0, dy: CGFloat(depth / 2 - sunk)), height: 0.3)
+        // Both follow the lid's edge at an even distance, so the rim is as wide in the corners as along the sides.
+        let edges = Meshes.ring(width: w, depth: depth, radius: r, z: depth / 2 - sunk)
+        let frame = Meshes.raise(Meshes.path(Meshes.inset(edges, by: 0.8)), height: 0.3, segments: 1)
         frame.paint(Materials.strip)
         hinge.addChild(frame.placed(0, -0.1, 0))
         let isAllGlass = shell.cutout == .island
-        let glassStart = isAllGlass ? 1.4 - sunk : screenStart - 4.8
-        let glassEnd = depth - sunk - 1.4, round = CGFloat(r - 1.4), low = isAllGlass ? round : 0.4
-        let glass = Meshes.raise(
-            Path(roundedRect: CGRect(x: CGFloat(-w / 2 + 1.4), y: CGFloat(glassStart), width: CGFloat(w - 2.8), height: CGFloat(glassEnd - glassStart)),
-                 cornerRadii: .init(topLeading: low, bottomLeading: round, bottomTrailing: round, topTrailing: low), style: .continuous),
-            // Next to nothing, because a thicker edge would glint in a few pixels here and there.
-            height: 0.002)
+        var pane = Meshes.path(Meshes.inset(edges, by: 1.4))
+        if !isAllGlass {
+            let start = CGFloat(screenStart - 4.8)
+            pane = pane.intersection(Path(CGRect(x: CGFloat(-w), y: start, width: CGFloat(w * 2), height: CGFloat(depth * 2))))
+        }
+        // Next to nothing, because a thicker edge would glint in a few pixels here and there.
+        let glass = Meshes.raise(pane, height: 0.002, segments: 1)
         glass.paint(Materials.glass)
         hinge.addChild(glass.placed(0, -0.2, 0))
-        let corners = shell.screenCorners ?? (shell.cutout == nil ? [0.4, 0.4] : [4.5, isAllGlass ? 4 : 0])
+        let corners = shell.screenCorners ?? (shell.cutout == nil ? [0.4, 0.4] : [r - border, isAllGlass ? r - border : 0])
         addScreen(.init(width: screen[0], height: screen[1], top: corners[0], bottom: corners[1], cutout: shell.cutout), to: hinge) {
             $0.orientation = simd_quatf(angle: .pi, axis: [1, 0, 0])
             _ = $0.placed(0, -0.27, (screenStart + screenEnd) / 2)

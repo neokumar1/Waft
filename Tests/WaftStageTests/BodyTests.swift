@@ -147,9 +147,11 @@ private extension NotebookBase {
     /// A script writes some of these files, so running it twice mustn't leave two of anything.
     @Test(arguments: files) func portsDoNotOverlap(_ file: URL) throws {
         // Plates have ports in them, so they only mustn't overlap each other.
-        let all = try MacBodies.load(file).ports, plates = all.filter { [.panel, .bracket].contains($0.plug) }
-        checkOverlaps(plates)
-        checkOverlaps(all.filter { ![.panel, .bracket].contains($0.plug) })
+        let body = try MacBodies.load(file)
+        for all in body.models.map({ body.fitted(to: $0).ports }) {
+            checkOverlaps(all.filter { [.panel, .bracket].contains($0.plug) })
+            checkOverlaps(all.filter { ![.panel, .bracket].contains($0.plug) })
+        }
     }
 
     private func checkOverlaps(_ ports: [MacBody.Port]) {
@@ -336,6 +338,85 @@ private extension NotebookBase {
 }
 
 @MainActor @Suite struct Accuracy {
+    /// From Apple's technical specifications: the fans, and the USB-C ports, at the front or sides and at the back.
+    nonisolated private static let machines: [(models: [String], fans: Int, near: Int, back: Int)] = [
+        (["MacBookAir10,1", "Mac14,2", "Mac14,15", "Mac15,12", "Mac15,13", "Mac16,12", "Mac16,13", "Mac17,3", "Mac17,4", "Mac17,5"], 0, 2, 0),
+        (["MacBookPro17,1", "Mac14,7"], 1, 2, 0),
+        // The 14-inch with a chip that's neither Pro nor Max has one fan, and the first of them one port fewer.
+        (["Mac15,3"], 1, 2, 0),
+        (["Mac16,1", "Mac17,2", "Mac18,1"], 1, 3, 0),
+        (["MacBookPro18,3", "MacBookPro18,4", "Mac14,5", "Mac14,9", "Mac15,6", "Mac15,8", "Mac15,10", "Mac16,6", "Mac16,8", "Mac17,7", "Mac17,9", "Mac17,11", "Mac17,13"], 2, 3, 0),
+        (["MacBookPro18,1", "MacBookPro18,2", "Mac14,6", "Mac14,10", "Mac15,7", "Mac15,9", "Mac15,11", "Mac16,5", "Mac16,7", "Mac17,6", "Mac17,8", "Mac17,10", "Mac17,12"], 2, 3, 0),
+        (["iMac21,2", "Mac15,4", "Mac16,2"], 1, 0, 2),
+        (["iMac21,1", "Mac15,5", "Mac16,3"], 2, 0, 4),
+        (["Macmini9,1", "Mac14,3"], 1, 0, 2),
+        (["Mac14,12"], 1, 0, 4),
+        (["Mac16,10", "Mac16,11", "Mac17,16", "Mac18,5"], 1, 2, 3),
+        (["Mac13,1", "Mac13,2", "Mac14,13", "Mac14,14", "Mac15,14", "Mac16,9", "Mac17,14", "Mac17,15"], 2, 2, 4),
+        (["Mac14,8"], 4, 0, 6),
+    ]
+
+    @Test func everyModelHasItsOwnPortsAndFans() throws {
+        #expect(Set(Self.machines.flatMap(\.models)) == Set(MacBodies.all.flatMap(\.models)), "a model is missing here or in the files")
+        for machine in Self.machines {
+            for model in machine.models {
+                let body = try #require(MacBodies.body(model: model, marketingName: "")).fitted(fans: machine.fans)
+                let ports = body.ports.filter { $0.kind == .usbC }
+                #expect(ports.filter { $0.side == .back }.count == machine.back, "\(model)")
+                #expect(ports.filter { $0.side != .back }.count == machine.near, "\(model)")
+                #expect(body.fanCount == machine.fans, "\(model)")
+                #expect(Set(body.flows.compactMap(\.fan)).count == machine.fans, "\(model) moves air without a fan")
+                // Each flat fan in a big notebook blows through fins of its own.
+                if body.shell.cutout != nil { #expect(body.parts.filter { $0.id.hasPrefix("fins-") }.count == machine.fans, "\(model)") }
+            }
+        }
+    }
+
+    /// Up close, a corner drawn in few steps looks like a nut. Every step turns by 2.6 degrees, and SwiftUI's
+    /// own shape bends by another 2.5 where its curves meet.
+    @Test func cornersAreRoundNotAngular() {
+        for radius in [9.8, 13, 31] as [Float] {
+            let ring = Meshes.ring(width: 300, depth: 200, radius: radius)
+            for index in ring.indices {
+                let last = ring[(index + ring.count - 1) % ring.count], next = ring[(index + 1) % ring.count]
+                let a = normalize(ring[index] - last), b = normalize(next - ring[index])
+                #expect(acos(min(dot(a, b), 1)) * 180 / .pi < 5.5)
+            }
+        }
+    }
+
+    /// The rim of the lid, the glass and the black border keep the same width all the way round.
+    @Test func lidsHaveEvenBorders() throws {
+        for body in MacBodies.all where body.kind == .laptop {
+            let shell = body.shell, r = shell.cornerRadius
+            let edge = Meshes.ring(width: shell.width, depth: shell.depth, radius: r)
+            for point in Meshes.inset(edge, by: 1.4) {
+                let gap = edge.map { distance($0, point) }.min() ?? 0
+                #expect(abs(gap - 1.4) < 0.08, "\(body.name)")
+            }
+            // Along the diagonal the border is a little wider or narrower, but never by much.
+            guard shell.cutout != nil, let screen = shell.screen else { continue }
+            let border = (shell.width - screen[0]) / 2, corner = shell.screenCorners?[0] ?? r - border
+            let root: Float = 1.41421, turned: Float = (r - corner) * (root - 1)
+            let across: Float = border * root - turned
+            #expect(abs(across - border) < 0.45, "\(body.name)")
+        }
+    }
+
+    /// The base's corners go straight up at the back, and the open lid hangs behind them.
+    @Test func theBackCornersAreSolid() throws {
+        for body in MacBodies.all where body.kind == .laptop {
+            let base = NotebookBase(body.shell), rings = base.outside()
+            let widest = rings[NotebookBase.curveSteps], top = rings[rings.count - 3]
+            for (low, high) in zip(widest, top) where abs(low.x) > base.gap / 2 {
+                #expect(abs(low.x - high.x) + abs(low.z - high.z) < 0.01, "\(body.name)")
+            }
+            #expect(rings.allSatisfy { ring in ring.allSatisfy { $0.y > 0 && $0.y <= base.top + 0.001 } }, "\(body.name)")
+            // Each ring lies above the last, or the case would fold into itself.
+            for (low, high) in zip(rings, rings.dropFirst()) { #expect(zip(low, high).allSatisfy { $0.z > 0 || $1.y > $0.y - 0.01 }, "\(body.name)") }
+        }
+    }
+
     @Test func screensFitInsideTheirLids() throws {
         for body in MacBodies.all where body.kind == .laptop {
             let screen = try #require(body.shell.screen, "\(body.name) has no screen size")

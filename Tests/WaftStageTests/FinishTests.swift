@@ -12,6 +12,8 @@ import UniformTypeIdentifiers
         ("com.apple.macbookair-13-2022-stardust", "stardust"),
         ("com.apple.macbookair-13-2025-sky-blue", "sky-blue"),
         ("com.apple.imac-2021-red", "red"),
+        ("com.apple.imac-2023-yellow", "2023-yellow"),
+        ("com.apple.imac-2024-yellow", "yellow"),
         ("com.apple.macbookneo-2026-citrus", "citrus"),
     ])
     func colourIsFoundInTheName(artwork: String, colour: String) {
@@ -27,7 +29,7 @@ import UniformTypeIdentifiers
     @Test func everyColourInMacOSIsKnown() {
         let pros = (17...18).flatMap { major in (1...4).map { "MacBookPro\(major),\($0)" } }
         let others = ["MacBookAir10,1", "iMac21,1", "iMac21,2", "Macmini9,1"]
-        let macs = (13...17).flatMap { major in (1...16).map { "Mac\(major),\($0)" } }
+        let macs = (13...18).flatMap { major in (1...16).map { "Mac\(major),\($0)" } }
         var found = 0
         for model in pros + others + macs {
             guard let plain = type(model) else { continue }

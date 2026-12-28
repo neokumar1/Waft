@@ -6,7 +6,7 @@
   "source": "https://support.apple.com/en-us/111869",
   "approximate": ["where along the hinge cool air enters", "SSD position"],
   "match": ["MacBook Pro", "13-inch"],
-  "shell": { "width": 304.1, "depth": 212.4, "height": 15.6, "cornerRadius": 12, "lid": 4.4, "trackpad": [134, 79], "speakerGrilles": true, "screen": [286.4, 179.0], "functionRow": "touchBar", "topBorder": 13.8, "underside": [45, 5.5], "lidEdge": [40, 3.4], "fingerNotch": 48 },
+  "shell": { "width": 304.1, "depth": 212.4, "height": 15.6, "cornerRadius": 10.9, "lid": 4.4, "trackpad": [134, 79], "speakerGrilles": true, "screen": [286.4, 179.0], "functionRow": "touchBar", "topBorder": 13.8, "underside": [45, 5.5], "lidEdge": [40, 3.4], "fingerNotch": 48 },
   "cover": "top",
   "outside": { "yaw": 28, "pitch": 20 },
   "inside": { "yaw": 0, "pitch": 62 },

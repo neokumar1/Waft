@@ -68,6 +68,7 @@ Run it without a folder to see how to choose an angle or a colour. `make test` c
 - Lengths are millimetres. The origin is the middle of the Mac's footprint on the desk: x goes right, y goes up, z comes towards you.
 - `source` links to Apple's specifications for the outside dimensions.
 - `flows` are the paths air takes. Follow the real vents.
+- Models that share a case can differ a little. `"fans": 1` keeps a port, part or flow for Macs with that many fans, and `"except": ["Mac15,3"]` leaves it off a model. `everyModelHasItsOwnPortsAndFans` in the tests lists what each one should have.
 - `approximate` lists what you had to guess. Take something off the list when you've measured it, and change the table in the README too.
 - Add a model identifier to `verified` once someone has confirmed the fans on that model. Waft then stops showing its notice there.
 

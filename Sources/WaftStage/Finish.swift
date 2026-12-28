@@ -9,6 +9,7 @@ public struct Finish: Sendable, Equatable {
     /// The front of an iMac is a paler shade than its back.
     var pale: SIMD3<Double> {
         switch name {
+        case "2021-yellow", "2023-yellow": [0.97, 0.84, 0.58]
         case "yellow": [0.96, 0.91, 0.72]
         case "green": [0.71, 0.83, 0.75]
         case "blue": [0.70, 0.78, 0.88]
@@ -35,6 +36,9 @@ public struct Finish: Sendable, Equatable {
         Finish(name: "citrus", red: 0.85, green: 0.83, blue: 0.48),
         Finish(name: "blush", red: 0.86, green: 0.73, blue: 0.725),
         Finish(name: "silver", red: 0.78, green: 0.785, blue: 0.79),
+        // The first two coloured iMacs were a deeper yellow than the one from 2024.
+        Finish(name: "2021-yellow", red: 0.90, green: 0.68, blue: 0.24),
+        Finish(name: "2023-yellow", red: 0.90, green: 0.68, blue: 0.24),
         Finish(name: "yellow", red: 0.88, green: 0.70, blue: 0.30),
         Finish(name: "orange", red: 0.86, green: 0.45, blue: 0.30),
         Finish(name: "purple", red: 0.50, green: 0.48, blue: 0.72),

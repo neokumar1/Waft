@@ -104,9 +104,9 @@ The outsides follow Apple's specifications. The insides are simplified from tear
 | Mac | What's a guess |
 |---|---|
 | MacBook Pro 13-inch | Where cool air enters along the hinge, where the SSD is |
-| iMac 24-inch | Where air enters and leaves along the bottom edge, which way the fans face, the ports on the back, where the SSD is |
+| iMac 24-inch | Where air enters and leaves along the bottom edge, which way the fans face, where the SSD is. On models with two ports: which two they are, and which fan is missing |
 | Mac mini, 2024 and later | How high the parts sit |
-| Mac mini, 2020 and 2023 | How high the parts sit, where the SSD is. The M2 Pro model has two more ports |
+| Mac mini, 2020 and 2023 | How high the parts sit, where the SSD is, how the M2 Pro's four Thunderbolt ports are spaced |
 | Mac Studio | The power supply, where the SSD is |
 | Mac Pro | Everything on the left side, the ports on the back, which fan is which |
 

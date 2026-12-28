@@ -149,16 +149,26 @@ extension MacBuilder {
         // Otherwise it shines through the fan control.
         foot.name = Seen.glass
         cover.addChild(foot)
-        let neck = Meshes.slab(width: 130, depth: 4, height: bottom + 82, radius: 1.6, chamfer: 0.4)
+        // The power cable goes through a hole in the stand.
+        let hole = Path(roundedRect: CGRect(x: -14, y: 86, width: 28, height: 50), cornerRadius: 14)
+        let blade = Path(CGRect(x: -65, y: 0, width: 130, height: CGFloat(bottom + 82))).subtracting(hole)
+        func standing(_ outline: Path, _ thickness: Float) -> Entity {
+            let holder = Entity(), flat = Meshes.raise(outline, height: thickness, chamfer: min(0.4, thickness * 0.4))
+            flat.orientation = simd_quatf(angle: -.pi / 2, axis: [1, 0, 0])
+            holder.addChild(flat.placed(0, 0, thickness / 2))
+            return holder
+        }
+        let neck = standing(blade, 4)
         neck.paint(metal)
         neck.name = Seen.glass
         let lean = Entity().placed(0, 3, -shell.depth / 2 + 4)
         lean.orientation = simd_quatf(angle: 0.24, axis: [1, 0, 0])
         lean.addChild(neck)
         // Pale from the front, like the chin, and as bold as the back from behind.
-        let front = ModelEntity(mesh: .generatePlane(width: 129 * Meshes.mm, height: (bottom + 81) * Meshes.mm), materials: [pale])
+        let front = standing(blade.intersection(Path(CGRect(x: -64.5, y: 0.5, width: 129, height: CGFloat(bottom + 81)))), 0.1)
+        front.paint(pale)
         front.name = Seen.glass
-        lean.addChild(front.placed(0, (bottom + 82) / 2, 2.05))
+        lean.addChild(front.placed(0, 0, 2.05))
         cover.addChild(lean)
     }
 

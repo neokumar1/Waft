@@ -59,7 +59,15 @@ public struct MacBody: Codable, Sendable, Identifiable {
 
     public enum Base: String, Codable, Sendable { case plain, perforated, slatted }
 
-    public struct Port: Codable, Sendable {
+    /// Models that share a case can still differ a little. A piece is on every one of them unless it says otherwise.
+    public protocol Varying {
+        /// Only on Macs with this many fans.
+        var fans: Int? { get }
+        /// Not on these models.
+        var except: [String]? { get }
+    }
+
+    public struct Port: Codable, Sendable, Varying {
         public enum Side: String, Codable, Sendable { case left, right, front, back, bottom }
         public enum Plug: String, Codable, Sendable {
             case usbC = "usb-c", usbA = "usb-a", hdmi, ethernet, power, audio, vent
@@ -75,9 +83,11 @@ public struct MacBody: Codable, Sendable, Identifiable {
         public var y: Float
         public var width: Float
         public var height: Float
+        public var fans: Int?
+        public var except: [String]?
     }
 
-    public struct Part: Codable, Sendable, Identifiable {
+    public struct Part: Codable, Sendable, Identifiable, Varying {
         public enum Kind: String, Codable, Sendable {
             case board, chip, pipe, fins, battery, storage, speaker, power, heatsink, spreader
             /// Fans: flat like a notebook's, deep like a Mac Studio's, or open like a Mac Pro's.
@@ -122,9 +132,11 @@ public struct MacBody: Codable, Sendable, Identifiable {
         public var arc: Vector?
         /// Lies over the chip, so it fades when you pick something beneath it.
         public var above: Bool?
+        public var fans: Int?
+        public var except: [String]?
     }
 
-    public struct Flow: Codable, Sendable {
+    public struct Flow: Codable, Sendable, Varying {
         public enum Role: String, Codable, Sendable { case intake, exhaust }
         /// A stream follows its path through the machine. A slot is a straight vent between two
         /// points and a ring is a round one, both with the air outside. A swirl winds into a fan,
@@ -152,6 +164,8 @@ public struct MacBody: Codable, Sendable, Identifiable {
         public var inner: Float?
         /// Rings, swirls and spreads: from and to, in degrees. 0 is the front and 90 the right.
         public var arc: Vector?
+        public var fans: Int?
+        public var except: [String]?
     }
 
     public struct View: Codable, Sendable {
@@ -179,7 +193,28 @@ public struct MacBody: Codable, Sendable, Identifiable {
     public var flows: [Flow]
 
     public var id: String { name }
+    /// How many fans the fullest version has.
     public var fanCount: Int { Set(parts.compactMap(\.fan)).count }
+
+    private func keeping(_ belongs: (any Varying) -> Bool) -> MacBody {
+        var body = self
+        body.ports.removeAll { !belongs($0) }
+        body.parts.removeAll { !belongs($0) }
+        body.flows.removeAll { !belongs($0) }
+        return body
+    }
+
+    /// Without what this model doesn't have.
+    func fitted(to model: String) -> MacBody { keeping { $0.except?.contains(model) != true } }
+
+    /// Without what only Macs with another number of fans have. A Mac that doesn't say is taken for the fullest version.
+    func fitted(fans count: Int) -> MacBody {
+        let count = count > 0 ? count : fanCount
+        return keeping { piece in
+            let own = (piece as? Part)?.fan ?? (piece as? Flow)?.fan
+            return piece.fans ?? count == count && own.map { $0 < count } ?? true
+        }
+    }
 }
 
 public enum MacBodies {
@@ -198,7 +233,7 @@ public enum MacBodies {
 
     /// The body for a Mac: by model identifier, then by name for Macs newer than Waft.
     public static func body(model: String, marketingName: String) -> MacBody? {
-        if let exact = all.first(where: { $0.models.contains(model) }) { return exact }
+        if let exact = all.first(where: { $0.models.contains(model) }) { return exact.fitted(to: model) }
         return all
             .filter { body in body.match.map { $0.allSatisfy(marketingName.contains) } ?? false }
             .max { ($0.match?.count ?? 0) < ($1.match?.count ?? 0) }

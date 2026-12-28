@@ -34,6 +34,8 @@ guard arguments.count > 1 else {
       --finish space-gray  The colour of the case.
       --wallpaper <file>   The picture on the screen.
       --dark               A dark background, with --view.
+      --model Mac15,3      The Mac with this identifier, exactly as it was sold.
+      --fans 1             How many fans it has, for models that were sold with one or two.
       --select gpu         Selects a part, with --view. A wrong name lists the right ones.
       --size 900           The height of each picture.
       --stopping           The moments after the fans stop, to check that nothing jumps.
@@ -54,16 +56,18 @@ let light = CGColor(srgbRed: 0.95, green: 0.95, blue: 0.96, alpha: 1), dark = CG
 Task { @MainActor in
     do {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let bodies = MacBodies.all.filter { filter.isEmpty || $0.name.localizedCaseInsensitiveContains(filter) }
+        let bodies = option("model").map { model in MacBodies.body(model: model, marketingName: "").map { [$0] } ?? [] }
+            ?? MacBodies.all.filter { filter.isEmpty || $0.name.localizedCaseInsensitiveContains(filter) }
         guard !bodies.isEmpty else {
             print("No Mac is called \(filter). Try one of these: \(MacBodies.all.map(\.name).joined(separator: "; "))")
             exit(EXIT_FAILURE)
         }
         for body in bodies {
-            let stage = try await MacStage(body: body, finish: .matching(artwork: "-" + (option("finish") ?? "silver")), chip: chip(for: body), fanCount: body.fanCount) { wallpaper }
+            let fanCount = option("fans").flatMap { Int($0) } ?? body.fanCount
+            let stage = try await MacStage(body: body, finish: .matching(artwork: "-" + (option("finish") ?? "silver")), chip: chip(for: body), fanCount: fanCount) { wallpaper }
             stage.reading = StageReading(
                 temperatures: [.cpu: 78, .gpu: 64, .memory: 55, .battery: 33, .storage: 41],
-                fans: (0..<body.fanCount).map { Fan(id: $0, rpm: 3600, minimum: 1500, maximum: 5500) }, watts: 45)
+                fans: (0..<fanCount).map { Fan(id: $0, rpm: 3600, minimum: 1500, maximum: 5500) }, watts: 45)
             let name = body.name.replacingOccurrences(of: " ", with: "-").lowercased()
             stage.background = light
             for _ in 0..<90 { stage.step(1.0 / 30) }

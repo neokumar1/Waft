@@ -99,7 +99,13 @@ extension MacBuilder {
             default: ([-half.x, port.y, port.at], turn, lean)
             }
         }
-        if body.kind == .display { return ([port.at, port.y, (port.side == .front ? 1 : -1) * (shell.lid ?? 11.5) / 2], turn, 0) }
+        if body.kind == .display {
+            return switch port.side {
+            case .left: ([-shell.width / 2, port.y, port.at], turn, 0)
+            case .right: ([shell.width / 2, port.y, port.at], turn, 0)
+            default: ([port.at, port.y, (port.side == .front ? 1 : -1) * (shell.lid ?? 11.5) / 2], turn, 0)
+            }
+        }
         // Round corners start further in than you'd think, and ports near them turn with the case.
         let outline = Meshes.ring(width: shell.width, depth: shell.depth, radius: shell.cornerRadius)
         let isAcross = port.side == .front || port.side == .back, sign: Float = port.side == .front || port.side == .right ? 1 : -1
@@ -152,6 +158,9 @@ extension MacBuilder {
         case .ethernet:
             let contacts = (0..<8).reduce(into: Path()) { $0.addPath(rect((CGFloat($1) - 3.5) * w * 0.083, h * 0.34, w * 0.03, h * 0.13)) }
             return [(.hole, rect(0, 0, w, h, 0.8)), (.tongue, contacts)]
+        case .power where w == h:
+            // Round, with a magnet around one pin.
+            return [(.rim, dot(0, 0, w / 2).subtracting(dot(0, 0, w * 0.36))), (.hole, dot(0, 0, w * 0.36)), (.pin, dot(0, 0, w * 0.12))]
         case .power where h > 14:
             // Three lobes with a pin in each.
             let lobes: [(CGFloat, CGFloat, CGFloat)] = [(-w * 0.227, -h * 0.145, w * 0.27), (w * 0.227, -h * 0.145, w * 0.27), (0, h * 0.12, w * 0.29)]

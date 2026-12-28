@@ -77,6 +77,7 @@ public final class MacStage {
 
     /// - Parameter wallpaper: Loads the picture for the Mac's screen. Without one, Waft paints its own.
     public init(body: MacBody, finish: Finish, chip: String, fanCount: Int, wallpaper: @escaping @Sendable () async -> CGImage? = { nil }) async throws {
+        let body = body.fitted(fans: fanCount)
         self.body = body
         async let studio = Textures.studio(), enlarging = Enlarger()
         renderer = try RealityRenderer()

@@ -5,7 +5,7 @@
   "verified": ["MacBookPro18,2"],
   "source": "https://support.apple.com/en-us/121554",
   "match": ["MacBook Pro", "16-inch"],
-  "shell": { "width": 355.7, "depth": 248.1, "height": 16.8, "cornerRadius": 13, "lid": 4.0, "trackpad": [160, 100], "speakerGrilles": true, "screen": [345.6, 223.4], "cutout": "notch", "blackWell": true, "hingeGap": 276 },
+  "shell": { "width": 355.7, "depth": 248.1, "height": 16.8, "cornerRadius": 9.8, "lid": 4.0, "trackpad": [160, 100], "speakerGrilles": true, "screen": [345.6, 223.4], "cutout": "notch", "blackWell": true, "hingeGap": 276 },
   "cover": "top",
   "outside": { "yaw": 28, "pitch": 20 },
   "inside": { "yaw": 0, "pitch": 62 },
