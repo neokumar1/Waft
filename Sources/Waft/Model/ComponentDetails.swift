@@ -14,16 +14,16 @@ final class ComponentDetails {
     @ObservationIgnored private let reader = ComponentReader()
     @ObservationIgnored private var loop: Task<Void, Never>?
     @ObservationIgnored private var pause: Task<Void, Never>?
+    @ObservationIgnored private var readAt: [SensorGroup: ContinuousClock.Instant] = [:]
     @ObservationIgnored private var healthReadAt: ContinuousClock.Instant?
 
     func start() {
         guard loop == nil else { return }
         loop = Task {
             await reader.reset()
-            // Load and speed compare two readings, so the second one follows quickly.
+            // Load and speed compare two readings, so the second one follows as soon as it can.
             await read(SensorGroup.detailed)
             if stats[.battery] != nil { readHealth() }
-            await rest(.milliseconds(150))
             var everythingReadAt = ContinuousClock.now
             await read(SensorGroup.detailed)
             while !Task.isCancelled {
@@ -40,7 +40,10 @@ final class ComponentDetails {
 
     private func read(_ groups: [SensorGroup]) async {
         for group in groups {
+            // Load is counted in hundredths of a second, so two readings have to be a little apart.
+            if let last = readAt[group] { try? await Task.sleep(until: last + .milliseconds(150)) }
             let next = await reader.read(group)
+            readAt[group] = .now
             guard !Task.isCancelled else { return }
             if let next, next != stats[group] { stats[group] = next }
         }

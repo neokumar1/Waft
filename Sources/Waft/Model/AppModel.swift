@@ -161,7 +161,8 @@ final class AppModel {
             Opening.mark("identified")
             await helper.refresh()
             if mac.fanCount > 0 { events.note(.helper(helper.state)) }
-            if viewers > 0, helper.state == .installed { await client.wake() }
+            // It may be busy with the fans for half a minute, and nothing here needs its answer.
+            if viewers > 0, helper.state == .installed { Task { await client.wake() } }
             if preferences.smartWasOn, mac.fanCount > 0, helper.state == .installed, !needsNotice {
                 mode = .smart
                 events.note(.chose(.smart))
@@ -173,10 +174,6 @@ final class AppModel {
             if DebugState.shows("problem") { problem = .refused }
             while !Task.isCancelled {
                 await tick()
-                if !isReady {
-                    isReady = true
-                    Opening.mark("ready")
-                }
                 try? await Task.sleep(for: Self.interval, tolerance: .milliseconds(400))
             }
         }
@@ -223,6 +220,10 @@ final class AppModel {
         if manualLevels.count != fans.count { manualLevels = fans.map(\.level) }
         updateMenuBar()
         alerts.update(temperature: hottestCore, preferences: preferences)
+        if !isReady {
+            isReady = true
+            Opening.mark("ready")
+        }
         await sendFanRequest()
     }
 

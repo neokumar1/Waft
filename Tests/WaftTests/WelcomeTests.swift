@@ -19,18 +19,27 @@ import Testing
         #expect(Preferences(defaults: settings.defaults).isWelcomed)
     }
 
+    /// For example the sidebar, in the installer's copy or before the last step.
+    @Test func choosingSomethingEarlyDoesNotSkipTheFirstSteps() throws {
+        let settings = try TemporarySettings()
+        defer { settings.remove() }
+        Preferences(defaults: settings.defaults).showsTemperatures = true
+        #expect(!Preferences(defaults: settings.defaults).isWelcomed)
+    }
+
     @Test func waftKnowsWhereItRuns() {
         let home = URL(filePath: "/Users/someone")
-        for (path, isInstalled, isInstaller) in [
-            ("/Applications/Waft.app", true, false),
-            ("/Applications/Utilities/Waft.app", true, false),
-            ("/Users/someone/Applications/Waft.app", true, false),
-            ("/Users/someone/Downloads/Waft.app", false, false),
-            ("/Volumes/Waft/Waft.app", false, true),
-            ("/private/var/folders/xy/T/AppTranslocation/0-1/d/Waft.app", false, true),
+        for (path, isReadOnly, isInstalled, isInstaller) in [
+            ("/Applications/Waft.app", false, true, false),
+            ("/Applications/Utilities/Waft.app", false, true, false),
+            ("/Users/someone/Applications/Waft.app", false, true, false),
+            ("/Users/someone/Downloads/Waft.app", false, false, false),
+            ("/Volumes/Waft/Waft.app", true, false, true),
+            ("/Volumes/My Disk/Applications/Waft.app", false, false, false),
+            ("/private/var/folders/xy/T/AppTranslocation/0-1/d/Waft.app", true, false, true),
         ] {
             #expect(InstallerCleanup.isInstalled(URL(filePath: path), home: home) == isInstalled, "\(path)")
-            #expect(InstallerCleanup.isInstaller(URL(filePath: path)) == isInstaller, "\(path)")
+            #expect(InstallerCleanup.isInstaller(URL(filePath: path), isReadOnly: isReadOnly) == isInstaller, "\(path)")
         }
     }
 

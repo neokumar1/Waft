@@ -382,6 +382,8 @@ public final class MacStage {
 
         func image() async throws -> CGImage {
             for await _ in isDone {}
+            // A cancelled task stops waiting, and then there may be nothing in the picture yet.
+            try Task.checkCancellation()
             let bytes = texture.width * 4
             var data = Data(count: bytes * texture.height)
             data.withUnsafeMutableBytes {
@@ -424,13 +426,15 @@ public final class MacStage {
     /// second, and the case would stop halfway while it opens.
     public func rehearse() async throws {
         let place = rig
+        defer {
+            rig = place
+            step(0)
+        }
         for distance in [(rig.home.distance * 0.8 + rig.inside.distance) / 2, rig.inside.distance] {
             rig.current.distance = distance
             step(0)
             _ = try await start(width: 96, height: 60, dt: 0).image()
         }
-        rig = place
-        step(0)
     }
 
     // MARK: - Interaction

@@ -79,9 +79,12 @@ final class Preferences {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        // Someone who has already chosen something knows their way around.
+        // Someone who has already chosen something before there were first steps knows their way
+        // around. From now on this is written down, because a new person may choose something early.
         let isInUse = ["acceptedModel", "menuBar", "smartWasOn", "showsTemperatures", "appearance", "curve"].contains { defaults.object(forKey: $0) != nil }
-        isWelcomed = defaults.object(forKey: "isWelcomed") as? Bool ?? isInUse
+        let isWelcomed = defaults.object(forKey: "isWelcomed") as? Bool ?? isInUse
+        defaults.set(isWelcomed, forKey: "isWelcomed")
+        self.isWelcomed = isWelcomed
         cleanedUpAfter = defaults.string(forKey: "cleanedUpAfter")
         defaults.register(defaults: [
             "usesFahrenheit": Locale.current.measurementSystem == .us,

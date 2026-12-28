@@ -64,7 +64,8 @@ struct FanModePicker: View {
         }
         .pickerStyle(.segmented)
         .labelsHidden()
-        .disabled(model.helper.isWorking)
+        // Until Waft has looked, it doesn't know whether the helper is there.
+        .disabled(model.helper.isWorking || !model.isReady)
     }
 }
 

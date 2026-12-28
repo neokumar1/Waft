@@ -27,6 +27,8 @@ final class StageModel {
     /// Whether the window looks as it will next time it opens, apart from the Mac.
     @ObservationIgnored var isAsOpened: () -> Bool = { true }
     @ObservationIgnored private var wallpaper: Wallpaper?
+    /// The one that's on the Mac's screen by now.
+    @ObservationIgnored private var shownWallpaper: Wallpaper?
     @ObservationIgnored private var mac: MacIdentity?
     @ObservationIgnored private var room: StageRoom?
     /// How far the picture was dragged, for the 3D Mac to catch up with.
@@ -61,6 +63,7 @@ final class StageModel {
             poster = nil
         }
         stage = new
+        shownWallpaper = picture
         hasFailed = new == nil
         Opening.mark("built")
     }
@@ -80,7 +83,7 @@ final class StageModel {
             try? await Task.sleep(for: .seconds(1.5))
             guard !Task.isCancelled, isLive, isAsOpened(), let stage, let mac, let room, room.size.width > 1, let scale else { return }
             let isDark = NSApp.effectiveAppearance.isDark
-            let scene = Poster.Scene(mac: mac, wallpaper: wallpaper?.stamp, size: room.size, scale: scale, framing: stage.framing)
+            let scene = Poster.Scene(mac: mac, wallpaper: shownWallpaper?.stamp, size: room.size, scale: scale, framing: stage.framing)
             guard scene != saved[isDark],
                   let image = try? await stage.openingPicture(width: Int(room.size.width * scale), height: Int(room.size.height * scale)) else { return }
             saved[isDark] = scene
@@ -102,6 +105,7 @@ final class StageModel {
             // By now there may be a newer one.
             guard current == wallpaper else { return }
             await stage.show(picture)
+            shownWallpaper = current
             wake()
             savePoster()
         }

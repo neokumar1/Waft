@@ -46,6 +46,8 @@ actor FanClient: FanHelper {
         // isn't going to answer, and hanging up lets everyone who's waiting carry on.
         let limit = Task {
             try await Task.sleep(for: .seconds(45))
+            // Also keeps setSpeeds from trying again, which would take as long once more.
+            goodbyes += 1
             hangUp(connection)
         }
         defer { limit.cancel() }

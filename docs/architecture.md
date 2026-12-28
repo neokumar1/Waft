@@ -69,8 +69,8 @@ Measured on a 16-inch MacBook Pro with M1 Max:
 | | Memory | One CPU core |
 |---|---|---|
 | Only the menu bar item | 22 MB | 0.5% |
-| Window open | 350 MB | 8 to 16% |
-| Window covered by others | 320 MB | 2% |
+| Window open | 370 MB | 8 to 16% |
+| Window covered by others | 360 MB | 2% |
 | Window as large as the screen | 635 MB | 15% |
 | The same in light mode | 380 MB | 8% |
 

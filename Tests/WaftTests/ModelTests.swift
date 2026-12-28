@@ -109,6 +109,17 @@ private actor PretendMac: HardwareReader, FanHelper {
         await until({ model.invitation == .macWorks }, "nobody was asked how it went")
     }
 
+    /// The window waits for this before it shows the Mac.
+    @Test func aSlowHelperDoesNotHoldUpTheWindow() async {
+        let model = AppModel(preferences: model.preferences, sensors: model.sensors, reader: device, client: device, helper: HelperInstaller(state: .installed))
+        await device.beSlow()
+        model.select(.max)
+        let round = Task { await model.tick() }
+        await until({ model.isReady }, "Waft waited for the helper")
+        await device.answer()
+        await round.value
+    }
+
     @Test func closingTheMenuWhileTakingOverDoesNotInterrupt() async {
         model.viewerAppeared()
         await device.beSlow()
@@ -196,6 +207,15 @@ private actor PretendMac: HardwareReader, FanHelper {
         await Task.detached { NotificationCenter.default.post(name: .NSProcessInfoPowerStateDidChange, object: nil) }.value
         try await Task.sleep(for: .milliseconds(50))
         window.contentView = nil
+    }
+
+    /// Closing the window stops the drawing of next time's picture. A half-drawn one must never be kept.
+    @Test func aCancelledPictureIsNoPicture() async throws {
+        let stage = try await MacStage(body: body(), finish: .matching(artwork: nil), chip: "M1 Max", fanCount: 2)
+        let drawing = Task { try await stage.openingPicture(width: 1200, height: 800) }
+        drawing.cancel()
+        await #expect(throws: CancellationError.self) { try await drawing.value }
+        #expect(try await stage.openingPicture(width: 1200, height: 800) != nil)
     }
 
     /// The scene is most of Waft's memory, and closing the window is what frees it.

@@ -141,6 +141,7 @@ struct WelcomeCard: View {
                         }
                     }
                     .keyboardShortcut(.defaultAction)
+                    .disabled(!model.isReady)
                 case .choices:
                     Button("Done") { model.finishWelcome() }.keyboardShortcut(.defaultAction)
                 }

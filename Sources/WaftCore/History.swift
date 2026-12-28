@@ -32,12 +32,13 @@ public struct History: Sendable {
         }
     }
 
-    /// At most 182 of them: the hottest of every few seconds, 20 once there's a full hour, and the latest.
+    /// About 180 of them: the hottest of every few seconds, 20 once there's a full hour, and the latest.
     /// The slots stay where they are as time goes on, so a chart of these never shimmers, and no spike
     /// goes missing.
     public var thinned: [Sample] {
         guard let first = samples.first, let latest = samples.last else { return [] }
-        let needed = latest.date.timeIntervalSince(first.date) / 180, length = [1.0, 2, 5, 10, 20].first { $0 >= needed } ?? needed
+        // There can be a minute more than an hour. See append.
+        let needed = min(latest.date.timeIntervalSince(first.date), Self.duration) / 180, length = [1.0, 2, 5, 10, 20].first { $0 >= needed } ?? 20
         var kept: [Sample] = [], slot = -Double.infinity
         for sample in samples {
             let next = (sample.date.timeIntervalSinceReferenceDate / length).rounded(.down)

@@ -35,6 +35,20 @@ struct ChartTests {
         #expect(after.starts(with: before.dropLast(2)))
     }
 
+    /// Old samples go in batches, so there's a little more than an hour most of the time.
+    @Test func afterAnHourPointsStillStayWhereTheyAre() {
+        let temperatures = (0..<1900).map { 50 + Double($0 * 7919 % 13) }
+        var before = history(Array(temperatures.prefix(1799))).thinned.map(\.date)
+        for count in 1800..<1900 {
+            let after = history(Array(temperatures.prefix(count))).thinned.map(\.date)
+            #expect(after.count <= 186)
+            // The oldest slot loses samples and the newest one gains them. Nothing in between moves.
+            let start = after[1], end = before[before.count - 3]
+            #expect(after.filter { $0 >= start && $0 <= end } == before.filter { $0 >= start && $0 <= end })
+            before = after
+        }
+    }
+
     @Test func scaleIsRoundAndHoldsEverything() throws {
         for (low, high) in [(56.2, 60.1), (31, 104), (45, 45), (88, 221), (59.9, 70), (0, 9), (-3, 2)] {
             let scale = try #require(ChartScale([low, high]))

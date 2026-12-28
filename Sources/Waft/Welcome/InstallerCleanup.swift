@@ -16,7 +16,11 @@ enum InstallerCleanup {
     /// Whether this copy is still in its installer. macOS may run it from a hidden place then.
     @MainActor static let isRunningFromInstaller = DebugState.shows("installer") || isInstaller(Bundle.main.bundleURL)
 
-    static func isInstaller(_ app: URL) -> Bool { app.path.hasPrefix("/Volumes/") || app.path.contains("/AppTranslocation/") }
+    /// Someone may well keep Waft on a disk of their own, but they can write to that one.
+    static func isInstaller(_ app: URL, isReadOnly: Bool? = nil) -> Bool {
+        if app.path.contains("/AppTranslocation/") { return true }
+        return app.path.hasPrefix("/Volumes/") && isReadOnly ?? ((try? app.resourceValues(forKeys: [.volumeIsReadOnlyKey]))?.volumeIsReadOnly ?? false)
+    }
 
     static func isInstalled(_ app: URL, home: URL = .homeDirectory) -> Bool {
         ["/Applications/", home.appending(path: "Applications").path + "/"].contains { app.path.hasPrefix($0) }
@@ -25,19 +29,23 @@ enum InstallerCleanup {
     @MainActor static func offer(_ preferences: Preferences) async {
         guard !DebugState.isOn, preferences.cleanedUpAfter != Project.version, isInstalled(Bundle.main.bundleURL) else { return }
         preferences.cleanedUpAfter = Project.version
-        guard let installer = await find(), ask(about: installer), await remove(installer) == nil else { return }
+        guard let installer = await find(), await ask(about: installer), await remove(installer) == nil else { return }
         // Then at least show where it is.
         NSWorkspace.shared.activateFileViewerSelecting([installer.image])
     }
 
-    @MainActor private static func ask(about installer: Installer) -> Bool {
+    @MainActor private static func ask(about installer: Installer) async -> Bool {
         let alert = NSAlert()
         alert.messageText = "Move the Waft installer to the Trash?"
         alert.informativeText = "Waft is in your Applications folder now, so you don’t need “\(installer.image.lastPathComponent)” anymore."
         alert.addButton(withTitle: "Move to Trash")
         alert.addButton(withTitle: "Keep")
         NSApp.activate()
-        return alert.runModal() == .alertFirstButtonReturn
+        // Asked from inside a task, the question would hold up all of Waft's other tasks, and the
+        // helper takes the fans away from an app that keeps quiet for ten seconds.
+        return await withCheckedContinuation { answer in
+            RunLoop.main.perform { MainActor.assumeIsolated { answer.resume(returning: alert.runModal() == .alertFirstButtonReturn) } }
+        }
     }
 
     /// The image that holds this copy of Waft.
