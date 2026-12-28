@@ -90,7 +90,7 @@ extension CameraRig {
     private static func turn(_ a: SIMD2<Float>, _ b: SIMD2<Float>) -> Float { a.x * b.y - a.y * b.x }
 
     /// The rubber band around some points, always turning the same way.
-    private static func hull(_ points: [SIMD2<Float>]) -> [SIMD2<Float>] {
+    static func hull(_ points: [SIMD2<Float>]) -> [SIMD2<Float>] {
         func half(_ points: [SIMD2<Float>]) -> [SIMD2<Float>] {
             var chain: [SIMD2<Float>] = []
             for point in points {

@@ -46,7 +46,7 @@ Apple doesn't document any of this, so the rules assume that every step can fail
 | Another app changes the fans three times in a minute | The helper, every second | Given back, and Waft steps aside |
 | The helper itself dies | It left a mark in `/var/run` | macOS restarts it, and it gives the fans back first |
 
-**What it gained.** `FanChange` compares the minute before a change with the latest one, once the fans have had 15 seconds to get there and the Mac 90 to settle. Most of its code is for keeping quiet: when power use differs by more than 15% or is unknown, when the fans changed by less than 500 rpm or the temperature by less than 2 °C, when either minute was unsteady, and when faster fans seem to have warmed the Mac, because then something else did. Changes in quick succession, such as those from dragging a slider, count as one.
+**What it gained.** `FanChange` compares the minute before a change with the latest one, once the fans have had 15 seconds to get there and the Mac 90 to settle. It says so while it waits, and it calls the comparison unfair when power use differs by more than 10%, or when faster fans seem to have warmed the Mac, because then something else did. Less than 4 °C is "no clear difference": on a working M1 Max whose fans never moved, two such minutes differed by 2 °C or more in 43% of comparisons, and by 4 °C or more in 8%. It keeps quiet when power use is unknown, when the fans changed by less than 500 rpm, and when the minute before was unsteady. Changes in quick succession, such as those from dragging a slider, count as one.
 
 The rules take the time as a number and the hardware as a protocol, so the tests run hours of trouble in a few milliseconds: writes that fail, readings that lag, a rival app, a helper that dies halfway.
 
@@ -69,12 +69,14 @@ Each Mac is a JSON file of measurements: the case, ports, vents, parts and the p
 
 The insides of the MacBook Pros were measured on Apple's own films of them, on the X-ray in [iFixit's teardown](https://www.ifixit.com/News/54122/macbook-pro-2021-teardown) and on Apple's [exploded view](https://support.apple.com/en-us/100550). The others were measured on photos: the MacBook Airs, MacBook Neo and Mac Studio on iFixit's repair guides, the iMac and Mac Pro on Apple's repair manuals, and the ports on the pictures in Apple's user guides ([Mac Pro](https://support.apple.com/guide/mac-pro/apd6305dc263/mac), for example). Pictures from below show left and right swapped. The 14 and 16-inch models are laid out alike, but one is not the other stretched: the larger one has larger fans in a slightly different place. Their ports were measured on Apple's side views ([14-inch](https://support.apple.com/en-us/111901), [16-inch](https://support.apple.com/en-us/111902)).
 
-- **While the camera rests, only the air is drawn.** RealityKit would draw the whole Mac again for every frame, just to move a few strands. `AirPass` keeps the finished picture of the Mac and a map of how far away each point is, and the graphics chip draws the strands over it by itself. That takes less than half the processor time and about a third of the energy. RealityKit takes over again as soon as you turn the Mac or open the case, and a test holds the two to the same look.
+- **While the camera rests, only the air and the fans are drawn.** RealityKit would draw the whole Mac again for every frame, just to move a few strands. `AirPass` keeps the finished picture of the Mac and a map of how far away each point is, and the graphics chip draws the strands over it by itself. RealityKit takes over again as soon as you turn the Mac, and tests hold the two to the same look, with the case closed and open.
+- **Turning blades are a short film.** They look the same again after one gap between two of them, so RealityKit draws 16 positions on the way there once, and those are played over and over, each fading into the next. When a part glows warmer or cooler, one new picture is enough. A fan that fills a large window would need too much memory for that, so then RealityKit goes on drawing.
 - **RealityKit draws into a plain Metal view** through `RealityRenderer`, so the app and `make renders` share the same code.
 - **All the air is one mesh.** RealityKit does some bookkeeping for each mesh that changes, and that cost far more than working out the air.
 - **One spring moves the camera**, from wherever it is and at the speed it has, so you can change your mind halfway. The sidebar uses the same spring and moves with it.
-- **It reads less while nobody is looking.** With no window or menu open, no alert set and macOS in charge of the fans, Waft reads the chip, the fans and the power every five seconds instead of two, and everything else every half a minute. Opening the menu reads all of it at once.
-- **It draws only as often as something moves**: not at all when nothing does or when other windows cover it, and at a low rate for a slow fan.
+- **It reads less while nobody is looking.** With no window or menu to be seen, no alert set and macOS in charge of the fans, Waft reads the chip, the fans and the power every five seconds instead of two, and everything else every half a minute. A window that others cover doesn't count, and neither does any window while the display sleeps. Opening the menu reads all of it at once.
+- **It draws only as often as someone looks**: 60 times a second while the case is open or the pointer is over the window, 30 while Waft is only somewhere to be seen, and not at all when nothing moves or other windows cover it.
+- **Only the fan speeds roll on the 3D Mac.** SwiftUI draws rolling digits with the processor. Seven temperatures doing it with every reading cost a third more than the whole open Mac, so those just change.
 - **Large windows are drawn a little smaller and enlarged.** RealityKit takes memory for drawing in blocks of 132 MB, and a full screen would need four of them. `Enlarger` keeps it to two, or one on a Mac with 8 GB and while memory is short.
 - **It gets by with less when it has to.** In Low Power Mode, and when the Mac is so hot that macOS slows it down, Waft draws half as many frames. `LightMode` decides, so there's no setting for it.
 - **Your wallpaper** is shrunk and kept in memory for the Mac's screen. Waft also saves a picture of the 3D Mac to show while its window opens, and your wallpaper is visible on the screen in it. That picture stays in `~/Library/Caches/dev.waft.Waft`, which only you can read, and uninstalling deletes it.
@@ -84,10 +86,10 @@ Measured on a 16-inch MacBook Pro with M1 Max:
 | | Memory | One CPU core |
 |---|---|---|
 | Only the menu bar item | 21 MB | 0.3% |
-| Window open | 380 to 410 MB | 5 to 6% |
+| Window open | 360 to 400 MB | 5 to 6%, and 7 to 10% with the pointer over it |
 | Window covered by others | 360 MB | 2% |
 | Window as large as the screen | 640 MB | 5% |
-| Inside the open case, fans at full speed | 360 MB | 17 to 23% |
+| Inside the open case, fans at full speed | 390 MB | 11% |
 
 About 200 MB of that is RealityKit itself: a scene with nothing but a grey box needs as much. It keeps most of it until Waft quits, even after the window closes. So a minute later Waft opens a fresh copy of itself and hands over the last hour, the highest temperatures and the events for a report, in a file only you can read. The fresh copy reads that file, deletes it and asks the old one to quit. This happens only while **Keep Waft in the menu bar** is on, no window, menu or question is open, and the fans are steady (`QuietRestart`, `AppModel.isQuiet`).
 

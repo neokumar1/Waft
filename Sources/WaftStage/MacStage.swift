@@ -29,10 +29,8 @@ public struct StageLabel: Identifiable, Equatable, Sendable {
 public enum StageMotion: Comparable, Sendable {
     /// Nothing. Drawing can stop.
     case still
-    /// Air and fans at the speeds of everyday use, which hardly change between frames.
+    /// Air and fans.
     case gentle
-    /// Air and fans at high speed.
-    case brisk
     /// The camera, or fans too fast for a low frame rate.
     case full
 }
@@ -65,6 +63,9 @@ public final class MacStage {
     public var drawsAirAlone = true
     /// Goes up whenever the Mac looks different from where it's seen now.
     private var version = 0
+    /// Goes up whenever its parts glow differently.
+    private var glow = 0
+    private var shownLabels: (view: CameraRig.View, size: CGSize, labels: [StageLabel])?
     private var airOnDark: UnlitMaterial?
     private var airOnLight: UnlitMaterial?
     private var isOnDark: Bool?
@@ -131,10 +132,11 @@ public final class MacStage {
         air = Air(Airflow.bundles(in: body))
 
         if let air {
-            // Everything there is to see while the case is closed. Not all of it opens: an iMac's front and frame stay.
-            let closed = builder.root.children.filter { $0 !== builder.insides && $0 !== builder.glass }
+            // Not all of a Mac opens: an iMac's front and frame stay.
+            let rest = builder.root.children.filter { $0 !== builder.cover && $0 !== builder.insides && $0 !== builder.glass }
             builder.root.addChild(air.entity)
-            airPass = await AirPass(air, solid: closed)
+            airPass = await AirPass(air, fans: builder.fans, cover: [builder.cover], rest: Array(rest), insides: [builder.glass] + builder.insides.children.filter { $0 !== builder.above },
+                                    above: [builder.above])
             airOnLight = Textures.airOnLight.map { MacBuilder.decal($0) }
             // On a dark background strands add their light together, as they do on film.
             var adding = UnlitMaterial.Program.Descriptor()
@@ -239,9 +241,7 @@ public final class MacStage {
         let isFading = fadeAbove(dt), isChanging = easeFans(dt)
         var motion = max(isCameraMoving || isChanging || isFading ? .full : .still, moveAir(dt))
         if open > 0 {
-            for part in builder.parts {
-                part.tint(part.group.flatMap { reading.temperatures[$0] }, selected: part.id == selection)
-            }
+            for part in builder.parts where part.tint(part.group.flatMap { reading.temperatures[$0] }, selected: part.id == selection) { glow += 1 }
             motion = max(motion, spinFans(dt))
         }
         warmCase(open: open)
@@ -289,20 +289,23 @@ public final class MacStage {
                 let turnsPerSecond = rpm / 60 / Self.fanSlowdown
                 fan.angle -= turnsPerSecond * 2 * .pi * dt * fan.direction
                 fan.angle.formTruncatingRemainder(dividingBy: 2 * .pi)
-                fan.rotor.orientation = simd_quatf(angle: fan.angle, axis: [0, 1, 0])
                 // Blades seem to turn backwards unless each frame moves them well under the gap
                 // between two. A third of it is safe, so 10 a second needs 30 frames, and 5 needs 15.
                 let gapsPerSecond = turnsPerSecond * Float(MacBuilder.blades)
-                motion = max(motion, gapsPerSecond > 10 ? .full : gapsPerSecond > 5 ? .brisk : .gentle)
+                motion = max(motion, gapsPerSecond > 5 ? .full : .gentle)
             }
             let blur = min(max(rpm / Float(max(state.maximum, 1)), 0), 1) * 0.45
             let bucket = (blur * 40).rounded() / 40
             if levels[fan.index] != bucket {
                 levels[fan.index] = bucket
+                fan.haze = bucket > 0.02 ? bucket : 0
+                // While the blades stand still, their haze is part of the picture.
+                if reduceMotion { glow += 1 }
                 var material = UnlitMaterial()
-                material.color = .init(tint: NSColor(white: 0.55, alpha: 1))
+                material.color = .init(tint: NSColor(srgbRed: FanNode.hazeShade, green: FanNode.hazeShade, blue: FanNode.hazeShade, alpha: 1))
                 material.blending = .transparent(opacity: .init(floatLiteral: bucket))
-                fan.blur.isEnabled = bucket > 0.02
+                material.writesDepth = false
+                fan.blur.isEnabled = fan.haze > 0
                 fan.blur.model?.materials = [material]
             }
         }
@@ -323,7 +326,7 @@ public final class MacStage {
             // Nothing inside can be seen while the case is solid.
             airflow.update(level: airflow.isInside && rig.openness == 0 ? 0 : level, warmth: warmth, opacity: airflow.isInside ? 1 - 0.85 * veil : 1,
                            dt: reduceMotion ? 0 : dt)
-            if level > 0.004, !reduceMotion { motion = max(motion, level > 0.5 ? .brisk : .gentle) }
+            if level > 0.004, !reduceMotion { motion = max(motion, .gentle) }
         }
         return motion
     }
@@ -340,7 +343,7 @@ public final class MacStage {
         heat.isEnabled = strength > 0.01
     }
 
-    /// Whether the next frame of this size will be nothing but air.
+    /// Whether the next frame of this size will be nothing but air and fans.
     func isAirAlone(on texture: any MTLTexture) -> Bool { restingScene(on: texture).map { airPass?.hasPicture(of: $0) == true } ?? false }
 
     /// Draws one frame in a window and shows it.
@@ -352,42 +355,68 @@ public final class MacStage {
             return false
         }
         nonisolated(unsafe) let target = drawable
-        try render(to: drawable.texture, dt: dt) {
-            target.present()
-            completed()
-        }
+        try render(to: drawable.texture, dt: dt, shown: { target.present() }, completed: completed)
         return true
     }
 
     /// Draws one frame. The texture has to allow writing from a shader.
-    public func render(to texture: any MTLTexture, dt: TimeInterval, completed: (@Sendable () -> Void)? = nil) throws {
-        if let frame = airAlone(on: texture) { return frame.draw(completed: completed) }
-        if let scene = restingScene(on: texture), let airPass, airPass.isSettled(in: scene), let plate = airPass.makePlate(for: scene), let frame = airAlone(on: texture) {
-            return try renderAll(to: plate, dt: dt, withAir: false) { frame.draw(completed: completed) }
+    /// - Parameters:
+    ///   - shown: Called once the frame is there.
+    ///   - completed: Called after that, once it's time for the next one.
+    public func render(to texture: any MTLTexture, dt: TimeInterval, shown: @escaping @Sendable () -> Void = {}, completed: @escaping @Sendable () -> Void = {}) throws {
+        let done: @Sendable () -> Void = { shown(); completed() }
+        if let frame = airAlone(on: texture) { return frame.draw(completed: done) }
+        guard let scene = restingScene(on: texture), let airPass else { return try renderAll(to: texture, dt: dt, completed: done) }
+        // Only the glow is new, so one more look at the Mac is enough. If the last frame still needs the picture, that can wait for the next.
+        if airPass.isOutdated(for: scene) {
+            let picture = airPass.renew(for: scene)
+            guard let frame = airPass.frame(of: scene, on: texture, isDark: isOnDark == true) else { return try renderAll(to: texture, dt: dt, completed: done) }
+            guard let picture else { return frame.draw(completed: done) }
+            return try renderAll(to: picture, dt: dt, withAir: false, bladesAt: scene.isTurning ? 0 : nil) { frame.draw(completed: done) }
         }
-        try renderAll(to: texture, dt: dt, completed: completed)
+        guard airPass.isSettled(in: scene), let exposure = airPass.expose(scene) else { return try renderAll(to: texture, dt: dt, completed: done) }
+        guard let position = exposure.position else {
+            let frame = airPass.frame(of: scene, on: texture, isDark: isOnDark == true)
+            return try renderAll(to: exposure.picture, dt: dt, withAir: false) { frame?.draw(completed: done) ?? done() }
+        }
+        // The Mac as it is now, and then once more for later.
+        try renderAll(to: texture, dt: dt, completed: shown)
+        let copy = airPass.keep(position)
+        try renderAll(to: exposure.picture, dt: 0, withAir: false, bladesAt: position) { copy?.draw(completed: completed) ?? completed() }
     }
 
     /// What there is to see while the camera rests. Nil while more than the air moves.
     private func restingScene(on texture: any MTLTexture) -> AirPass.Scene? {
-        guard airPass != nil, drawsAirAlone, !isCameraMoving, rig.openness == 0, texture.pixelFormat == .bgra8Unorm_srgb else { return nil }
-        return AirPass.Scene(rig: rig.view, width: texture.width, height: texture.height, version: version)
+        guard airPass != nil, drawsAirAlone, !isCameraMoving, rig.openness == 0 || rig.openness == 1, veil == 0 || veil == 1, texture.pixelFormat == .bgra8Unorm_srgb else { return nil }
+        let isOpen = rig.openness > 0
+        return AirPass.Scene(rig: rig.view, width: texture.width, height: texture.height, version: version, solid: !isOpen ? .closed : veil == 0 ? .open : .faded,
+                             isTurning: isOpen && !reduceMotion && builder.fans.contains { shownRPM[$0.index] ?? 0 > 1 }, glow: isOpen ? glow : 0)
     }
 
-    /// A frame of nothing but air, if there's a picture of the Mac to put it on.
+    /// A frame of nothing but air and fans, if there's a picture of the Mac to put it on.
     private func airAlone(on texture: any MTLTexture) -> AirPass.Frame? {
         guard let scene = restingScene(on: texture) else {
             airPass?.rest()
             return nil
         }
+        guard airPass?.hasPicture(of: scene) == true else { return nil }
         return airPass?.frame(of: scene, on: texture, isDark: isOnDark == true)
     }
 
     /// Draws everything with RealityKit.
-    /// - Parameter other: Where to look from, if not from where the camera is.
-    private func renderAll(to texture: any MTLTexture, dt: TimeInterval, withAir: Bool = true, from other: CameraRig? = nil,
+    /// - Parameters:
+    ///   - other: Where to look from, if not from where the camera is.
+    ///   - position: Turns all blades to one of the positions that `AirPass` keeps, and leaves the haze over them to it.
+    private func renderAll(to texture: any MTLTexture, dt: TimeInterval, withAir: Bool = true, from other: CameraRig? = nil, bladesAt position: Int? = nil,
                            completed: (@Sendable () -> Void)? = nil) throws {
         let eye = other ?? rig
+        if rig.openness > 0 {
+            for fan in builder.fans {
+                fan.rotor.orientation = simd_quatf(angle: position.map { Float($0) / Float(AirPass.positions) * fan.gap } ?? fan.angle, axis: [0, 1, 0])
+                let hasHaze = position == nil && fan.haze > 0
+                if fan.blur.isEnabled != hasHaze { fan.blur.isEnabled = hasHaze }
+            }
+        }
         camera.look(at: eye.center, from: eye.position, relativeTo: nil)
         if withAir { air?.update(eye: eye.position) }
         // Only touched when needed, because this runs for every frame of the open case.
@@ -408,7 +437,7 @@ public final class MacStage {
 
     /// Draws one frame into a picture.
     public func picture(width: Int, height: Int, dt: TimeInterval = 0) async throws -> CGImage {
-        try await start(width: width, height: height) { try render(to: $0, dt: dt, completed: $1) }.image()
+        try await start(width: width, height: height) { try render(to: $0, dt: dt, shown: $1) }.image()
     }
 
     /// The view a window opens with: the Mac at rest, before any air moves. Nil while the case is open.
@@ -591,12 +620,16 @@ public final class MacStage {
 
     public func labels(in size: CGSize) -> [StageLabel] {
         guard rig.openness > 0.6 else { return [] }
+        // This is asked for every frame, and while the camera rests, the answer stays the same.
+        if let shownLabels, shownLabels.view == rig.view, shownLabels.size == size { return shownLabels.labels }
         let view = SIMD2(Float(size.width), Float(size.height))
-        return builder.parts.filter { !$0.label.isEmpty }.compactMap { part in
+        let labels: [StageLabel] = builder.parts.filter { !$0.label.isEmpty }.compactMap { part in
             guard let point = rig.project(part.anchor, in: view) else { return nil }
             return StageLabel(id: part.id, name: part.label, group: part.group, fan: part.fan,
                               point: CGPoint(x: CGFloat(point.x), y: CGFloat(point.y)))
         }
+        shownLabels = (rig.view, size, labels)
+        return labels
     }
 
     private static func distance(along ray: (origin: SIMD3<Float>, direction: SIMD3<Float>), to box: BoundingBox) -> Float? {

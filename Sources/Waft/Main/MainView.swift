@@ -10,6 +10,8 @@ struct MainView: View {
     @State private var stageFrame = CGRect.zero
     @State private var headerFrame = CGRect.zero
     @State private var barHeight: CGFloat = 0
+    /// Whether this window counts as one that somebody can see.
+    @State private var isSeen = false
     @Environment(\.isStill) private var isStill
 
     private static let sidebar: CGFloat = 290
@@ -103,12 +105,13 @@ struct MainView: View {
         .onAppear {
             stage.prepare(with: model.takePoster())
             stage.isAsOpened = { model.mode == (model.preferences.smartWasOn ? .smart : .system) && model.invitation == nil && !model.isWelcoming }
-            model.viewerAppeared()
+            see(true)
             model.windowOpened()
             model.stage = stage
         }
+        .onChange(of: stage.isCovered) { see(!stage.isCovered) }
         .onDisappear {
-            model.viewerDisappeared()
+            see(false)
             model.stage = nil
             stage.unload()
             // Closing the window is one way to be done with the first steps, or with an update.
@@ -118,6 +121,12 @@ struct MainView: View {
 }
 
 extension MainView {
+    private func see(_ isSeen: Bool) {
+        guard isSeen != self.isSeen else { return }
+        self.isSeen = isSeen
+        if isSeen { model.viewerAppeared() } else { model.viewerDisappeared() }
+    }
+
     /// Opens the way it was left.
     private var showsSidebar: Binding<Bool> {
         DebugState.isOn ? $showsSidebarNow : Bindable(model.preferences).showsTemperatures
@@ -214,6 +223,7 @@ struct StageLabels: View {
             }
         }
         .onChange(of: stage.labels.isEmpty) { hover.close() }
+        .task { if DebugState.shows("hovers") { await DebugState.hover(hover, over: stage) } }
         .onDisappear { hover.close() }
     }
 
@@ -236,7 +246,11 @@ struct StageLabels: View {
         HStack(spacing: 5) {
             Text(name(label))
             let shown = value(label)
-            Text(shown.text).rolling(shown.number, text: shown.text).fontWeight(.semibold).monospacedDigit()
+            Group {
+                // Rolling is drawn by the processor, and seven temperatures at once cost it as much as half the 3D Mac.
+                if label.fan == nil { Text(shown.text) } else { Text(shown.text).rolling(shown.number, text: shown.text) }
+            }
+            .fontWeight(.semibold).monospacedDigit()
         }
         .font(.callout)
         .padding(.horizontal, 10)

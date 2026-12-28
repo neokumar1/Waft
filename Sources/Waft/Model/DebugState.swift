@@ -15,6 +15,7 @@ import WaftStage
 /// air (draws the fans at full speed), front (draws as often as when Waft is in front), private (hides the computer's name and wallpaper),
 /// comparing, gain, same, busier (what a change of fan speed did),
 /// untested (as on a Mac nobody has confirmed), problem, crashed, works (the messages for those),
+/// hovers (rests on the names inside the Mac, one after another),
 /// menubar (no window), menu (the menu's contents in a window), cards (every part's details),
 /// small (the smallest window), large (as big as a 16-inch screen), behind (keeps out of your way, under other windows), covered (draws only while it can be seen),
 /// saving (as in Low Power Mode on a Mac with 8 GB),
@@ -88,6 +89,19 @@ import WaftStage
         }
     }
 
+    /// Rests on one name after another, as a pointer would, and then on none.
+    static func hover(_ hover: DetailHover, over stage: StageModel) async {
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(1.5))
+            let names = stage.labels.filter { $0.group.map(SensorGroup.detailed.contains) == true }.map(\.id)
+            for name in names where !Task.isCancelled {
+                hover.point(at: name, inside: true)
+                try? await Task.sleep(for: .seconds(0.9))
+            }
+            names.last.map { hover.point(at: $0, inside: false) }
+        }
+    }
+
     static func switchModes(_ model: AppModel) async {
         while !Task.isCancelled {
             for (mode, pause) in [(FanMode.smart, 700), (.manual, 700), (.max, 700), (.system, 700), (.smart, 120), (.system, 120), (.manual, 120), (.smart, 700), (.system, 700)] {
@@ -114,5 +128,6 @@ import WaftStage
     static func shown(_ fans: [Fan]) -> [Fan] { fans }
     static func tour(_ model: AppModel, _ stage: StageModel) async {}
     static func switchModes(_ model: AppModel) async {}
+    static func hover(_ hover: DetailHover, over stage: StageModel) async {}
     #endif
 }

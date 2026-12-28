@@ -4,7 +4,7 @@ import Testing
 import WaftCore
 @testable import WaftStage
 
-/// While the camera rests, Waft draws the air by itself. Nobody may notice when that begins or ends.
+/// While the camera rests, Waft draws the air and the fans by itself. Nobody may notice when that begins or ends.
 @MainActor @Suite(.enabled(if: MTLCreateSystemDefaultDevice()?.supportsFamily(.apple7) == true)) struct AirPassTests {
     private static let light = CGColor(srgbRed: 0.95, green: 0.95, blue: 0.96, alpha: 1), dark = CGColor(srgbRed: 0.11, green: 0.11, blue: 0.12, alpha: 1)
     private let size = (width: 720, height: 495)
@@ -29,7 +29,7 @@ import WaftCore
     /// The first frames are RealityKit's.
     private func settle(_ stage: MacStage) async throws {
         let texture = try texture()
-        for _ in 0..<20 where !stage.isAirAlone(on: texture) { _ = try await picture(stage) }
+        for _ in 0..<40 where !stage.isAirAlone(on: texture) { _ = try await picture(stage) }
         #expect(stage.isAirAlone(on: texture))
     }
 
@@ -73,6 +73,63 @@ import WaftCore
         #expect(try gap < 0.005 || difference(still, moving).average > gap * 4)
     }
 
+    /// With the case open there's glass around the air, and blades that turn. They're drawn from a few positions, so most
+    /// frames fall between two of those.
+    @Test(arguments: ["MacBookPro18,2", "iMac21,1", "Mac13,1", "Mac14,8", "Mac16,10"]) func looksLikeRealityKitInside(model: String) async throws {
+        var stages: [MacStage] = []
+        for isOwn in [true, false] {
+            let stage = try await stage(model, yaw: 28, pitch: 20)
+            stage.drawsAirAlone = isOwn
+            stage.goInside()
+            for _ in 0..<200 { stage.step(1.0 / 30) }
+            stages.append(stage)
+        }
+        for isDark in [true, false] {
+            for stage in stages { stage.background = isDark ? Self.dark : Self.light }
+            try await settle(stages[0])
+            // The slower they turn, the better each blade can be seen. For that, the picture of the Mac can stay.
+            for rpm in [5000.0, 1500] {
+                for stage in stages {
+                    stage.reading.fans = stage.reading.fans.map { Fan(id: $0.id, rpm: rpm, minimum: $0.minimum, maximum: $0.maximum) }
+                    for _ in 0..<200 { stage.step(1.0 / 47) }
+                }
+                #expect(try stages[0].isAirAlone(on: texture()))
+                let own = try await picture(stages[0]), whole = try await picture(stages[1]), gap = try difference(own, whole)
+                #expect(gap.average < 0.5 && gap.visible < 0.002, "\(gap), dark: \(isDark), rpm: \(rpm)")
+            }
+        }
+    }
+
+    /// Every reading changes how warm a few parts look. That mustn't cost more than one frame of RealityKit's.
+    @Test func aNewGlowTakesOneFrame() async throws {
+        let stage = try await stage("MacBookPro18,2", yaw: 28, pitch: 20), texture = try texture()
+        stage.goInside()
+        for _ in 0..<200 { stage.step(1.0 / 30) }
+        try await settle(stage)
+        let cool = try await picture(stage)
+        stage.reading.temperatures = [.cpu: 100, .gpu: 95, .memory: 80]
+        stage.step(0)
+        #expect(!stage.isAirAlone(on: texture))
+        let own = try await picture(stage)
+        #expect(stage.isAirAlone(on: texture))
+        stage.drawsAirAlone = false
+        let whole = try await picture(stage), gap = try difference(own, whole)
+        #expect(gap.average < 0.5 && gap.visible < 0.002, "\(gap)")
+        #expect(try difference(cool, whole).average > gap.average * 2, "the glow should have changed")
+    }
+
+    /// A fan that fills a large window would take too much memory in every position.
+    @Test func aHugeFanIsLeftToRealityKit() async throws {
+        let stage = try await stage("Mac16,10", yaw: 28, pitch: 20)
+        stage.goInside()
+        for _ in 0..<200 { stage.step(1.0 / 30) }
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm_srgb, width: 5120, height: 3520, mipmapped: false)
+        let large = try #require(MTLCreateSystemDefaultDevice()?.makeTexture(descriptor: descriptor))
+        for _ in 0..<32 { _ = try await stage.picture(width: large.width, height: large.height) }
+        #expect(!stage.isAirAlone(on: large))
+        try await settle(stage)
+    }
+
     /// A picture of how the Mac used to look would be worse than a slow one.
     @Test func startsOverWhenTheMacLooksDifferent() async throws {
         let stage = try await stage("MacBookPro18,2", yaw: 28, pitch: 20), texture = try texture()
@@ -97,9 +154,14 @@ import WaftCore
             #expect(stage.isAirAlone(on: texture), "nothing changed")
         }
         stage.goInside()
+        stage.step(1.0 / 60)
+        #expect(!stage.isAirAlone(on: texture), "it's opening")
         for _ in 0..<200 { stage.step(1.0 / 60) }
-        for _ in 0..<15 { _ = try await picture(stage) }
-        #expect(!stage.isAirAlone(on: texture), "inside, the fans turn too")
+        try await settle(stage)
+        stage.reading.fans = stage.reading.fans.map { Fan(id: $0.id, rpm: 0, minimum: $0.minimum, maximum: $0.maximum) }
+        for _ in 0..<400 { stage.step(1.0 / 60) }
+        #expect(!stage.isAirAlone(on: texture), "the blades have stopped somewhere else")
+        try await settle(stage)
     }
 
     /// The air must keep flowing at the same pace for weeks, without a jump.

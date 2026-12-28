@@ -41,18 +41,21 @@ final class PartNode {
 
     var anchor: SIMD3<Float> { [bounds.center.x, hangs ? bounds.min.y : bounds.max.y, bounds.center.z] }
 
-    func tint(_ temperature: Double?, selected: Bool) {
+    /// - Returns: Whether it looks different now.
+    @discardableResult
+    func tint(_ temperature: Double?, selected: Bool) -> Bool {
         // Repainting is cheap but not free, so skip changes too small to see.
         if let shown, shown.selected == selected {
             switch (shown.temperature, temperature) {
-            case (nil, nil): return
-            case let (old?, new?) where abs(old - new) < 0.4: return
+            case (nil, nil): return false
+            case let (old?, new?) where abs(old - new) < 0.4: return false
             default: break
             }
         }
         shown = (temperature, selected)
         entity.paint(Materials.heated(base, metallic: metallic, roughness: roughness, temperature: temperature,
                                       strength: strength, selected: selected))
+        return true
     }
 }
 
@@ -62,13 +65,22 @@ final class FanNode {
     /// 1 for clockwise, seen from the inlet, and -1 for the other way.
     let direction: Float
     let rotor: Entity
+    /// After this much of a turn, in radians, the blades look the same again.
+    let gap: Float
+    /// Fast blades run together into a grey haze.
     let blur: ModelEntity
+    let blurRadius: Float
+    /// How dense that is, from 0 to 1.
+    var haze: Float = 0
     var angle: Float = 0
-    init(index: Int, direction: Float, rotor: Entity, blur: ModelEntity) {
+
+    init(index: Int, direction: Float, rotor: Entity, blades: Int, blur: ModelEntity, blurRadius: Float) {
         self.index = index
         self.direction = direction
         self.rotor = rotor
+        gap = 2 * .pi / Float(blades)
         self.blur = blur
+        self.blurRadius = blurRadius
     }
 }
 
@@ -275,8 +287,9 @@ final class MacBuilder {
             entity.components.remove(ModelSortGroupComponent.self)
             entity.children.forEach(forget)
         }
-        for entity in [cover, shadow].compactMap({ $0 }) { if isClosed { arrange(entity) } else { forget(entity) } }
-        if isClosed { air?.components.set(ModelSortGroupComponent(group: Self.layers, order: 1)) } else { air.map(forget) }
+        for entity in [cover, shadow, glass, insides].compactMap({ $0 }) { arrange(entity) }
+        for fan in fans { fan.blur.components.set(ModelSortGroupComponent(group: Self.layers, order: 1)) }
+        air?.components.set(ModelSortGroupComponent(group: Self.layers, order: 2))
     }
 
     private static let layers = ModelSortGroup(depthPass: nil)

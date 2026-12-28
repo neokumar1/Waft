@@ -319,16 +319,18 @@ extension MacBuilder {
         let hub = ModelEntity(mesh: .generateCylinder(height: (h - 1.4) * Meshes.mm, radius: hubRadius * Meshes.mm),
                               materials: [Materials.surface([0.10, 0.10, 0.11], metallic: 0.4, roughness: 0.3)])
         rotor.addChild(hub.placed(0, (h - 1.4) / 2, 0))
-        let mesh = isAxial ? Meshes.propeller(radius: inlet - 1.5, hub: hubRadius, height: h - 5, blades: 7)
-            : Meshes.impeller(radius: radius - 2.6 - abs(aside), hub: hubRadius, height: h - 2.4, blades: Self.blades, direction: direction)
+        let blades = isAxial ? 7 : Self.blades
+        let mesh = isAxial ? Meshes.propeller(radius: inlet - 1.5, hub: hubRadius, height: h - 5, blades: blades)
+            : Meshes.impeller(radius: radius - 2.6 - abs(aside), hub: hubRadius, height: h - 2.4, blades: blades, direction: direction)
         if let mesh {
             let shade: SIMD3<Double> = isAxial ? [0.10, 0.103, 0.11] : [0.30, 0.31, 0.33]
             rotor.addChild(ModelEntity(mesh: mesh, materials: [Materials.surface(shade, metallic: 0.5, roughness: 0.38)]).placed(0, isAxial ? 3 : 0, 0))
         }
         holder.addChild(rotor)
-        let blur = ModelEntity(mesh: .generateCylinder(height: 0.2 * Meshes.mm, radius: (inlet - 0.4) * Meshes.mm), materials: [])
+        let blurRadius = (inlet - 0.4) * Meshes.mm
+        let blur = ModelEntity(mesh: .generateCylinder(height: 0.2 * Meshes.mm, radius: blurRadius), materials: [])
         holder.addChild(blur.placed(aside, h - 0.9, 0))
-        fans.append(FanNode(index: index, direction: direction, rotor: rotor, blur: blur))
+        fans.append(FanNode(index: index, direction: direction, rotor: rotor, blades: blades, blur: blur, blurRadius: blurRadius))
         parts.append(PartNode(id: part.id, label: part.label ?? "Fan", group: nil, fan: index, entity: Entity(), bounds: bounds, base: .zero))
     }
 
