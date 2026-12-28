@@ -22,16 +22,15 @@ final class HelperInstaller {
     /// Exit codes of the install script, in words that are safe to put in a report.
     nonisolated static let changedDuringInstall = 3, didNotStart = 4, incompleteCopy = 5
     nonisolated static let reasons = [
-        changedDuringInstall: "it changed while being installed", didNotStart: "macOS didn’t start it", incompleteCopy: "incomplete copy of Waft",
+        changedDuringInstall: "it changed while being installed", didNotStart: "macOS didn’t start it", incompleteCopy: "incomplete or replaced copy of Waft",
     ]
 
     private(set) var state = State.unknown
     private(set) var isWorking = false
     private(set) var failure: Failure?
 
-    private var bundledHelper: URL {
-        Bundle.main.bundleURL.appending(path: "Contents/Library/Helpers/WaftHelper")
-    }
+    private static let helperPath = "Contents/Library/Helpers/WaftHelper"
+    private var bundledHelper: URL { Bundle.main.bundleURL.appending(path: Self.helperPath) }
 
     func refresh() async {
         let bundled = bundledHelper
@@ -51,12 +50,12 @@ final class HelperInstaller {
 
     func install() async {
         await perform {
-            guard let requirement = Self.clientRequirement(), let hash = Self.hash(of: bundledHelper),
-                  Self.isIntact(requirement: requirement) else {
-                return Failure(message: "This copy of Waft is incomplete or was changed after it was built. Build or download it again.", code: Self.incompleteCopy)
+            // The script checks again, but this way nobody types a password for nothing.
+            guard let requirement = Self.clientRequirement(), Self.isIntact(requirement: requirement) else {
+                return Failure(message: "This copy of Waft is incomplete, or was replaced while it was open. Quit Waft and open it again. If that doesn’t help, download it again.", code: Self.incompleteCopy)
             }
             return Self.runAsAdministrator(
-                Self.installScript(helper: bundledHelper.path, hash: hash, requirement: requirement),
+                Self.installScript(app: Bundle.main.bundlePath, requirement: requirement),
                 prompt: "Waft needs an administrator’s permission to install the helper that changes fan speeds.")
         }
     }
@@ -77,6 +76,7 @@ final class HelperInstaller {
     // MARK: - Identity
 
     /// "Exactly this build of Waft", as a code signing requirement.
+    /// Nil if Waft was replaced while it was open, because the file on disk then speaks for another build.
     nonisolated static func clientRequirement() -> String? {
         var code: SecCode?
         var staticCode: SecStaticCode?
@@ -86,7 +86,12 @@ final class HelperInstaller {
               SecCodeCopySigningInformation(staticCode, [], &info) == errSecSuccess,
               let hash = (info as? [CFString: Any])?[kSecCodeInfoUnique] as? Data
         else { return nil }
-        return "cdhash H\"\(hash.map { String(format: "%02x", $0) }.joined())\""
+        let text = "cdhash H\"\(hash.map { String(format: "%02x", $0) }.joined())\""
+        var requirement: SecRequirement?
+        guard SecRequirementCreateWithString(text as CFString, [], &requirement) == errSecSuccess,
+              SecCodeCheckValidity(code, [], requirement) == errSecSuccess
+        else { return nil }
+        return text
     }
 
     /// Whether the files on disk, helper included, are still the ones this running app was signed with.
@@ -111,7 +116,21 @@ final class HelperInstaller {
         "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 
-    static func installScript(helper: String, hash: String, requirement: String) -> String {
+    /// Copies Waft into a folder, and makes sure that the copy is the build that's running, helper included.
+    ///
+    /// Only the copy is checked, and only the copy is used. In a folder nobody else can
+    /// write to, nothing can be swapped in between.
+    static func copyScript(app: String, requirement: String) -> String {
+        """
+        /bin/cp -RX \(quote(app)) "$work/Waft.app"
+        /usr/bin/codesign --verify --strict --deep -R=\(quote(requirement)) "$work/Waft.app" 2>/dev/null || {
+          echo 'Waft changed while its helper was being installed.' >&2
+          exit \(changedDuringInstall)
+        }
+        """
+    }
+
+    static func installScript(app: String, requirement: String) -> String {
         let plist: [String: Any] = [
             "Label": HelperInfo.label,
             "ProgramArguments": [HelperInfo.binaryPath, "--client", requirement],
@@ -121,22 +140,18 @@ final class HelperInstaller {
             "ProcessType": "Background",
         ]
         let data = (try? PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)) ?? Data()
-        // The helper is copied into a folder only root can touch before its hash is
-        // checked, so it can't be swapped between the check and the install.
         return """
         set -e
         umask 022
         work=$(/usr/bin/mktemp -d /private/var/root/waft.XXXXXX)
         trap '/bin/rm -rf "$work"' EXIT
-        /bin/cp -X \(quote(helper)) "$work/helper"
-        actual=$(/usr/bin/shasum -a 256 "$work/helper" | /usr/bin/cut -d ' ' -f 1)
-        [ "$actual" = \(quote(hash)) ] || { echo 'The helper changed while it was being installed.' >&2; exit \(changedDuringInstall); }
+        \(copyScript(app: app, requirement: requirement))
         echo \(quote(data.base64EncodedString())) | /usr/bin/base64 -D > "$work/plist"
         /bin/launchctl bootout system/\(HelperInfo.label) 2>/dev/null || true
         # When replacing a helper, have the new one start by giving every fan back.
         [ ! -e \(quote(HelperInfo.binaryPath)) ] || /usr/bin/touch /var/run/dev.waft.helper.active
         /bin/mkdir -p /Library/PrivilegedHelperTools
-        /usr/bin/install -o root -g wheel -m 755 "$work/helper" \(quote(HelperInfo.binaryPath))
+        /usr/bin/install -o root -g wheel -m 755 "$work/Waft.app/\(helperPath)" \(quote(HelperInfo.binaryPath))
         /usr/bin/install -o root -g wheel -m 644 "$work/plist" \(quote(HelperInfo.plistPath))
         for attempt in 1 2 3 4 5 6; do
           /bin/launchctl bootstrap system \(quote(HelperInfo.plistPath)) 2>/dev/null && exit 0
@@ -152,8 +167,16 @@ final class HelperInstaller {
     /bin/rm -f \(quote(HelperInfo.binaryPath)) \(quote(HelperInfo.plistPath)) /var/run/dev.waft.helper.active
     """
 
+    /// Forgets the variables Waft was started with. A shell takes over functions from them, so
+    /// whoever started Waft could otherwise replace a command in a script that runs as root.
+    static func cleanEnvironment() {
+        let needed: Set = ["HOME", "USER", "LOGNAME", "TMPDIR", "__CF_USER_TEXT_ENCODING"]
+        for name in ProcessInfo.processInfo.environment.keys where !needed.contains(name) { unsetenv(name) }
+    }
+
     /// Returns nil on success. Cancelling isn't a failure.
     private static func runAsAdministrator(_ script: String, prompt: String) -> Failure? {
+        cleanEnvironment()
         func literal(_ text: String) -> String {
             "\"" + text.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
         }
