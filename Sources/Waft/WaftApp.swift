@@ -13,13 +13,14 @@ struct WaftApp: App {
                 .frame(minWidth: 820, minHeight: 600)
                 // Waft lives in the menu bar and joins the Dock only while its window is open.
                 .onAppear {
+                    if DebugState.shows("behind") { NSApp.windows.forEach { $0.level = .init(rawValue: NSWindow.Level.normal.rawValue - 1) } }
                     guard !DebugState.isOn else { return }
                     NSApp.setActivationPolicy(.regular)
                     NSApp.activate()
                 }
                 .onDisappear { NSApp.setActivationPolicy(.accessory) }
         }
-        .defaultSize(width: 1080, height: 740)
+        .defaultSize(DebugState.shows("small") ? CGSize(width: 820, height: 600) : CGSize(width: 1080, height: 740))
         .windowToolbarStyle(.unified(showsTitle: false))
         // Waft decides when to open its window, so logging in never brings it up.
         .defaultLaunchBehavior(.suppressed)

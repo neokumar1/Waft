@@ -48,10 +48,14 @@ enum Meshes {
         var positions: [SIMD3<Float>] = [], normals: [SIMD3<Float>] = [], indices: [UInt32] = []
         for part in mesh.contents.models.flatMap({ Array($0.parts) }) {
             guard let triangles = part.triangleIndices, let partNormals = part.normals, partNormals.count == part.positions.count else { return mesh }
-            let start = UInt32(positions.count)
-            positions += part.positions.elements
-            normals += partNormals.elements
-            indices += triangles.elements.map { $0 + start }
+            let start = UInt32(positions.count), own = part.positions.elements, corners = triangles.elements
+            positions += own
+            // RealityKit lights the underside of a shape as if it were the top, so turn those normals over.
+            let first = corners.prefix(3).map { own[Int($0)] }
+            let facing = first.count == 3 ? cross(first[1] - first[0], first[2] - first[0]).z : 0
+            let isUnderside = facing < 0 && partNormals.elements.allSatisfy { $0.z > 0.9 }
+            normals += isUnderside ? partNormals.elements.map { -$0 } : partNormals.elements
+            indices += corners.map { $0 + start }
         }
         return try await solid(positions, normals, indices)
     }
@@ -62,6 +66,11 @@ enum Meshes {
         descriptor.normals = MeshBuffer(normals)
         descriptor.primitives = .triangles(indices)
         return try await MeshResource(from: [descriptor])
+    }
+
+    /// The corner points of a rounded block standing on the desk, in metres.
+    static func prism(width: Float, depth: Float, radius: Float, from low: Float, to high: Float) -> [SIMD3<Float>] {
+        ring(width: width, depth: depth, radius: radius).flatMap { [SIMD3($0.x, low, $0.y) * mm, SIMD3($0.x, high, $0.y) * mm] }
     }
 
     /// Points around a rounded rectangle on the desk, as [x, z]. Every size has the same number of

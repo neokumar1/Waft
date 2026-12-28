@@ -122,12 +122,12 @@ final class AppModel {
         Task { await checkForUpdatesDaily() }
         Task { await lookForCrash() }
         loop = Task {
-            let (mac, sensors) = await reader.identify()
+            let found = await reader.identify()
+            let (mac, sensors) = DebugState.shown(found.0, found.1)
             self.sensors = sensors
             artwork = MacArtwork(mac: mac)
             body = MacBodies.body(model: mac.modelIdentifier, marketingName: mac.marketingName)
             self.mac = mac
-            if DebugState.shows("private") { self.mac?.computerName = "My Mac" }
             await helper.refresh()
             if mac.fanCount > 0 { events.note(.helper(helper.state)) }
             if viewers > 0, helper.state == .installed { await client.wake() }
@@ -166,8 +166,7 @@ final class AppModel {
     func tick() async {
         let snapshot = await reader.read(visibleSensors.map(\.key))
         temperatures = snapshot.temperatures
-        fans = snapshot.fans
-        if DebugState.shows("air") { fans = fans.map { Fan(id: $0.id, rpm: $0.maximum, minimum: $0.minimum, maximum: $0.maximum) } }
+        fans = DebugState.shown(snapshot.fans)
         watts = snapshot.watts
         for (key, value) in snapshot.temperatures where value > highs[key] ?? 0 { highs[key] = value }
         history.append(Sample(date: .now, cpu: hottest(.cpu), gpu: hottest(.gpu), fanRPM: fans.map(\.rpm), watts: watts))

@@ -13,6 +13,8 @@ final class StageModel {
     private(set) var hasFailed = false
     private(set) var labels: [StageLabel] = []
     private(set) var isInside = false
+    /// Whether the Mac has run under its own name.
+    private(set) var hidesHeader = false
     private(set) var selection: String?
     /// Asks the view to draw again after it has gone idle.
     @ObservationIgnored var wake: () -> Void = {}
@@ -45,6 +47,7 @@ final class StageModel {
         stage = nil
         labels = []
         isInside = false
+        hidesHeader = false
         selection = nil
     }
 
@@ -70,12 +73,12 @@ final class StageModel {
         guard let stage else { return }
         if isInside != stage.rig.isInside { isInside = stage.rig.isInside }
         if selection != stage.selection { selection = stage.selection }
+        if hidesHeader != stage.hidesHeader { hidesHeader = stage.hidesHeader }
         wake()
     }
 
-    /// - Parameter covered: The height of the fan control and the gap below it.
-    func makeRoom(covered: CGFloat, size: CGSize) {
-        if stage?.fit(size: size, coveredTop: 90, coveredBottom: covered) == true { wake() }
+    func fit(_ room: StageRoom) {
+        if stage?.fit(room) == true { sync() }
     }
 
     func updateLabels(size: CGSize) {

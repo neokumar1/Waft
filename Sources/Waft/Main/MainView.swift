@@ -6,18 +6,21 @@ struct MainView: View {
     @Environment(AppModel.self) private var model
     @State private var stage = StageModel()
     @State private var showsInspector = false
+    /// Where things are in the window, so the Mac can stay clear of them.
+    @State private var stageFrame = CGRect.zero
+    @State private var headerFrame = CGRect.zero
     @State private var barHeight: CGFloat = 0
-    @State private var stageSize = CGSize.zero
 
     var body: some View {
         @Bindable var model = model
         ZStack {
             Color(nsColor: .windowBackgroundColor)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { stageFrame = $0 }
             if let mac = model.mac {
                 if let current = stage.stage {
                     StageView(model: stage, stage: current, reading: model.stageReading, name: mac.marketingName)
                         .transition(.opacity)
-                    StageLabels(stage: stage, width: stageSize.width)
+                    StageLabels(stage: stage, width: stageFrame.width)
                 } else if model.body == nil || stage.hasFailed {
                     PlainArtwork()
                 }
@@ -25,8 +28,15 @@ struct MainView: View {
         }
         // The Mac runs under the toolbar but stops at the inspector, so nothing hides behind it.
         .ignoresSafeArea(edges: [.top, .bottom, .leading])
-        .onGeometryChange(for: CGSize.self) { $0.size } action: { stageSize = $0 }
-        .overlay(alignment: .topLeading) { IdentityHeader(isNarrow: stageSize.width < 900).padding(.horizontal, 24).padding(.top, 8) }
+        .overlay(alignment: .topLeading) {
+            IdentityHeader(isNarrow: stageFrame.width < 900)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { headerFrame = $0 }
+                .padding(.horizontal, 24)
+                .padding(.top, 8)
+                // Up close the Mac needs the room, and by then you know which one it is.
+                .opacity(stage.hidesHeader ? 0 : 1)
+                .animation(.smooth(duration: 0.25), value: stage.hidesHeader)
+        }
         .overlay(alignment: .bottom) {
             VStack(spacing: 12) {
                 InvitationBar()
@@ -62,9 +72,8 @@ struct MainView: View {
             if DebugState.shows("inside") { stage.toggleInside() }
         }
         .animation(.smooth(duration: 0.6), value: stage.stage == nil)
-        .onChange(of: [barHeight, stageSize.width, stageSize.height, stage.stage == nil ? 0 : 1]) {
-            stage.makeRoom(covered: barHeight, size: stageSize)
-        }
+        .onChange(of: room) { stage.fit(room) }
+        .onChange(of: stage.stage == nil) { stage.fit(room) }
         .onAppear {
             model.viewerAppeared()
             if DebugState.isOn { showsInspector = DebugState.shows("inspector") }
@@ -73,6 +82,12 @@ struct MainView: View {
             model.viewerDisappeared()
             stage.unload()
         }
+    }
+}
+
+extension MainView {
+    private var room: StageRoom {
+        StageRoom(size: stageFrame.size, header: headerFrame.offsetBy(dx: -stageFrame.minX, dy: -stageFrame.minY), coveredBottom: barHeight)
     }
 }
 

@@ -23,10 +23,13 @@ struct FanBar: View {
 
     private var status: some View {
         VStack(spacing: 3) {
-            HStack(spacing: 16) {
+            // Four speeds only fit side by side if they share one unit.
+            let isCrowded = model.fans.count > 2
+            HStack(spacing: isCrowded ? 12 : 16) {
                 ForEach(model.fans) { fan in
-                    Label(FanNames.speed(fan.rpm), systemImage: "fan")
+                    Label(isCrowded && fan.id != model.fans.last?.id ? FanNames.number(fan.rpm) : FanNames.speed(fan.rpm), systemImage: "fan")
                         .monospacedDigit()
+                        .fixedSize()
                         .accessibilityLabel("\(FanNames.name(fan.id, of: model.fans.count)), \(FanNames.speed(fan.rpm))")
                 }
             }
@@ -38,7 +41,8 @@ struct FanBar: View {
 }
 
 enum FanNames {
-    static func speed(_ rpm: Double) -> String { rpm < 1 ? "Off" : "\(Int(rpm.rounded()).formatted()) rpm" }
+    static func number(_ rpm: Double) -> String { rpm < 1 ? "Off" : Int(rpm.rounded()).formatted() }
+    static func speed(_ rpm: Double) -> String { rpm < 1 ? "Off" : "\(number(rpm)) rpm" }
 
     /// Rounded and without the unit, for the menu bar.
     static func short(_ rpm: Double) -> String { rpm < 1 ? "Off" : Int((rpm / 10).rounded() * 10).formatted() }

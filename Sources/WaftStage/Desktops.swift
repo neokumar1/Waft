@@ -11,6 +11,7 @@ extension MacBuilder {
         let lift = shell.foot ?? 3, opensBelow = body.cover == .bottom
         let outer = Meshes.outline(width: w, depth: d, radius: r)
         let inner = Meshes.outline(width: w - 7, depth: d - 7, radius: max(r - 3.5, 1))
+        outline.core = Meshes.prism(width: w, depth: d, radius: r, from: 0, to: h)
         await addBase(lift)
 
         // A Mac that opens at the bottom turns to glass all over. One that opens at the top keeps its floor.
@@ -101,6 +102,10 @@ extension MacBuilder {
             return holder
         }
         let middle = bottom + panelHeight / 2
+        // With room for the air that comes and goes underneath.
+        outline.core = Meshes.prism(width: w, depth: panelHeight + 30, radius: shell.cornerRadius, from: -thickness / 2, to: thickness / 2)
+            .map { [$0.x, (middle - 15) * Meshes.mm - $0.z, $0.y] }
+        outline.rest = Meshes.prism(width: 130, depth: shell.depth, radius: 5, from: 0, to: 4)
         let outer = Meshes.outline(width: w, depth: panelHeight, radius: shell.cornerRadius)
         let inner = Meshes.outline(width: w - 6, depth: panelHeight - 6, radius: shell.cornerRadius - 3)
         let frame = await Meshes.raise(outer.subtracting(inner), height: thickness - 3)
@@ -141,7 +146,9 @@ extension MacBuilder {
 
         let foot = await Meshes.slab(width: 130, depth: shell.depth, height: 4, radius: 5, chamfer: 0.8)
         foot.paint(metal)
-        root.addChild(foot)
+        // Otherwise it shines through the fan control.
+        foot.name = Seen.glass
+        cover.addChild(foot)
         let neck = await Meshes.slab(width: 130, depth: 4, height: bottom + 82, radius: 1.6, chamfer: 0.4)
         neck.paint(metal)
         neck.name = Seen.glass
@@ -159,6 +166,7 @@ extension MacBuilder {
         let steel = Materials.surface([0.80, 0.80, 0.81], metallic: 1, roughness: 0.18)
         let lift = shell.foot ?? 46.5, handles: Float = 55
         let caseHeight = h - lift - handles, top = lift + caseHeight
+        outline.core = Meshes.prism(width: w, depth: d, radius: r, from: 0, to: h)
         let outer = Meshes.outline(width: w, depth: d, radius: r)
         let inner = Meshes.outline(width: w - 6, depth: d - 6, radius: r - 3)
         let floor = await Meshes.raise(outer, height: 5, chamfer: 1)

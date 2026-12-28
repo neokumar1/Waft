@@ -191,7 +191,7 @@ final class StageNSView: NSView {
         velocity = velocity * 0.6 + delta / elapsed * 0.4
         stage.orbit(dx: delta.x, dy: delta.y)
         NSCursor.closedHand.set()
-        wake()
+        model.sync()
     }
 
     override func mouseUp(with event: NSEvent) {

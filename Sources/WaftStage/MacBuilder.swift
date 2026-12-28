@@ -92,6 +92,7 @@ final class MacBuilder {
     let above = Entity()
     var parts: [PartNode] = []
     var fans: [FanNode] = []
+    var outline = Outline()
 
     var shell: MacBody.Shell { body.shell }
     /// The lit screen, and how to redraw it when the wallpaper changes.
@@ -259,7 +260,8 @@ final class MacBuilder {
         let width = body.kind == .display ? 130 : shell.width, margin: Float = 130
         guard let texture = Textures.shadow(width: width, depth: shell.depth, radius: shell.cornerRadius, margin: margin) else { return }
         let plane = ModelEntity(mesh: .generatePlane(width: (width + margin * 2) * Meshes.mm, depth: (shell.depth + margin * 2) * Meshes.mm), materials: [Self.decal(texture)])
-        root.addChild(plane.placed(0, -0.3, 0))
+        // An iMac's foot turns to glass, so its shadow goes too.
+        (body.kind == .display ? cover : root).addChild(plane.placed(0, -0.3, 0))
     }
 
     /// The inside of the case, darker than the outside so the parts stand out.

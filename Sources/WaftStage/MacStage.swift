@@ -62,6 +62,7 @@ public final class MacStage {
     private var isOnDark: Bool?
     private let heat: ModelEntity?
     private var shownHeat: (Double, Float)?
+    private var room: StageRoom?
     private var levels: [Int: Float] = [:]
     /// What each fan appears to be doing. Real readings jump, so this eases between them.
     private var shownRPM: [Int: Float] = [:]
@@ -166,7 +167,7 @@ public final class MacStage {
         }
         if let opening {
             let fill = DirectionalLight()
-            fill.light.intensity = 1400
+            fill.light.intensity = body.cover == .bottom ? 3200 : 1400
             fill.look(at: .zero, from: opening, relativeTo: nil)
             renderer.entities.append(fill)
         }
@@ -192,7 +193,7 @@ public final class MacStage {
         let weight: Float = switch body.kind {
         case .laptop: 0.4
         case .box, .tower: 0.15
-        case .display: 0.7
+        case .display: 0
         }
         return (SIMD3(chip.at[0], chip.at[1], chip.at[2]) * weight + middle * (1 - weight)) * Meshes.mm
     }
@@ -355,31 +356,75 @@ public final class MacStage {
     // MARK: - Interaction
 
     public var openness: Float { rig.openness }
-    /// Fits the Mac into the part of the view that controls don't cover.
+    /// Fits the Mac into the part of the view that nothing covers.
     /// - Returns: False if that's how it was already.
-    public func fit(size: CGSize, coveredTop: CGFloat, coveredBottom: CGFloat) -> Bool {
-        guard size.width > 1, size.height > 1 else { return false }
-        let free = max(size.height - coveredTop - coveredBottom, 120)
-        let lift = Float((coveredBottom - coveredTop) / 2 / size.height)
-        // The home view needs about 63% of the height, in a view 1.4 times as wide as it is tall.
-        let backOff = Float(max(1, 0.63 * size.height / free, 1.4 * size.height / size.width))
+    @discardableResult
+    public func fit(_ room: StageRoom) -> Bool {
+        self.room = room
+        return fit()
+    }
+
+    @discardableResult
+    private func fit() -> Bool {
+        guard let room, room.size.width > 1, room.size.height > 1 else { return false }
+        let (lift, backOff) = framing(in: room)
         guard abs(rig.liftGoal - lift) > 0.002 || abs(rig.backOffGoal - backOff) > 0.005 else { return false }
         rig.liftGoal = lift
         rig.backOffGoal = backOff
         return true
     }
+
+    var outline: Outline { builder.outline }
+
+    private func framing(in room: StageRoom) -> (lift: Float, backOff: Float) {
+        let size = room.size, isInside = rig.isInside, points = isInside ? outline.core : outline.core + outline.rest
+        var trial = rig
+        trial.current = isInside ? rig.inside : rig.home
+
+        /// Whether the whole Mac can be seen with this framing, and some space around its name is free.
+        func fits(_ framing: (lift: Float, backOff: Float), keepingClear margin: CGSize = .zero) -> Bool {
+            (trial.lift, trial.backOff) = framing
+            let seen = trial.extent(of: points, in: size)
+            // An open notebook may reach behind the fan control with its wrist rest, where there's nothing to pick.
+            let bottom = body.kind == .laptop && isInside ? .infinity : size.height - room.coveredBottom
+            let header = CGRect(x: 0, y: 0, width: room.header.maxX + margin.width, height: room.header.maxY + margin.height)
+            return seen.minY >= 0 && seen.maxY <= bottom && !trial.covers(header, with: points, in: size)
+        }
+
+        if body.kind == .laptop || !isInside {
+            // The home view needs about 63% of the height, in a view 1.4 times as wide as it is tall.
+            let top: CGFloat = 90, free = max(size.height - top - room.coveredBottom, 120)
+            let usual = (lift: Float((room.coveredBottom - top) / 2 / size.height),
+                         backOff: Float(max(1, 0.63 * size.height / free, 1.4 * size.height / size.width)))
+            if fits(usual) { return usual }
+        }
+        // Slim Macs have room beside their name, even with the labels that stick out when open.
+        let beside = rig.framing(points, from: trial.current, within: room.space(besideHeader: true), of: size)
+        if fits(beside, keepingClear: CGSize(width: isInside ? 60 : 14, height: 14)) { return beside }
+        return rig.framing(points, from: trial.current, within: room.space(besideHeader: false), of: size)
+    }
+
+    /// Whether the Mac lies behind its own name, or is about to.
+    public var hidesHeader: Bool {
+        guard let room else { return false }
+        let next = rig.arrived
+        return next.covers(room.header, with: outline.core, in: room.size)
+            || !rig.isInside && next.covers(room.header, with: outline.rest, in: room.size)
+    }
+
     public func orbit(dx: Float, dy: Float) { rig.orbit(dx: dx, dy: dy) }
     /// Jumps to an angle in degrees, at a multiple of the usual distance. For pictures.
     public func look(yaw: Float, pitch: Float, distance: Float) { rig.jump(yaw: yaw * .pi / 180, pitch: pitch * .pi / 180, distance: rig.home.distance * distance) }
     public func fling(vx: Float, vy: Float) { if !reduceMotion { rig.fling(vx: vx, vy: vy) } }
-    public func zoom(by factor: Float) { rig.zoom(by: factor) }
-    public func goHome() { selection = nil; rig.goHome() }
-    public func goInside() { rig.goInside() }
+    public func zoom(by factor: Float) { rig.zoom(by: factor); fit() }
+    public func goHome() { selection = nil; rig.goHome(); fit() }
+    public func goInside() { rig.goInside(); fit() }
 
     public func focus(on id: String) {
         guard let part = builder.parts.first(where: { $0.id == id }) else { return }
         selection = id
         rig.focus(on: part.bounds.center)
+        fit()
     }
 
     /// The part that shows a group of sensors, if this Mac's model has one.

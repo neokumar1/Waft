@@ -120,6 +120,7 @@ extension MacBuilder {
         let base = NotebookBase(shell)
         let w = shell.width, d = shell.depth
         let metal = Materials.aluminium(finish)
+        outline.core = Meshes.prism(width: w, depth: d, radius: shell.cornerRadius, from: 0, to: base.top)
 
         // The base: an outside, walls and a dark floor, so there's room for the insides.
         let outside = base.outside()
@@ -220,6 +221,7 @@ extension MacBuilder {
         func ring(_ inset: Float, _ y: Float) -> [SIMD3<Float>] {
             Meshes.ring(width: w - inset * 2, depth: depth - inset * 2, radius: max(r - inset, 1), z: depth / 2 - sunk).map { [$0.x, y, $0.y] }
         }
+        outline.rest = (ring(0, 0) + ring(0, thickness)).map { hinge.convert(position: $0 * Meshes.mm, to: root) }
         let edge = shell.lidEdge ?? [1.5, 1.5], steps = 6
         let rounding = (0...steps).map { step in
             let angle = Float(step) / Float(steps) * .pi / 2

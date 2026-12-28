@@ -141,7 +141,7 @@ import WaftStage
         let model = await model(), stage = StageModel(), size = CGSize(width: 1080, height: 740)
         defer { UserDefaults.standard.removePersistentDomain(forName: "dev.waft.tests.accessibility") }
         await stage.load(body: try #require(model.body), finish: .matching(artwork: nil), mac: try #require(model.mac))
-        stage.makeRoom(covered: 130, size: size)
+        stage.fit(StageRoom(size: size, header: CGRect(x: 24, y: 60, width: 350, height: 66), coveredBottom: 130))
         stage.toggleInside()
         for _ in 0..<150 { _ = stage.stage?.step(1 / 30) }
         stage.updateLabels(size: size)
