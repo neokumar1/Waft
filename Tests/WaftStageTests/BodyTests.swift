@@ -44,7 +44,10 @@ private extension NotebookBase {
         #expect(Set(body.verified).isSubset(of: body.models))
         #expect(body.source.hasPrefix("https://support.apple.com/"))
         #expect(Set(body.parts.map(\.id)).count == body.parts.count, "part ids repeat")
-        #expect(body.parts.filter { $0.kind == .chip }.count == 1)
+        // Some were sold with one or two fans, and look different inside.
+        for fans in Set(body.parts.compactMap(\.fans) + [body.fanCount]) {
+            #expect(body.fitted(fans: fans).parts.filter { $0.kind == .chip }.count == 1, "with \(fans) fans")
+        }
         for part in body.parts {
             #expect(part.at.count == 3 && part.size.count == 3, "\(part.id)")
             #expect(part.path?.allSatisfy { $0.count == 2 } ?? true, "\(part.id)")
@@ -54,15 +57,14 @@ private extension NotebookBase {
             #expect(part.kind.isFan == (part.fan != nil), "\(part.id)")
         }
         for flow in body.flows {
-            #expect(flow.path.allSatisfy { $0.count == 3 })
-            switch flow.shape ?? .stream {
-            case .stream: #expect(flow.path.count >= 2)
-            case .slot: #expect(flow.path.count == 2 && flow.out?.count == 3)
-            case .ring: #expect(flow.path.count == 1 && flow.radius != nil)
-            case .swirl: #expect(flow.path.count == 1 && flow.radius != nil)
-            case .spread: #expect(flow.path.count == 2 && flow.radius != nil)
+            #expect(flow.path.count > 1)
+            for gate in flow.path {
+                let isLine = gate.from?.count == 3 && gate.to?.count == 3, isRound = gate.middle?.count == 3 && gate.radius != nil && gate.arc?.count == 2
+                #expect(isLine != isRound, "a gate is either a line or part of a circle")
             }
-            #expect(flow.arc.map { $0.count == 2 } ?? true)
+            // Around a base, air comes from every side. Elsewhere the file has to say from where.
+            let opening = try #require(flow.opening)
+            #expect((flow.out?.count == 3) != (opening.radius != nil))
         }
     }
 
@@ -102,16 +104,17 @@ private extension NotebookBase {
             for z in [half.y, -half.y] { openings.append(([-half.x + 6, (shell.foot ?? 0) + 7, z], [half.x - 6, shell.height - 62, z])) }
         }
         for flow in body.flows {
-            if flow.shape == .ring {
+            let opening = try #require(flow.opening)
+            if let radius = opening.radius {
                 let base = try #require(shell.baseWidth, "\(body.name) has no base to breathe through")
-                #expect((base[0] / 2 - 1...base[1] / 2 + 1).contains(flow.radius ?? 0))
-                #expect(flow.path[0][1] < shell.foot ?? 0)
+                #expect((base[0] / 2 - 1...base[1] / 2 + 1).contains(radius))
+                #expect(try #require(opening.middle)[1] < shell.foot ?? 0)
+                continue
             }
-            guard flow.shape == .slot else { continue }
-            for end in flow.path.map({ SIMD3($0[0], $0[1], $0[2]) }) {
+            for end in try [#require(opening.from), #require(opening.to)].map({ SIMD3($0[0], $0[1], $0[2]) }) {
                 // A millimetre or so outside, so it doesn't start within the metal.
                 let isAtVent = openings.contains { all(end .> $0.0 - 2.6) && all(end .< $0.1 + 2.6) }
-                #expect(isAtVent, "\(flow.role) of fan \(flow.fan ?? 0) at \(end)")
+                #expect(isAtVent, "\(flow.role) of fan \(flow.fan) at \(end)")
             }
         }
     }
@@ -121,30 +124,47 @@ private extension NotebookBase {
         let fans = Set(body.parts.compactMap(\.fan))
         #expect(fans == Set(0..<fans.count))
         for role in [MacBody.Flow.Role.intake, .exhaust] {
-            #expect(Set(body.flows.filter { $0.role == role }.map { $0.fan ?? 0 }) == fans)
+            #expect(Set(body.flows.filter { $0.role == role }.map(\.fan)) == fans)
         }
     }
 
-    /// Measured from an X-ray: the slots run from 64 to 85% of the way from hinge to front.
+    /// Measured from an X-ray: the slots at the sides run from 64 to 85% of the way from hinge to front. Apple's films
+    /// show that air also comes in through the middle of the hinge, over the chip.
     @Test(arguments: ["macbook-pro-14", "macbook-pro-16", "macbook-pro-14-proled", "macbook-pro-16-proled"])
-    func notebooksBreatheInNearTheFront(_ name: String) throws {
-        let body = try MacBodies.load(#require(files.first { $0.lastPathComponent == "\(name).json" }))
-        let depth = body.shell.depth
-        let slots = body.flows.filter { $0.shape == .slot && $0.role == .intake }
-        #expect(slots.count == 2)
-        for slot in slots {
-            let ends = slot.path.map { ($0[2] + depth / 2) / depth }
+    func bigNotebooksBreatheAtTheSidesAndTheHinge(_ name: String) throws {
+        let body = try MacBodies.load(#require(files.first { $0.lastPathComponent == "\(name).json" })), depth = body.shell.depth
+        func openings(_ role: MacBody.Flow.Role) throws -> [(from: [Float], to: [Float])] {
+            try body.flows.filter { $0.role == role }.map { flow in try (#require(flow.opening?.from), #require(flow.opening?.to)) }
+        }
+        let sides = try openings(.intake).filter { $0.from[0] == $0.to[0] }, hinge = try openings(.intake).filter { $0.from[2] == $0.to[2] }
+        #expect(sides.count == 2 && hinge.count >= 2)
+        for slot in sides {
+            let ends = [slot.from, slot.to].map { ($0[2] + depth / 2) / depth }
             #expect(ends.allSatisfy { (0.62...0.87).contains($0) }, "\(name): \(ends)")
             // There has to be an opening where the air goes in.
-            let side: MacBody.Port.Side = slot.path[0][0] < 0 ? .left : .right
-            let (back, front) = (min(slot.path[0][2], slot.path[1][2]), max(slot.path[0][2], slot.path[1][2]))
+            let side: MacBody.Port.Side = slot.from[0] < 0 ? .left : .right
+            let (back, front) = (min(slot.from[2], slot.to[2]), max(slot.from[2], slot.to[2]))
             #expect(body.ports.contains { $0.side == side && $0.at - $0.width / 2 <= back && $0.at + $0.width / 2 >= front }, "\(name) has no opening there")
         }
-        // And everything warm leaves at the hinge.
-        #expect(body.flows.filter { $0.shape == .slot && $0.role == .exhaust }.allSatisfy { flow in flow.path.allSatisfy { $0[2] < -depth / 2 + 2 } })
+        // Everything warm leaves at the hinge too, but behind the fins, well away from the cool air.
+        let coolest = hinge.flatMap { [abs($0.from[0]), abs($0.to[0])] }.max() ?? 0
+        for warm in try openings(.exhaust) {
+            #expect(max(warm.from[2], warm.to[2]) < -depth / 2 + 2)
+            #expect(min(abs(warm.from[0]), abs(warm.to[0])) > coolest + 20)
+        }
     }
 
-    /// A script writes some of these files, so running it twice mustn't leave two of anything.
+    /// The two fans of a notebook are each other's mirror image, so they turn opposite ways.
+    @Test(arguments: ["macbook-pro-14", "macbook-pro-16", "macbook-pro-14-proled", "macbook-pro-16-proled"])
+    func twinFansAreMirrorImages(_ name: String) throws {
+        let body = try MacBodies.load(#require(files.first { $0.lastPathComponent == "\(name).json" })).fitted(fans: 2)
+        let fans = body.parts.filter(\.kind.isFan).sorted { $0.at[0] < $1.at[0] }
+        #expect(fans.count == 2 && fans[0].at[0] == -fans[1].at[0] && fans[0].at[2] == fans[1].at[2] && fans[0].size == fans[1].size)
+        #expect(fans[0].offset == fans[1].offset.map { -$0 })
+        #expect((fans[0].clockwise ?? true) != (fans[1].clockwise ?? true))
+    }
+
+    /// Two openings in the same place are a slip in the file.
     @Test(arguments: files) func portsDoNotOverlap(_ file: URL) throws {
         // Plates have ports in them, so they only mustn't overlap each other.
         let body = try MacBodies.load(file)
@@ -222,12 +242,117 @@ private extension NotebookBase {
     }
 }
 
+/// One design for every Mac: a new body file must not need any rules of its own.
 @MainActor @Suite struct Air {
+    nonisolated private static let breathing = MacBodies.all.filter { !$0.flows.isEmpty }.map(\.name)
+
+    private typealias Breath = (body: MacBody, room: [Airflow], inside: [Airflow])
+    private static var known: [String: Breath] = [:]
+
+    private func air(of name: String) throws -> Breath {
+        if let known = Self.known[name] { return known }
+        let body = try #require(MacBodies.all.first { $0.name == name }).fitted(fans: 0), all = Airflow.bundles(in: body)
+        let breath = (body, all.filter { !$0.isInside }, all.filter(\.isInside))
+        Self.known[name] = breath
+        return breath
+    }
+
+    @Test func onlyMacsWithFansMoveAir() {
+        #expect(Self.breathing.count == MacBodies.all.count { $0.fanCount > 0 })
+    }
+
+    /// From the room into the fan, or from the fan into the room, without a gap or a jump in the streaks.
+    @Test(arguments: breathing) func strandsAreUnbroken(_ name: String) throws {
+        let (body, room, inside) = try air(of: name), count = Airflow.samples
+        #expect(room.count == body.flows.count && inside.count == room.count)
+        for ((flow, room), inside) in zip(zip(body.flows, room), inside) {
+            let (first, second) = flow.role == .intake ? (room, inside) : (inside, room)
+            #expect(first.fan == flow.fan && second.fan == flow.fan && first.strandCount == second.strandCount)
+            // Checked one by one, thousands of points take minutes.
+            var faults: [String] = []
+            for index in first.strands.indices {
+                func check(_ isRight: Bool, _ fault: String) { if !isRight { faults.append("\(flow.role) of fan \(flow.fan), strand \(index): \(fault)") } }
+                let (a, b) = (first.points[index * count + count - 1], second.points[index * count])
+                check(distance(a.place, b.place) < 0.0001 && a.reach == b.reach, "there's a gap")
+                let bends = [(a.along, first.points[index * count + count - 2].along), (b.along, second.points[index * count + 1].along)]
+                check(bends.allSatisfy { dot($0.0, $0.1) > 0.75 }, "turns sharply at the opening")
+                check(abs(a.solid - b.solid) < 0.05 && abs(a.heat - b.heat) < 0.02 && abs(a.warming - b.warming) < 0.02, "changes colour at the opening")
+                let (before, after) = (first.strands[index], second.strands[index])
+                check(abs(before.offset + before.length - after.offset) < 0.001 && before.pace == after.pace && before.joins == after.joins, "its streaks jump")
+            }
+            #expect(faults.isEmpty, "\(faults.prefix(5)) and \(faults.count) in all")
+        }
+    }
+
+    /// The camera shows every Mac about as large, so strands are as thick and as far apart on all of them.
+    @Test(arguments: breathing) func looksTheSameOnEveryMac(_ name: String) throws {
+        let (body, room, inside) = try air(of: name), size = body.radius / 230 * Meshes.mm
+        #expect((30...400).contains(room.map(\.strandCount).reduce(0, +)))
+        for flow in room + inside {
+            #expect(flow.strandCount >= 5)
+            #expect(flow.strands.enumerated().allSatisfy { index, strand in
+                let reach = flow.points[index * Airflow.samples].reach / size
+                return strand.glow > 0 ? abs(reach - Airflow.Style.glow) < 0.01 : Airflow.Style.ribbon.contains(reach)
+            })
+            // Some are there as soon as the fan turns, all of them long before full speed.
+            #expect(flow.strands.allSatisfy { (0...0.8).contains($0.joins) })
+        }
+        for (flow, room) in zip(body.flows, room) {
+            let limit = (flow.role == .intake ? Airflow.Style.arriving : Airflow.Style.leaving) * size * 1.35 + (flow.opening?.radius == nil ? 0 : body.shell.width * 0.4 * Meshes.mm)
+            let reaches = room.strands.indices.map { distance(room.points[$0 * Airflow.samples].place, room.points[($0 + 1) * Airflow.samples - 1].place) }
+            #expect(reaches.allSatisfy { $0 < limit }, "\(reaches.max() ?? 0) is further than \(limit)")
+            #expect(room.points.allSatisfy { $0.place.y > 0 }, "air under the desk")
+        }
+    }
+
+    /// Blue is the room's air and red is hot, on every Mac.
+    @Test(arguments: breathing) func colourIsTemperature(_ name: String) throws {
+        let (body, room, inside) = try air(of: name)
+        for ((flow, room), inside) in zip(zip(body.flows, room), inside) {
+            if flow.role == .intake {
+                #expect(room.points.allSatisfy { $0.heat < 0.05 && $0.warming == 0 })
+            } else {
+                // Even on a hot Mac, air that passes nothing warm is far from red.
+                let hottest = room.points.map { $0.heat + $0.warming }.max() ?? 0
+                #expect(hottest > 0.4 && hottest <= 1 && room.points.allSatisfy { $0.heat < 0.4 })
+            }
+            #expect(inside.strands.indices.allSatisfy { index in
+                let strand = inside.points[index * Airflow.samples..<(index + 1) * Airflow.samples]
+                return zip(strand, strand.dropFirst()).allSatisfy { $1.heat + $1.warming > $0.heat + $0.warming - 0.03 }
+            }, "it cools down on its way")
+        }
+        #expect(zip(body.flows, room).contains { $0.role == .exhaust && $1.points.contains { $0.heat + $0.warming > 0.9 } }, "nothing hot leaves")
+    }
+
+    @Test(arguments: breathing) func staysWithinTheCase(_ name: String) throws {
+        let (body, _, inside) = try air(of: name), shell = body.shell
+        // The nearest point of a strand marks its opening, and points are further apart on a large Mac.
+        let edge = 3 * max(body.radius / 230, 1)
+        let astray = inside.flatMap(\.points).map { $0.place / Meshes.mm }
+            .filter { abs($0.x) > shell.width / 2 + edge || abs($0.z) > shell.depth / 2 + edge || !(0...shell.height + edge).contains($0.y) }
+        #expect(astray.isEmpty, "\(astray.prefix(4)) and \(astray.count) in all")
+    }
+
+    /// Air winds into a fan the way its blades turn.
+    @Test(arguments: breathing) func windsTheWayTheFanTurns(_ name: String) throws {
+        let (body, _, inside) = try air(of: name), count = Airflow.samples
+        for (flow, inside) in zip(body.flows, inside) {
+            let fan = try #require(body.parts.first { $0.kind.isFan && $0.fan == flow.fan })
+            guard fan.kind != .axial else { continue }
+            let axis = body.orientation(of: fan).act([0, 1, 0]), middle = SIMD3(fan.at[0] + (fan.offset ?? 0), fan.at[1], fan.at[2]) * Meshes.mm
+            let turning = inside.strands.indices.map { index in
+                // Near the end where the fan is.
+                let point = inside.points[index * count + (flow.role == .intake ? count - 4 : 3)]
+                return dot(cross(point.place - middle, point.along), axis)
+            }
+            #expect(turning.allSatisfy { fan.clockwise == false ? $0 > 0 : $0 < 0 }, "\(flow.role) of fan \(flow.fan)")
+        }
+    }
+
     /// Some Macs never sleep, and their window may stay open for weeks.
     @Test func keepsFlowingSmoothly() throws {
-        let flow = try #require(MacBodies.all.flatMap(\.flows).first { $0.role == .exhaust })
         func movement(after seconds: Float) throws -> Float {
-            let air = try #require(Airflow(flow: flow, seed: 1))
+            let air = try #require(air(of: "MacBook Pro 16-inch").room.first)
             let looks = UnsafeMutableBufferPointer<SIMD2<Float>>.allocate(capacity: air.strandCount * Airflow.samples * 3)
             defer { looks.deallocate() }
             air.update(level: 0.5, warmth: 0.5, dt: seconds)
@@ -365,7 +490,7 @@ private extension NotebookBase {
                 #expect(ports.filter { $0.side == .back }.count == machine.back, "\(model)")
                 #expect(ports.filter { $0.side != .back }.count == machine.near, "\(model)")
                 #expect(body.fanCount == machine.fans, "\(model)")
-                #expect(Set(body.flows.compactMap(\.fan)).count == machine.fans, "\(model) moves air without a fan")
+                #expect(Set(body.flows.map(\.fan)).count == machine.fans, "\(model) moves air without a fan")
                 // Each flat fan in a big notebook blows through fins of its own.
                 if body.shell.cutout != nil { #expect(body.parts.filter { $0.id.hasPrefix("fins-") }.count == machine.fans, "\(model)") }
             }

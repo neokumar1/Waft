@@ -26,9 +26,7 @@ extension MacBuilder {
         defer { isAddingAbove = false }
         let first = parts.count
         let holder = Entity().placed(part.at[0], part.at[1], part.at[2])
-        let hangs = body.cover == .bottom && part.tilt == nil && part.roll == nil
-        holder.orientation = simd_quatf(angle: hangs ? .pi : (part.roll ?? 0) * .pi / 180, axis: [0, 0, 1])
-            * simd_quatf(angle: (part.tilt ?? 0) * .pi / 180, axis: [1, 0, 0])
+        holder.orientation = body.orientation(of: part)
         (isAddingAbove ? above : insides).addChild(holder)
         let w = part.size[0], h = part.size[1], d = part.size[2]
         let flip: CGFloat = isMirrored(part) ? -1 : 1
@@ -67,7 +65,7 @@ extension MacBuilder {
                 let place = position(of: fan, on: part)
                 outline = outline.subtracting(Path(ellipseIn: CGRect(x: place.x - radius, y: place.y - radius, width: radius * 2, height: radius * 2)))
                 // A notebook's fans blow straight out through the board's back edge.
-                if let outlet = fan.outlet, outlet.count == 2, fan.turn == nil {
+                if let outlet = fan.outlet, outlet.count >= 2, fan.turn == nil {
                     outline = outline.subtracting(Path(CGRect(x: place.x - CGFloat(outlet[0] / 2 + 3), y: place.y + CGFloat(outlet[1]) - 40,
                                                               width: CGFloat(outlet[0] + 6), height: CGFloat(-outlet[1]) + 40)))
                 }
@@ -94,8 +92,10 @@ extension MacBuilder {
             let isPipe = part.kind == .pipe
             let stroke = line.strokedPath(StrokeStyle(lineWidth: CGFloat(d), lineCap: isPipe ? .round : .butt, lineJoin: .round))
             let strip = Meshes.raise(stroke, height: h, chamfer: isPipe ? h * 0.42 : 0, segments: 4)
-            fix(strip, isPipe ? Look(part.tone ?? .copper) : .ribbon)
             holder.addChild(strip)
+            // It carries the chip's heat, so it warms up with it.
+            if isPipe, part.group != nil, part.tone == .black { node(strip, base: Self.blackMetal, metallic: 0.65, roughness: 0.4, strength: Self.hint) }
+            else { fix(strip, isPipe ? Look(part.tone ?? .copper) : .ribbon) }
 
         case .cans:
             var cans = Path()
@@ -127,8 +127,9 @@ extension MacBuilder {
                     : CGRect(x: CGFloat(-w / 2), y: CGFloat(offset), width: CGFloat(w), height: 0.7))
             }
             let fins = Meshes.raise(strips, height: h)
-            fix(fins, Look(part.tone ?? .copper))
             holder.addChild(fins)
+            if part.group != nil, part.tone == .black { node(fins, base: Self.blackMetal, metallic: 0.65, roughness: 0.4, strength: Self.hint) }
+            else { fix(fins, Look(part.tone ?? .copper)) }
 
         case .heatsink:
             addHeatsink(part, flip: Float(flip), to: holder) { node($0, base: $1, metallic: $2, roughness: $3, strength: $4) }
@@ -201,7 +202,7 @@ extension MacBuilder {
         }
         for index in first..<parts.count {
             parts[index].isAbove = part.above ?? false
-            parts[index].hangs = hangs
+            parts[index].hangs = body.hangs(part)
         }
     }
 
@@ -283,7 +284,9 @@ extension MacBuilder {
         }
         let isAxial = part.kind == .axial, direction: Float = part.clockwise == false ? -1 : 1
         let inlet = part.inlet ?? radius * (part.kind == .blower ? 0.52 : isAxial ? 0.94 : 0.76)
-        let rotor = Entity().placed(0, 0.7, 0)
+        // In many notebooks the blades sit off-centre, where the housing leaves less room.
+        let aside = (part.offset ?? 0) * flip, inletShape = circle(inlet).offsetBy(dx: CGFloat(aside), dy: 0)
+        let rotor = Entity().placed(aside, 0.7, 0)
         let hubRadius = isAxial ? radius * 0.42 : part.inlet.map { $0 * 0.55 } ?? radius * (part.kind == .blower ? 0.26 : 0.36)
 
         if isAxial {
@@ -296,9 +299,9 @@ extension MacBuilder {
         } else {
             // The housing is a drum with a mouth on the side that faces the heatsink.
             var shape = circle(radius)
-            if let outlet = part.outlet, outlet.count == 2 {
+            if let outlet = part.outlet, outlet.count >= 2 {
                 let reach = CGFloat(outlet[1]), width = CGFloat(outlet[0])
-                shape = shape.union(Path(CGRect(x: -width / 2, y: min(reach, 0), width: width, height: abs(reach))))
+                shape = shape.union(Path(CGRect(x: -width / 2 + CGFloat(outlet.count > 2 ? outlet[2] : 0) * CGFloat(flip), y: min(reach, 0), width: width, height: abs(reach))))
                     .applying(.init(rotationAngle: CGFloat((part.turn ?? 0) * flip) * .pi / 180))
             }
             // Deep ones are two shells that meet halfway up, with a step around the lid.
@@ -306,24 +309,24 @@ extension MacBuilder {
             fixed(shape, height: 0.5, at: 0, .housing)
             fixed(shape.subtracting(circle(radius - 1.4)), height: h - 1 - step, at: 0, chamfer: step > 0 ? 0.6 : 0, .housing)
             let lid = step > 0 ? shape.subtracting(shape.strokedPath(StrokeStyle(lineWidth: 4, lineJoin: .round))) : shape
-            fixed(lid.subtracting(circle(inlet)), height: 0.7 + step, at: h - 0.7 - step, chamfer: step > 0 ? 0.9 : 0.25, .housing)
+            fixed(lid.subtracting(inletShape), height: 0.7 + step, at: h - 0.7 - step, chamfer: step > 0 ? 0.9 : 0.25, .housing)
             if step > 0 { fixed(shape.strokedPath(StrokeStyle(lineWidth: 0.35)), height: 0.5, at: h / 2, .seam) }
             // The rolled lip around the inlet catches the light.
-            fixed(circle(inlet + 0.9).subtracting(circle(inlet)), height: 0.35, at: h, chamfer: 0.12, .lip)
+            fixed(circle(inlet + 0.9).offsetBy(dx: CGFloat(aside), dy: 0).subtracting(inletShape), height: 0.35, at: h, chamfer: 0.12, .lip)
         }
 
         let hub = ModelEntity(mesh: .generateCylinder(height: (h - 1.4) * Meshes.mm, radius: hubRadius * Meshes.mm),
                               materials: [Materials.surface([0.10, 0.10, 0.11], metallic: 0.4, roughness: 0.3)])
         rotor.addChild(hub.placed(0, (h - 1.4) / 2, 0))
         let mesh = isAxial ? Meshes.propeller(radius: inlet - 1.5, hub: hubRadius, height: h - 5, blades: 7)
-            : Meshes.impeller(radius: radius - 2.6, hub: hubRadius, height: h - 2.4, blades: Self.blades, direction: direction)
+            : Meshes.impeller(radius: radius - 2.6 - abs(aside), hub: hubRadius, height: h - 2.4, blades: Self.blades, direction: direction)
         if let mesh {
             let shade: SIMD3<Double> = isAxial ? [0.10, 0.103, 0.11] : [0.30, 0.31, 0.33]
             rotor.addChild(ModelEntity(mesh: mesh, materials: [Materials.surface(shade, metallic: 0.5, roughness: 0.38)]).placed(0, isAxial ? 3 : 0, 0))
         }
         holder.addChild(rotor)
         let blur = ModelEntity(mesh: .generateCylinder(height: 0.2 * Meshes.mm, radius: (inlet - 0.4) * Meshes.mm), materials: [])
-        holder.addChild(blur.placed(0, h - 0.9, 0))
+        holder.addChild(blur.placed(aside, h - 0.9, 0))
         fans.append(FanNode(index: index, direction: direction, rotor: rotor, blur: blur))
         parts.append(PartNode(id: part.id, label: part.label ?? "Fan", group: nil, fan: index, entity: Entity(), bounds: bounds, base: .zero))
     }

@@ -278,7 +278,6 @@ final class AirPass {
         struct Light { float4 sum [[color(0)]]; };
 
         constant int samples = \(Airflow.samples);
-        constant float wavelength = \(Airflow.wavelength);
         /// RealityKit mixes light in the colours of Display P3. These are the columns that turn sRGB into those.
         constant float3x3 wide = float3x3(float3(0.8225, 0.0332, 0.0171), float3(0.1774, 0.9669, 0.0724), float3(0, 0, 0.9108));
 
@@ -300,7 +299,7 @@ final class AirPass {
 
             const float present = smoothstep(0, 1, (breath.level + 0.12 - strand.joins) / 0.2) * smoothstep(0, 1, breath.level / 0.06)
                 * (0.72 + 0.28 * breath.level) * breath.opacity;
-            const float wave = fract(float(step) * strand.length / wavelength / float(samples - 1) + strand.offset - fract(breath.cycles * strand.pace));
+            const float wave = fract(float(step) * strand.length / float(samples - 1) + strand.offset - fract(breath.cycles * strand.pace));
             const float streak = strand.glow > 0 ? 0.7 : smoothstep(0, 1, wave / 0.7) * smoothstep(0, 1, (1 - wave) / 0.3);
 
             Ribbon out;

@@ -105,7 +105,7 @@ import WaftCore
     /// The air must keep flowing at the same pace for weeks, without a jump.
     @Test func airNeverJumps() throws {
         let body = try #require(MacBodies.body(model: "MacBookPro18,2", marketingName: ""))
-        let air = try #require(Airflow(flow: body.flows[0], seed: 1))
+        let air = try #require(Airflow.bundles(in: body).first)
         #expect(air.strands.allSatisfy { ($0.pace * 256).rounded() == $0.pace * 256 })
         air.update(level: 1, warmth: 0, dt: 0.1)
         let step = air.breath.cycles

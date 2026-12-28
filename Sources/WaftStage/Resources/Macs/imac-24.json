@@ -47,15 +47,9 @@
     { "id": "ribbon-power", "kind": "cable", "at": [0, 0, 3.1], "size": [20, 0.5, 15], "path": [[-262, 143], [-90, 143], [-62, 143], [-50, 134]], "tilt": -90 }
   ],
   "flows": [
-    { "role": "intake", "shape": "slot", "fan": 0, "width": 1, "height": 5, "reach": 62, "splay": 0.35, "out": [0, -1, 0.1], "path": [[-206, 86.2, 0], [-146, 86.2, 0]] },
-    { "role": "intake", "shape": "stream", "fan": 0, "width": 4, "height": 30, "path": [[-186, 88, -1], [-184, 98, -2], [-175, 109, -3.4], [-162, 112.5, -3.6]] },
-    { "role": "intake", "shape": "swirl", "fan": 0, "width": 1, "height": 1.4, "radius": 21, "inner": 8, "out": [0, 0, -1], "path": [[-158, 112, -2.8]] },
-    { "role": "exhaust", "shape": "stream", "fan": 0, "width": 3, "height": 32, "path": [[-148, 112, -1], [-119, 112, -2.4], [-84, 110, -2.6], [-62, 102, -2], [-56, 88, -1]] },
-    { "role": "exhaust", "shape": "slot", "fan": 0, "width": 1, "height": 5, "reach": 74, "splay": 0.3, "out": [0, -1, -0.12], "path": [[-98, 86.2, 0], [-14, 86.2, 0]] },
-    { "role": "intake", "shape": "slot", "fan": 1, "width": 1, "height": 5, "reach": 62, "splay": 0.35, "out": [0, -1, 0.1], "path": [[112, 86.2, 0], [172, 86.2, 0]] },
-    { "role": "intake", "shape": "stream", "fan": 1, "width": 4, "height": 30, "path": [[153, 88, -1], [151, 98, -2], [142, 109, -3.4], [129, 112.5, -3.6]] },
-    { "role": "intake", "shape": "swirl", "fan": 1, "width": 1, "height": 1.4, "radius": 21, "inner": 8, "out": [0, 0, -1], "path": [[125, 112, -2.8]] },
-    { "role": "exhaust", "shape": "stream", "fan": 1, "width": 3, "height": 32, "path": [[115, 112, -1], [87, 112, -2.4], [58, 110, -2.6], [42, 102, -2], [38, 88, -1]] },
-    { "role": "exhaust", "shape": "slot", "fan": 1, "width": 1, "height": 5, "reach": 74, "splay": 0.3, "out": [0, -1, -0.12], "path": [[-2, 86.2, 0], [82, 86.2, 0]] }
+    { "role": "intake", "fan": 0, "out": [0, -1, 0.1], "path": [{"from": [-206, 86.2, 0], "to": [-146, 86.2, 0], "height": 4}, {"from": [-200, 92, -3.4], "to": [-150, 92, -3.4]}] },
+    { "role": "exhaust", "fan": 0, "out": [0, -1, -0.12], "path": [{"from": [-130, 97, -3.4], "to": [-130, 127, -3.4]}, {"from": [-106, 97, -3.4], "to": [-60, 119, -3.4]}, {"from": [-98, 86.2, 0], "to": [-14, 86.2, 0], "height": 4}] },
+    { "role": "intake", "fan": 1, "out": [0, -1, 0.1], "path": [{"from": [172, 86.2, 0], "to": [112, 86.2, 0], "height": 4}, {"from": [166, 92, -3.4], "to": [118, 92, -3.4]}] },
+    { "role": "exhaust", "fan": 1, "out": [0, -1, -0.12], "path": [{"from": [97, 97, -3.4], "to": [97, 127, -3.4]}, {"from": [84, 97, -3.4], "to": [40, 119, -3.4]}, {"from": [82, 86.2, 0], "to": [-2, 86.2, 0], "height": 4}] }
   ]
 }

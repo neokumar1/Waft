@@ -94,8 +94,7 @@ public final class MacStage {
 
         let shell = body.shell
         let isLaptop = body.kind == .laptop
-        let height = isLaptop ? shell.depth * 0.62 : shell.height
-        let radius = sqrt(shell.width * shell.width + shell.depth * shell.depth + height * height) / 2 * Meshes.mm
+        let radius = body.radius * Meshes.mm
         let degrees = Float.pi / 180
         let fit = radius / tan(CameraRig.fieldOfView * degrees / 2)
         // Bounding spheres overstate flat and tall shapes, so frame each kind by eye.
@@ -114,7 +113,7 @@ public final class MacStage {
         }
         rig = CameraRig(
             home: .init(yaw: body.outside.yaw * degrees, pitch: body.outside.pitch * degrees, distance: fit * outside,
-                        target: SIMD3(0, height * (isLaptop ? 0.30 : 0.38), isLaptop ? -shell.depth * 0.12 : 0) * Meshes.mm),
+                        target: SIMD3(0, body.height * (isLaptop ? 0.30 : 0.38), isLaptop ? -shell.depth * 0.12 : 0) * Meshes.mm),
             inside: .init(yaw: body.inside.yaw * degrees, pitch: body.inside.pitch * degrees, distance: fit * inside,
                           target: Self.interiorCenter(body)), lowest: lowest)
 
@@ -127,16 +126,7 @@ public final class MacStage {
         } else {
             heat = nil
         }
-        let thickness: Float = switch body.kind {
-        case .laptop: 1
-        case .box: shell.width < 150 ? 0.8 : 1
-        case .display: 1.5
-        case .tower: 2.2
-        }
-        air = Air(body.flows.enumerated().filter { ($0.element.fan ?? 0) < fanCount }.compactMap { index, flow in
-            let clockwise = body.parts.first { $0.fan == flow.fan && $0.fan != nil }?.clockwise ?? true
-            return Airflow(flow: flow, clockwise: clockwise, scale: thickness, seed: UInt64(index + 1))
-        })
+        air = Air(Airflow.bundles(in: body))
 
         if let air {
             // Everything there is to see while the case is closed. Not all of it opens: an iMac's front and frame stay.
@@ -326,7 +316,7 @@ public final class MacStage {
         let exhaust = 30 + (chip - 30) * (0.62 + 0.3 * load)
         let warmth = Float(min(max((exhaust - 34) / 44, 0), 1))
         for airflow in air.flows {
-            guard let fan = reading.fans.first(where: { $0.id == airflow.flow.fan ?? 0 }) else { continue }
+            guard let fan = reading.fans.first(where: { $0.id == airflow.fan }) else { continue }
             let level = min((shownRPM[fan.id] ?? 0) / Float(max(fan.maximum, 1)), 1)
             // Nothing inside can be seen while the case is solid.
             airflow.update(level: airflow.isInside && rig.openness == 0 ? 0 : level, warmth: warmth, opacity: airflow.isInside ? 1 - 0.85 * veil : 1,

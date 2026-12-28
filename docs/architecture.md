@@ -56,6 +56,15 @@ A root helper that sets fan speeds must not take orders from just anyone. Usuall
 
 Each Mac is a JSON file of measurements: the case, ports, vents, parts and the paths air takes. `MacBuilder` turns it into shapes, so correcting a vent means changing a number. There are no 3D files, and no artwork by Apple.
 
+**Air looks and behaves the same on every Mac.** A body file only says where it goes. `Airflow` decides the rest:
+
+- Every strand is one unbroken line. Cool air comes in through an opening, crosses the parts and winds into the fan the way its blades turn. Warm air unwinds, crosses the fins and leaves nearly straight.
+- Colour is only ever temperature: blue for the room's air, violet once it's warm, red when it's hot.
+- The number of strands and their pace are only ever the fan's speed.
+- Thickness, spacing and reach are measured against the Mac, so they look alike on a Mac mini and a Mac Pro. None has more than 400 strands.
+
+The insides of the MacBook Pros were measured on Apple's own films of them, on the X-ray in [iFixit's teardown](https://www.ifixit.com/News/54122/macbook-pro-2021-teardown) and on Apple's [exploded view](https://support.apple.com/en-us/100550). Pictures from below show left and right swapped. The 14 and 16-inch models are laid out alike, but one is not the other stretched: the larger one has larger fans in a slightly different place. Their ports were measured on Apple's side views ([14-inch](https://support.apple.com/en-us/111901), [16-inch](https://support.apple.com/en-us/111902)).
+
 - **While the camera rests, only the air is drawn.** RealityKit would draw the whole Mac again for every frame, just to move a few strands. `AirPass` keeps the finished picture of the Mac and a map of how far away each point is, and the graphics chip draws the strands over it by itself. That takes less than half the processor time and about a third of the energy. RealityKit takes over again as soon as you turn the Mac or open the case, and a test holds the two to the same look.
 - **RealityKit draws into a plain Metal view** through `RealityRenderer`, so the app and `make renders` share the same code.
 - **All the air is one mesh.** RealityKit does some bookkeeping for each mesh that changes, and that cost far more than working out the air.
@@ -85,9 +94,9 @@ macOS can't run anything when an installer's window closes. So Waft offers to th
 
 ## Tests
 
-`make test` runs about 160 tests, written with Swift Testing. Besides the fan rules, they check that:
+`make test` runs about 200 tests, written with Swift Testing. Besides the fan rules, they check that:
 
-- every Mac's air starts and ends at a vent, and nothing sticks out of its case
+- every Mac's air starts and ends at a vent, follows the same rules on all of them, and nothing sticks out of its case
 - every control has a name that VoiceOver can speak, by using the app through macOS's accessibility interface
 - a problem report never holds a name, a path or a serial number
 - the script that installs the helper refuses files it shouldn't trust
