@@ -21,11 +21,24 @@ import WaftCore
         }
 
         func sign(_ program: URL, as name: String = HelperInfo.label) throws {
+            // Before macOS 27, codesign only finds a certificate in a keychain that macOS searches by itself.
+            if #unavailable(macOS 27) {
+                let usual = try ReplacingTheHelper.run("/usr/bin/security", "list-keychains", "-d", "user").matches(of: /"(.+)"/).map { String($0.1) }
+                try ReplacingTheHelper.run("/usr/bin/security", ["list-keychains", "-d", "user", "-s"] + usual + [keychain])
+                defer { _ = try? ReplacingTheHelper.run("/usr/bin/security", ["list-keychains", "-d", "user", "-s"] + usual) }
+                try signNow(program, as: name)
+            } else {
+                try signNow(program, as: name)
+            }
+        }
+
+        private func signNow(_ program: URL, as name: String) throws {
             try ReplacingTheHelper.run("/usr/bin/codesign", "--force", "--timestamp=none", "--options", "runtime", "--identifier", name, "--keychain", keychain, "--sign", "Waft", program.path)
         }
     }
 
-    @discardableResult private static func run(_ program: String, _ arguments: String...) throws -> String {
+    @discardableResult private static func run(_ program: String, _ arguments: String...) throws -> String { try run(program, arguments) }
+    @discardableResult private static func run(_ program: String, _ arguments: [String]) throws -> String {
         let process = Process(), output = Pipe()
         process.executableURL = URL(filePath: program)
         process.arguments = arguments
