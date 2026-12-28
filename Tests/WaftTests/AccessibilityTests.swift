@@ -51,8 +51,12 @@ import WaftStage
     /// one running the tests, which would end early and look as if they had all passed.
     private func perform(_ action: String, on stop: Stop) {
         nonisolated(unsafe) let element = stop.element
-        RunLoop.main.perform { AXUIElementPerformAction(element, action as CFString) }
-        turnRunLoop()
+        nonisolated(unsafe) var isDone = false
+        RunLoop.main.perform {
+            AXUIElementPerformAction(element, action as CFString)
+            isDone = true
+        }
+        while !isDone { turnRunLoop() }
     }
 
     /// Without a running app, the system has nobody to ask.
