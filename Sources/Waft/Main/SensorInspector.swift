@@ -21,7 +21,6 @@ struct SensorInspector: View {
     @State private var hover = DetailHover()
 
     var body: some View {
-        @Bindable var preferences = model.preferences
         let visible = Dictionary(grouping: model.visibleSensors, by: \.group)
         // A `List` takes three frames to build, just when the sidebar should start to move.
         ScrollView {
@@ -37,10 +36,6 @@ struct SensorInspector: View {
                         }
                         ForEach(sensors) { SensorRow(sensor: $0) }
                     }
-                }
-                // Not before the readings it adds to.
-                if !visible.isEmpty {
-                    Toggle("Show unidentified sensors", isOn: $preferences.showsAllSensors).toggleStyle(.checkbox).padding(.top, 8)
                 }
             }
             .padding(.horizontal, 18)

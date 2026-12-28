@@ -66,7 +66,6 @@ final class Preferences {
     var fansLinked: Bool { didSet { defaults.set(fansLinked, forKey: "fansLinked") } }
     /// Whether the main window has its sidebar open.
     var showsTemperatures: Bool { didSet { defaults.set(showsTemperatures, forKey: "showsTemperatures") } }
-    var showsAllSensors: Bool { didSet { defaults.set(showsAllSensors, forKey: "showsAllSensors") } }
     /// Whether the first steps have been shown.
     var isWelcomed: Bool { didSet { defaults.set(isWelcomed, forKey: "isWelcomed") } }
     /// The version of Waft whose installer has been dealt with.
@@ -107,7 +106,6 @@ final class Preferences {
         systemOnBattery = defaults.bool(forKey: "systemOnBattery")
         fansLinked = defaults.bool(forKey: "fansLinked")
         showsTemperatures = defaults.bool(forKey: "showsTemperatures")
-        showsAllSensors = defaults.bool(forKey: "showsAllSensors")
         smartWasOn = defaults.bool(forKey: "smartWasOn")
         checksForUpdates = defaults.bool(forKey: "checksForUpdates")
         lastUpdateCheck = defaults.object(forKey: "lastUpdateCheck") as? Date ?? .distantPast

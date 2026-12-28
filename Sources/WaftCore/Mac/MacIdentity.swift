@@ -33,12 +33,6 @@ public struct MacIdentity: Codable, Equatable, Sendable {
         self.colorCode = colorCode
     }
 
-    public var chipGeneration: Int? { Self.generation(ofChip: chip) }
-
-    public var year: Int? {
-        marketingName.firstMatch(of: /\b(20\d\d)\b/).flatMap { Int($0.1) }
-    }
-
     /// Codes CoreTypes may know this Mac by, most specific first.
     public var deviceModelCodes: [String] {
         (colorCode.map { ["\(modelIdentifier)@ECOLOR=\($0)"] } ?? []) + [modelIdentifier]

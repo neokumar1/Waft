@@ -65,7 +65,6 @@ final class StageModel {
         stage = new
         shownWallpaper = picture
         hasFailed = new == nil
-        Opening.mark("built")
     }
 
     /// The 3D Mac can be seen from now on, in the same place as the picture.
@@ -88,7 +87,6 @@ final class StageModel {
                   let image = try? await stage.openingPicture(width: Int(room.size.width * scale), height: Int(room.size.height * scale)) else { return }
             saved[isDark] = scene
             try? await Poster(scene: scene, image: image).save(to: Poster.file(isDark: isDark))
-            Opening.mark("saved")
         }
     }
 

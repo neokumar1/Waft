@@ -148,15 +148,14 @@ final class AppModel {
     /// Whether to say so before touching the fans. Once per model is enough.
     var needsNotice: Bool { isUnconfirmed && preferences.acceptedModel != mac?.modelIdentifier }
     var visibleSensors: [Sensor] { watchedSensors.filter { awake.contains($0.key) } }
-    /// Everything with a name or a say in the fans. The rest only when someone wants to see it.
-    private var watchedSensors: [Sensor] { sensors.filter { $0.isNamed || $0.group != .other || preferences.showsAllSensors } }
+    /// Everything with a name or a say in the fans. Nobody can do anything with the rest.
+    private var watchedSensors: [Sensor] { sensors.filter { $0.isNamed || $0.group != .other } }
 
     func start(opensWindow: Bool = true) {
         guard loop == nil else { return }
         if Handover.isExpected, let handover = Handover.take() { resume(handover) } else { events.note(.opened) }
         if opensWindow { poster = Poster(file: Poster.file(isDark: NSApp.effectiveAppearance.isDark)) }
         if let mac = poster?.scene.mac { show(mac) }
-        Opening.mark("started")
         Task { await checkForUpdatesDaily() }
         Task { await lookForCrash() }
         loop = Task {
@@ -164,7 +163,6 @@ final class AppModel {
             let (mac, sensors) = DebugState.shown(found.0, found.1)
             self.sensors = sensors
             if mac != self.mac { show(mac) }
-            Opening.mark("identified")
             await helper.refresh()
             if mac.fanCount > 0 { events.note(.helper(helper.state)) }
             // It may be busy with the fans for half a minute, and nothing here needs its answer.
@@ -234,10 +232,7 @@ final class AppModel {
         if manualLevels.count != fans.count { manualLevels = fans.map(\.level) }
         updateMenuBar()
         alerts.update(temperature: hottestCore, preferences: preferences)
-        if !isReady {
-            isReady = true
-            Opening.mark("ready")
-        }
+        if !isReady { isReady = true }
         await sendFanRequest()
     }
 

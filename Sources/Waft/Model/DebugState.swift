@@ -44,29 +44,6 @@ import WaftStage
     private static var level: Double?
 
     /// Turns the Mac, looks inside, runs the fans at full speed and goes back to where it began.
-    /// Everything that moves, two seconds each and always the same, for filming.
-    static func move(_ stage: StageModel, toggleSidebar: () -> Void) async {
-        func wait(_ seconds: Double) async { try? await Task.sleep(for: .seconds(seconds)) }
-        await wait(2)
-        while !Task.isCancelled {
-            stage.toggleInside()
-            await wait(2)
-            toggleSidebar()
-            await wait(2)
-            stage.focus(on: stage.stage?.partID(for: .cpu))
-            await wait(2)
-            toggleSidebar()
-            await wait(2)
-            stage.reset()
-            await wait(2)
-            // Changing one's mind on the way in.
-            stage.toggleInside()
-            await wait(0.25)
-            stage.toggleInside()
-            await wait(1.75)
-        }
-    }
-
     static func tour(_ model: AppModel, _ stage: StageModel) async {
         func wait(_ seconds: Double) async { try? await Task.sleep(for: .seconds(seconds)) }
         func turn(_ dx: Float, _ dy: Float, over seconds: Double) async {
@@ -127,7 +104,6 @@ import WaftStage
     static let variant = ""
     static func shown(_ mac: MacIdentity, _ sensors: [Sensor]) -> (MacIdentity, [Sensor]) { (mac, sensors) }
     static func shown(_ fans: [Fan]) -> [Fan] { fans }
-    static func move(_ stage: StageModel, toggleSidebar: () -> Void) async {}
     static func tour(_ model: AppModel, _ stage: StageModel) async {}
     static func switchModes(_ model: AppModel) async {}
     #endif

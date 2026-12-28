@@ -96,13 +96,11 @@ struct MainView: View {
             guard !Task.isCancelled else { return }
             if stage.hasFailed { model.events.note(.noStage) }
             if DebugState.shows("inside") { stage.toggleInside() }
-            if DebugState.shows("moves") { await DebugState.move(stage) { showsSidebar.wrappedValue.toggle() } }
             if DebugState.shows("tour") { await DebugState.tour(model, stage) }
             if DebugState.shows("switch") { await DebugState.switchModes(model) }
         }
         .onChange(of: room, initial: true) { stage.fit(room) }
         .onAppear {
-            Opening.mark("window")
             stage.prepare(with: model.takePoster())
             stage.isAsOpened = { model.mode == (model.preferences.smartWasOn ? .smart : .system) && model.invitation == nil && !model.isWelcoming }
             model.viewerAppeared()

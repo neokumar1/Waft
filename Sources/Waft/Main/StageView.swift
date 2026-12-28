@@ -222,7 +222,6 @@ final class StageNSView: NSView {
         isRendering = false
         guard !hasDrawn else { return }
         hasDrawn = true
-        Opening.mark("drawn")
         model.didDraw()
         guard let poster else { return }
         CATransaction.begin()

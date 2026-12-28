@@ -77,7 +77,7 @@ Look at teardowns and Apple's pictures as much as you like, but don't add them t
 
 ## Name a sensor
 
-Sensor names are in [`SensorCatalog.swift`](Sources/WaftCore/SMC/SensorCatalog.swift). Waft says “Performance Core 1” only on chips with exactly one sensor for each core, and “Performance Core Sensor 1” on the others. Add a name only if you can say how you know it, such as a reading that rises when one part is busy. Otherwise leave it out, and Waft lists the sensor as unidentified.
+Sensor names are in [`SensorCatalog.swift`](Sources/WaftCore/SMC/SensorCatalog.swift). Waft says “Performance Core 1” only on chips with exactly one sensor for each core, and “Performance Core Sensor 1” on the others. Add a name only if you can say how you know it, such as a reading that rises when one part is busy. Otherwise leave it out.
 
 ## Two rules
 

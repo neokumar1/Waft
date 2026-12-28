@@ -16,12 +16,7 @@ GitHub then runs the tests, builds `Waft.dmg` with its checksum, and makes a **d
 
 ## The icon
 
-`scripts/make-icon.swift` draws `Support/AppIcon.icns`, and `Support/AppIcon.icon` holds the layers for the light, dark, clear and tinted looks. `make icon` turns those layers into `Support/Assets.car`:
-
-- **With Xcode** it uses Apple's own tool. So does the Icon run under Actions, which also makes a picture of every look.
-- **Without Xcode** it uses `scripts/compile-icon.m`, which relies on an undocumented part of macOS. Look at the result before you commit it.
-
-Commit `Support/Assets.car` afterwards. If it's missing, Waft uses the simple icon everywhere.
+`Support/AppIcon.icon` holds the layers for the light, dark, clear and tinted looks. `make icon` turns them into `Support/Assets.car` with Xcode. Without Xcode, change the layers and push: the Icon run under Actions does the same, with a picture of every look. Download its result, look at the pictures, and copy `Assets.car` to `Support`.
 
 ## With a paid Apple developer account
 

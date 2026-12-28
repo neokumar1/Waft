@@ -22,9 +22,8 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Library/Helpers" "$app/Contents/Re
 cp Support/Info.plist "$app/Contents/Info.plist"
 # A Waft you're working on keeps its own settings, apart from the one you use.
 [[ $config != debug ]] || plutil -replace CFBundleIdentifier -string dev.waft.Waft.debug "$app/Contents/Info.plist"
-cp Support/AppIcon.icns "$app/Contents/Resources/"
-# The same icon with its dark, clear and tinted looks. See scripts/icon.sh.
-[[ ! -f Support/Assets.car ]] || cp Support/Assets.car "$app/Contents/Resources/"
+# The icon and its dark, clear and tinted looks. See scripts/icon.sh.
+cp Support/Assets.car "$app/Contents/Resources/"
 cp "$products/Waft" "$app/Contents/MacOS/Waft"
 cp "$products/WaftHelper" "$app/Contents/Library/Helpers/WaftHelper"
 cp -R "$products/Waft_WaftStage.bundle" "$app/Contents/Resources/"
