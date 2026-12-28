@@ -69,16 +69,16 @@ public struct MacBody: Codable, Sendable, Identifiable {
     }
 
     public struct Port: Codable, Sendable, Varying {
-        public enum Side: String, Codable, Sendable { case left, right, front, back, bottom }
+        public enum Side: String, Codable, Sendable { case left, right, front, back, top, bottom }
         public enum Plug: String, Codable, Sendable {
-            case usbC = "usb-c", usbA = "usb-a", hdmi, ethernet, power, audio, vent
-            /// Not holes: a round button, a status light, and plates that ports sit in.
+            case usbC = "usb-c", usbA = "usb-a", hdmi, ethernet, power, mains, audio, vent
+            /// Not holes: a round button, a status light, a panel that ports sit in, and the cover of a card slot.
             case button, light, panel, bracket
         }
         public var side: Side
         /// Only needed where the size doesn't give it away.
         public var plug: Plug?
-        /// Distance along the side from its centre, and height above the desk. On the bottom,
+        /// Distance along the side from its centre, and height above the desk. On the top and the bottom,
         /// distance to the right and to the front.
         public var at: Float
         public var y: Float

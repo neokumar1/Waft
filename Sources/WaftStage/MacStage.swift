@@ -121,7 +121,9 @@ public final class MacStage {
         if fanCount == 0, let texture = Textures.halo {
             let plane = ModelEntity(mesh: .generatePlane(width: shell.width * 0.9 * Meshes.mm, depth: shell.depth * 0.9 * Meshes.mm),
                                     materials: [MacBuilder.decal(texture, opacity: 0)])
-            builder.root.addChild(plane.placed(0, (isLaptop ? NotebookBase(shell).top : shell.height) + 0.3, -shell.depth * 0.2))
+            // It starts at the chip, but not so far to the side that it leaves the case.
+            let chip = body.parts.first { $0.kind == .chip }?.at[0] ?? 0
+            builder.root.addChild(plane.placed(chip * 0.7, (isLaptop ? NotebookBase(shell).top : shell.height) + 0.3, -shell.depth * 0.2))
             heat = plane
         } else {
             heat = nil
@@ -329,7 +331,7 @@ public final class MacStage {
     private func warmCase(open: Float) {
         guard let heat, let texture = Textures.halo else { return }
         let chip = max(reading.temperatures[.cpu] ?? 30, reading.temperatures[.gpu] ?? 30)
-        let strength = Float(min(max((chip - 35) / 60, 0), 1)) * 0.36 * (1 - open)
+        let strength = Float(min(max((chip - 35) / 60, 0), 1)) * (0.36 + 0.10 * open)
         if let shownHeat, abs(shownHeat.0 - chip) < 0.5, abs(shownHeat.1 - strength) < 0.01 { return }
         shownHeat = (chip, strength)
         var material = MacBuilder.decal(texture, opacity: strength)

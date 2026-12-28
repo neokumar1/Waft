@@ -175,14 +175,14 @@ private let crashFile = Data("""
             let mac = MacIdentity(computerName: "Mac", marketingName: name, modelIdentifier: identifier, chip: "M4", cpuCores: 10, gpuCores: 10, memoryGB: 16, fanCount: 1, colorCode: nil)
             return AppModel(preferences: Preferences(defaults: defaults), mac: mac, body: MacBodies.body(model: identifier, marketingName: name))
         }
-        #expect(!model("MacBookPro18,2", "MacBook Pro (16-inch, 2021)").needsNotice)
+        #expect(!model("MacBookPro18,2", "MacBook Pro (16-inch, 2021)").needsNotice && !model("Mac16,10", "Mac mini (2024)").needsNotice)
         #expect(model("Mac99,1", "MacBook Pro (99-inch, 2040)").needsNotice)
-        let mini = model("Mac16,10", "Mac mini (2024)")
+        let mini = model("Mac16,11", "Mac mini (2024)")
         #expect(mini.needsNotice)
         mini.select(.max)
         #expect(mini.isShowingFanPrompt && mini.mode == .system)
-        mini.preferences.acceptedModel = "Mac16,10"
-        #expect(!mini.needsNotice && !model("Mac16,10", "Mac mini (2024)").needsNotice)
+        mini.preferences.acceptedModel = "Mac16,11"
+        #expect(!mini.needsNotice && !model("Mac16,11", "Mac mini (2024)").needsNotice)
         // Moving to another Mac with the same settings asks again.
         #expect(model("Mac16,9", "Mac Studio (2025)").needsNotice)
     }

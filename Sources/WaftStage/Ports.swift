@@ -16,12 +16,12 @@ extension MacBody.Port {
 /// Ports, vents and buttons, with the part of each that you'd see looking in.
 extension MacBuilder {
     private enum Finishing: CaseIterable {
-        case panel, plate, hole, rim, tongue, mark, pin, lamp
+        case panel, frame, hole, rim, tongue, mark, pin, lamp
 
         @MainActor func material(_ finish: Finish) -> any RealityKit.Material {
             switch self {
             case .panel: Materials.surface([0.075, 0.075, 0.08], roughness: 0.42)
-            case .plate: Materials.surface([0.30, 0.30, 0.31], metallic: 0.85, roughness: 0.42)
+            case .frame: Materials.surface([0.62, 0.62, 0.63], metallic: 0.2, roughness: 0.4)
             case .hole: Materials.opening
             case .rim: Materials.surface([0.13, 0.13, 0.135], roughness: 0.45)
             case .tongue: Materials.surface([0.24, 0.24, 0.25], roughness: 0.5)
@@ -35,7 +35,7 @@ extension MacBuilder {
         var rise: Float {
             switch self {
             case .panel: 0.05
-            case .plate: 0.10
+            case .frame: 0.10
             case .hole: 0.16
             case .rim, .tongue, .mark, .lamp: 0.24
             case .pin: 0.30
@@ -48,7 +48,7 @@ extension MacBuilder {
         // A notebook's ports are in the half that stays. Everywhere else they're cut into the part that turns to glass.
         let parent = body.kind == .laptop ? root : cover
         for port in body.ports {
-            if port.plug == .panel {
+            if port.plug == .panel, body.kind == .box {
                 let panel = wrapped(port)
                 parent.addChild(panel)
                 pieces[.panel, default: []].append(panel)
@@ -85,9 +85,10 @@ extension MacBuilder {
         case .right: .pi / 2
         case .back: .pi
         case .left: -.pi / 2
-        case .bottom: 0
+        case .top, .bottom: 0
         }
         if port.side == .bottom { return ([port.at, (shell.foot ?? 3) + 1.2, port.y], 0, .pi / 2) }
+        if port.side == .top { return ([port.at, body.kind == .tower ? shell.height - Self.handles : shell.height, port.y], 0, -.pi / 2) }
         if body.kind == .laptop {
             // A notebook's base curves in underneath, and its lowest openings follow it.
             let (inset, lean) = NotebookBase(shell).side(at: port.y)
@@ -172,6 +173,14 @@ extension MacBuilder {
                     (.pin, lobes.reduce(into: Path()) { $0.addPath(dot($1.0, $1.1, 1.1)) })]
         case .power:
             return [(.hole, rect(0, 0, w, h, h / 2)), (.pin, [-1, 1].reduce(into: Path()) { $0.addPath(dot($1 * w * 0.21, 0, h * 0.10)) })]
+        case .mains:
+            // A socket for a thick cable, with two corners cut off and three flat pins.
+            var socket = Path()
+            socket.addLines([CGPoint(x: -w / 2, y: -h / 2), CGPoint(x: w / 2, y: -h / 2), CGPoint(x: w / 2, y: h * 0.18), CGPoint(x: w * 0.30, y: h / 2),
+                             CGPoint(x: -w * 0.30, y: h / 2), CGPoint(x: -w / 2, y: h * 0.18)])
+            socket.closeSubpath()
+            let pins = [(-w * 0.27, -h * 0.02), (w * 0.27, -h * 0.02), (0, h * 0.20)].reduce(into: Path()) { $0.addPath(rect($1.0, $1.1, 1.8, 3.6)) }
+            return [(.rim, rect(0, 0, w + 11, h + 9, 3).subtracting(rect(0, 0, w + 10, h + 8, 2.5))), (.hole, socket), (.pin, pins)]
         case .audio:
             return [(.hole, dot(0, 0, w / 2)), (.tongue, dot(0, 0, w * 0.40).subtracting(dot(0, 0, w * 0.32)))]
         case .vent:
@@ -188,9 +197,9 @@ extension MacBuilder {
         case .light:
             return [(.lamp, dot(0, 0, w / 2))]
         case .bracket:
-            return [(.plate, rect(0, 0, w, h, 1))]
+            return [(.rim, rect(0, 0, w, h, 2).subtracting(rect(0, 0, w - 1.6, h - 1.6, 1.4)))]
         case .panel:
-            return []
+            return [(.panel, rect(0, 0, w, h, 8)), (.frame, rect(0, 0, w, h, 8).subtracting(rect(0, 0, w - 5, h - 5, 5.5)))]
         case nil:
             return [(.hole, rect(0, 0, w, h, short * (long < 20 ? 0.5 : 0.3)))]
         }

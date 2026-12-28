@@ -237,34 +237,40 @@ enum Textures {
         })
     }
 
-    /// The Mac Pro's front and back: round hollows in upright rows, each with three openings.
+    /// The Mac Pro's front and back: rows of eight and seven round hollows, each open where it meets the ones behind it.
     /// Only shadows, so the metal behind still catches the light.
-    static func lattice(width: Float, height: Float) -> TextureResource? {
-        let scale: CGFloat = 5, pitch: CGFloat = 22.4, radius: CGFloat = 9.7
+    static func lattice(width: Float, height: Float, gap: CGRect?) -> TextureResource? {
+        let scale: CGFloat = 5, pitch: CGFloat = 22.9, step = pitch * 0.866, radius: CGFloat = 9.85, rows = 21
         return texture(draw(Int(CGFloat(width) * scale), Int(CGFloat(height) * scale)) { context in
             context.scaleBy(x: scale, y: scale)
-            let rows = Int((CGFloat(height) - pitch) / pitch), columns = Int((CGFloat(width) - pitch * 0.2) / (pitch * 0.866))
-            let left = (CGFloat(width) - CGFloat(columns - 1) * pitch * 0.866) / 2, low = (CGFloat(height) - (CGFloat(rows) - 0.5) * pitch) / 2
-            let shades = [0.10, 0.34, 0.72].map { CGColor(gray: 0, alpha: $0) } as CFArray
-            guard let hollow = CGGradient(colorsSpace: nil, colors: shades, locations: [0, 0.7, 1]) else { return }
-            for column in 0..<columns {
-                for row in 0..<rows {
-                    let middle = CGPoint(x: left + CGFloat(column) * pitch * 0.866,
-                                         y: low + (CGFloat(row) + (column.isMultiple(of: 2) ? 0 : 0.5)) * pitch)
+            let low = (CGFloat(height) - CGFloat(rows - 1) * step) / 2
+            let shades = [0.0, 0.30, 0.74].map { CGColor(gray: 0, alpha: $0) } as CFArray
+            guard let hollow = CGGradient(colorsSpace: nil, colors: shades, locations: [0, 0.65, 1]) else { return }
+            for row in 0..<rows {
+                let columns = row.isMultiple(of: 2) ? 8 : 7
+                for column in 0..<columns {
+                    let middle = CGPoint(x: CGFloat(width) / 2 + (CGFloat(column) - CGFloat(columns - 1) / 2) * pitch, y: low + CGFloat(row) * step)
                     context.saveGState()
                     context.addEllipse(in: CGRect(x: middle.x - radius, y: middle.y - radius, width: radius * 2, height: radius * 2))
                     context.clip()
                     context.drawRadialGradient(hollow, startCenter: middle, startRadius: 0, endCenter: middle, endRadius: radius, options: [])
                     context.setFillColor(CGColor(gray: 0.01, alpha: 0.96))
-                    for turn in [CGFloat.pi, .pi / 3, -.pi / 3] {
+                    // Up, down to the left and down to the right. Those along the edge have no neighbour there.
+                    let turns: [(CGFloat, Bool)] = [(.pi / 2, row < rows - 1), (.pi * 7 / 6, columns == 7 || column > 0), (-.pi / 6, columns == 7 || column < 7)]
+                    for (turn, isOpen) in turns where isOpen {
                         context.saveGState()
-                        context.translateBy(x: middle.x + cos(turn) * radius * 0.62, y: middle.y + sin(turn) * radius * 0.62)
+                        context.translateBy(x: middle.x + cos(turn) * radius * 0.64, y: middle.y + sin(turn) * radius * 0.64)
                         context.rotate(by: turn)
-                        context.fillEllipse(in: CGRect(x: -radius * 0.27, y: -radius * 0.48, width: radius * 0.54, height: radius * 0.96))
+                        context.fillEllipse(in: CGRect(x: -radius * 0.34, y: -radius * 0.51, width: radius * 0.68, height: radius * 1.02))
                         context.restoreGState()
                     }
                     context.restoreGState()
                 }
+            }
+            if let gap {
+                context.addPath(CGPath(roundedRect: gap, cornerWidth: 8, cornerHeight: 8, transform: nil))
+                context.clip()
+                context.clear(gap)
             }
         })
     }

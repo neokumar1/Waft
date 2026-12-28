@@ -107,7 +107,7 @@ final class Air {
 /// The strands never change shape. Only how bright each point is does, and which way the ribbons face.
 @MainActor
 final class Airflow {
-    static let samples = 48
+    static let samples = 64
 
     // `AirPass` hands these to the graphics chip as they are, so their order matters.
 
@@ -294,7 +294,7 @@ final class Airflow {
             let reach = (isGlow ? Style.glow : random.next(in: Style.ribbon)) * size * Meshes.mm, dim: Float = isGlow ? 0.2 : 1
             // In the order the air moves, so its streaks run on from one stretch into the other.
             for isRoom in isExhaust ? [false, true] : [true, false] {
-                let curve = evenly(pieces[isRoom ? 0 : 1], count: samples)
+                let curve = resample(pieces[isRoom ? 0 : 1], count: samples)
                 strand.length = length(curve) / (Style.streak * size)
                 var passed = 0, exposure: [Float] = []
                 for point in curve {
@@ -495,7 +495,7 @@ final class Airflow {
     /// Takes the corners out of evenly spaced points. Both ends stay where they are.
     private static func relaxed(_ points: [SIMD3<Float>]) -> [SIMD3<Float>] {
         var points = points
-        for _ in 0..<12 {
+        for _ in 0..<20 {
             var last = points[0]
             for index in 1..<(points.count - 1) {
                 let here = points[index]

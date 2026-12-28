@@ -184,14 +184,15 @@ private actor PretendMac: HardwareReader, FanHelper {
         let temperatures = model.temperatures
         await model.tick()
         #expect(await device.asked.last == some && model.temperatures.keys == temperatures.keys, "what isn't read again is kept")
-        // The menu and the window show everything, and at once.
+        // The menu and the window show everything, and at once. The pause is so long that waiting for it would show.
+        model.idleInterval = .seconds(120)
         model.start(opensWindow: false)
         await until { model.isReady }
         let before = await device.asked.count
         try? await Task.sleep(for: .milliseconds(200))
         model.viewerAppeared()
         #expect(!model.isIdle)
-        await until({ await device.asked.dropFirst(before).contains(all) }, "it waited for the next reading", limit: .seconds(1))
+        await until({ await device.asked.dropFirst(before).contains(all) }, "it waited for the next reading", limit: .seconds(30))
         model.viewerDisappeared()
         #expect(model.isIdle)
         // An alert mustn't come late, and the helper has to hear from Waft every few seconds.

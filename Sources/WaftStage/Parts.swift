@@ -114,7 +114,8 @@ extension MacBuilder {
                     let middle = place($1[0], $1[1]), radius = CGFloat($1[2] / 2)
                     $0.addEllipse(in: CGRect(x: middle.x - radius, y: middle.y - radius, width: radius * 2, height: radius * 2))
                 }
-                let drums = Meshes.raise(circles, height: height, chamfer: min(0.6, height * 0.2), segments: 6)
+                let widest = cells.map { $0[2] }.max() ?? 0
+                let drums = Meshes.raise(circles, height: height, chamfer: min(0.6, height * 0.2), segments: widest > 40 ? 24 : 6)
                 fix(drums, Look(part.tone ?? .black))
                 holder.addChild(drums)
             }

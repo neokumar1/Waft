@@ -166,10 +166,11 @@ private extension NotebookBase {
 
     /// Two openings in the same place are a slip in the file.
     @Test(arguments: files) func portsDoNotOverlap(_ file: URL) throws {
-        // Plates have ports in them, so they only mustn't overlap each other.
+        // Panels have slots in them, and slots have ports, so each only mustn't overlap its own kind.
         let body = try MacBodies.load(file)
         for all in body.models.map({ body.fitted(to: $0).ports }) {
-            checkOverlaps(all.filter { [.panel, .bracket].contains($0.plug) })
+            checkOverlaps(all.filter { $0.plug == .panel })
+            checkOverlaps(all.filter { $0.plug == .bracket })
             checkOverlaps(all.filter { ![.panel, .bracket].contains($0.plug) })
         }
     }
@@ -397,7 +398,7 @@ private extension NotebookBase {
 
     /// Checks every corner of every part, because a box that fits on paper can still stick out of a round corner.
     @Test(arguments: MacBodies.all.map(\.name)) func nothingSticksOut(_ name: String) async throws {
-        let body = try #require(MacBodies.all.first { $0.name == name }), shell = body.shell
+        let sold = try #require(MacBodies.all.first { $0.name == name }), body = sold.fitted(fans: sold.fanCount), shell = body.shell
         let builder = MacBuilder(body: body, finish: .matching(artwork: nil), chip: "M4", fanCount: body.fanCount)
         await builder.build()
         let isDisplay = body.kind == .display, top = body.kind == .tower ? shell.height - 55 : shell.height
@@ -463,7 +464,7 @@ private extension NotebookBase {
 }
 
 @MainActor @Suite struct Accuracy {
-    /// From Apple's technical specifications: the fans, and the USB-C ports, at the front or sides and at the back.
+    /// From Apple's technical specifications: the fans, and the USB-C ports, at the front, sides or top and at the back.
     nonisolated private static let machines: [(models: [String], fans: Int, near: Int, back: Int)] = [
         (["MacBookAir10,1", "Mac14,2", "Mac14,15", "Mac15,12", "Mac15,13", "Mac16,12", "Mac16,13", "Mac17,3", "Mac17,4", "Mac17,5"], 0, 2, 0),
         (["MacBookPro17,1", "Mac14,7"], 1, 2, 0),
@@ -472,13 +473,13 @@ private extension NotebookBase {
         (["Mac16,1", "Mac17,2", "Mac18,1"], 1, 3, 0),
         (["MacBookPro18,3", "MacBookPro18,4", "Mac14,5", "Mac14,9", "Mac15,6", "Mac15,8", "Mac15,10", "Mac16,6", "Mac16,8", "Mac17,7", "Mac17,9", "Mac17,11", "Mac17,13"], 2, 3, 0),
         (["MacBookPro18,1", "MacBookPro18,2", "Mac14,6", "Mac14,10", "Mac15,7", "Mac15,9", "Mac15,11", "Mac16,5", "Mac16,7", "Mac17,6", "Mac17,8", "Mac17,10", "Mac17,12"], 2, 3, 0),
-        (["iMac21,2", "Mac15,4", "Mac16,2"], 1, 0, 2),
-        (["iMac21,1", "Mac15,5", "Mac16,3"], 2, 0, 4),
+        (["iMac21,2", "Mac15,4", "Mac16,2", "Mac18,3"], 1, 0, 2),
+        (["iMac21,1", "Mac15,5", "Mac16,3", "Mac18,4"], 2, 0, 4),
         (["Macmini9,1", "Mac14,3"], 1, 0, 2),
         (["Mac14,12"], 1, 0, 4),
         (["Mac16,10", "Mac16,11", "Mac17,16", "Mac18,5"], 1, 2, 3),
         (["Mac13,1", "Mac13,2", "Mac14,13", "Mac14,14", "Mac15,14", "Mac16,9", "Mac17,14", "Mac17,15"], 2, 2, 4),
-        (["Mac14,8"], 4, 0, 6),
+        (["Mac14,8"], 4, 2, 6),
     ]
 
     @Test func everyModelHasItsOwnPortsAndFans() throws {
@@ -495,6 +496,48 @@ private extension NotebookBase {
                 if body.shell.cutout != nil { #expect(body.parts.filter { $0.id.hasPrefix("fins-") }.count == machine.fans, "\(model)") }
             }
         }
+    }
+
+    /// Apple's tour of the iMac: with two ports, they're where the middle two of four would be. Its repair manual
+    /// shows that the fan it keeps is the one on the left, seen from the front.
+    @Test func smallerIMacsHaveTheMiddlePortsAndTheLeftFan() throws {
+        let body = try #require(MacBodies.body(model: "Mac16,2", marketingName: ""))
+        func ports(_ fans: Int) -> [Float] { body.fitted(fans: fans).ports.filter { $0.kind == .usbC }.map(\.at).sorted() }
+        #expect(ports(1) == Array(ports(2)[1...2]))
+        let fans = body.fitted(fans: 1).parts.filter(\.kind.isFan)
+        #expect(fans.count == 1 && fans[0].at[0] < 0)
+    }
+
+    /// The back of a Mac Pro is one black panel, and every port there is on it. The top has two more and the power button.
+    @Test func theMacProsPortsAreWhereAppleShowsThem() throws {
+        let body = try #require(MacBodies.body(model: "Mac14,8", marketingName: ""))
+        let panel = try #require(body.ports.first { $0.plug == .panel }), back = body.ports.filter { $0.side == .back && $0.plug != .panel }
+        for port in back {
+            #expect(abs(port.at - panel.at) + port.width / 2 < panel.width / 2 && abs(port.y - panel.y) + port.height / 2 < panel.height / 2)
+        }
+        func count(_ plug: MacBody.Port.Plug, _ side: MacBody.Port.Side) -> Int { body.ports.filter { $0.kind == plug && $0.side == side }.count }
+        #expect(count(.usbC, .back) == 6 && count(.usbA, .back) == 2 && count(.hdmi, .back) == 2 && count(.ethernet, .back) == 2)
+        #expect(count(.audio, .back) == 1 && count(.mains, .back) == 1 && count(.bracket, .back) == 8)
+        #expect(count(.usbC, .top) == 2 && count(.button, .top) == 1 && count(.light, .top) == 1)
+        // They're at the front end, where the fans are.
+        #expect(body.ports.filter { $0.side == .top }.allSatisfy { $0.y > 100 })
+        // Nothing blows through the panel.
+        for flow in body.flows where flow.role == .exhaust {
+            let end = try #require(flow.path.last), from = try #require(end.from), to = try #require(end.to), height = end.height ?? 0
+            let isBeside = min(abs(from[0]), abs(to[0])) >= panel.width / 2 && from[0] * to[0] > 0
+            #expect(isBeside || min(from[1], to[1]) - height / 2 > panel.y + panel.height / 2, "fan \(flow.fan)")
+        }
+    }
+
+    /// Batteries, from repair guides: a notebook isn't a smaller copy of another one.
+    @Test(arguments: [("Mac17,5", 2), ("MacBookAir10,1", 3), ("Mac14,2", 4), ("Mac14,15", 6)])
+    func notebooksWithoutFansHaveTheirOwnInsides(model: String, cells: Int) throws {
+        let parts = try #require(MacBodies.body(model: model, marketingName: "")).parts
+        #expect(parts.filter { $0.kind == .battery }.count == cells)
+        // The plate over the chip takes its heat, and shows it.
+        let chip = try #require(parts.first { $0.kind == .chip }), plate = try #require(parts.first { $0.kind == .spreader && $0.group == .cpu })
+        #expect(plate.tone == .black && abs(plate.at[0] - chip.at[0]) < plate.size[0] / 2 && abs(plate.at[2] - chip.at[2]) < plate.size[2] / 2)
+        #expect(!parts.contains { $0.kind == .pipe || $0.kind.isFan })
     }
 
     /// Up close, a corner drawn in few steps looks like a nut. Every step turns by 2.6 degrees, and SwiftUI's

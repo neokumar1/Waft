@@ -44,7 +44,8 @@ struct ReportRequest: Equatable {
 @MainActor @Observable
 final class AppModel {
     /// The time between two readings, and the longer one while nobody is looking and macOS has the fans.
-    static let interval: Duration = .seconds(2), idleInterval: Duration = .seconds(5)
+    static let interval: Duration = .seconds(2)
+    @ObservationIgnored var idleInterval: Duration = .seconds(5)
     /// How often to read what only the window and the menu show, while neither is open.
     private static let fullInterval: Duration = .seconds(30)
 
@@ -245,7 +246,7 @@ final class AppModel {
     /// Until the next reading is due, or someone opens a window.
     private func pause() async {
         let sleep = Task { [isIdle] in
-            _ = try? await Task.sleep(for: isIdle ? Self.idleInterval : Self.interval, tolerance: isIdle ? .seconds(1) : .milliseconds(400))
+            _ = try? await Task.sleep(for: isIdle ? idleInterval : Self.interval, tolerance: isIdle ? .seconds(1) : .milliseconds(400))
         }
         nap = sleep
         await withTaskCancellationHandler { await sleep.value } onCancel: { sleep.cancel() }

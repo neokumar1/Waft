@@ -1,20 +1,20 @@
 {
   "name": "iMac 24-inch",
   "kind": "display",
-  "models": ["iMac21,1", "iMac21,2", "Mac15,4", "Mac15,5", "Mac16,2", "Mac16,3"],
+  "models": ["iMac21,1", "iMac21,2", "Mac15,4", "Mac15,5", "Mac16,2", "Mac16,3", "Mac18,3", "Mac18,4"],
   "verified": [],
   "source": "https://support.apple.com/en-us/121557",
-  "approximate": ["where air enters and leaves along the bottom edge", "which way the fans face", "which ports and which fan a two-port model has", "SSD position"],
+  "approximate": ["where air enters and leaves along the bottom edge", "SSD position"],
   "match": ["iMac"],
   "shell": { "width": 547, "depth": 147, "height": 461, "cornerRadius": 14, "lid": 11.5, "panelHeight": 374.5, "chin": 54.5, "screen": [520.2, 292.6], "grille": [420, 5, 0] },
   "cover": "back",
   "outside": { "yaw": 24, "pitch": 9 },
   "inside": { "yaw": 164, "pitch": 7 },
   "ports": [
-    { "side": "back", "plug": "usb-c", "at": 191, "y": 114.5, "width": 2.8, "height": 8.8 },
-    { "side": "back", "plug": "usb-c", "at": 176, "y": 114.5, "width": 2.8, "height": 8.8 },
-    { "side": "back", "plug": "usb-c", "at": 161, "y": 114.5, "width": 2.8, "height": 8.8, "fans": 2 },
-    { "side": "back", "plug": "usb-c", "at": 146, "y": 114.5, "width": 2.8, "height": 8.8, "fans": 2 },
+    { "side": "back", "plug": "usb-c", "at": 191.5, "y": 114, "width": 2.8, "height": 8.8, "fans": 2 },
+    { "side": "back", "plug": "usb-c", "at": 176.5, "y": 114, "width": 2.8, "height": 8.8 },
+    { "side": "back", "plug": "usb-c", "at": 161.5, "y": 114, "width": 2.8, "height": 8.8 },
+    { "side": "back", "plug": "usb-c", "at": 146.5, "y": 114, "width": 2.8, "height": 8.8, "fans": 2 },
     { "side": "back", "plug": "power", "at": 0, "y": 114.5, "width": 15, "height": 15 },
     { "side": "back", "plug": "button", "at": -244.5, "y": 114.5, "width": 15, "height": 15 },
     { "side": "left", "plug": "audio", "at": 0, "y": 106, "width": 3.7, "height": 3.7 }
@@ -22,17 +22,19 @@
   "parts": [
     { "id": "board", "kind": "board", "at": [-16.5, 112.8, 3.4], "size": [239, 1, 47], "tilt": -90 },
     { "id": "side-board", "kind": "board", "at": [154, 178, 3.4], "size": [100, 1, 75], "tilt": -90 },
-    { "id": "chip", "kind": "chip", "group": "cpu", "at": [62, 111, 2.4], "size": [42, 1.8, 29], "tilt": -90 },
+    { "id": "chip", "kind": "chip", "group": "cpu", "at": [53, 111, 2.4], "size": [38, 1.8, 27], "tilt": -90 },
     { "id": "storage", "kind": "storage", "label": "SSD", "group": "storage", "at": [-34, 104, 2.4], "size": [32, 1.4, 12], "tilt": -90 },
     { "id": "fins-left", "kind": "fins", "at": [-129, 112, 2.4], "size": [13, 5, 38], "tilt": -90 },
-    { "id": "fins-right", "kind": "fins", "at": [96, 112, 2.4], "size": [13, 5, 38], "tilt": -90, "fans": 2 },
-    { "id": "pipe", "kind": "pipe", "above": true, "at": [0, 0, 0.4], "size": [230, 1.5, 9], "path": [[-134, 122], [-90, 122], [-10, 121], [26, 116], [48, 111.5], [74, 111.5], [101, 111.5]], "tilt": -90, "fans": 2 },
-    { "id": "pipe-single", "kind": "pipe", "above": true, "at": [0, 0, 0.4], "size": [212, 1.5, 9], "path": [[-134, 122], [-90, 122], [-10, 121], [26, 116], [48, 111.5], [78, 111.5]], "tilt": -90, "fans": 1 },
+    { "id": "fins-right", "kind": "fins", "at": [85, 112, 2.4], "size": [13, 5, 38], "tilt": -90, "fans": 2 },
+    { "id": "pipe", "kind": "pipe", "above": true, "at": [0, 0, 0.4], "size": [230, 1.5, 9], "path": [[-134, 122], [-90, 122], [-10, 121], [16, 116], [36, 111.5], [66, 111.5], [90, 111.5]], "tilt": -90, "fans": 2 },
+    { "id": "pipe-single", "kind": "pipe", "above": true, "at": [0, 0, 0.4], "size": [212, 1.5, 9], "path": [[-134, 122], [-90, 122], [-10, 121], [16, 116], [36, 111.5], [70, 111.5]], "tilt": -90, "fans": 1 },
     { "id": "fan-left", "kind": "fan", "fan": 0, "at": [-158, 112, 3.4], "size": [44, 6, 44], "outlet": [38, -22.5], "turn": 90, "inlet": 14, "tilt": -90 },
-    { "id": "fan-right", "kind": "fan", "fan": 1, "at": [125, 112, 3.4], "size": [44, 6, 44], "outlet": [38, -22.5], "turn": -90, "inlet": 14, "tilt": -90 },
+    { "id": "fan-right", "kind": "fan", "fan": 1, "at": [114, 112, 3.4], "size": [44, 6, 44], "outlet": [38, -22.5], "turn": -90, "inlet": 14, "tilt": -90 },
     { "id": "woofer-left", "kind": "speaker", "at": [-222, 113, 3.4], "size": [80, 5.6, 46], "tilt": -90 },
-    { "id": "port-block", "kind": "speaker", "at": [179, 113, 3.4], "size": [58, 5.2, 44], "tilt": -90 },
-    { "id": "woofer-right", "kind": "speaker", "at": [236, 113, 3.4], "size": [52, 5.6, 46], "tilt": -90 },
+    { "id": "port-block", "kind": "speaker", "at": [165.5, 112, 3.4], "size": [54, 5.2, 42], "tilt": -90, "fans": 2 },
+    { "id": "power-board", "kind": "board", "at": [129, 112.8, 3.4], "size": [50, 1, 47], "tilt": -90, "fans": 1 },
+    { "id": "port-block-single", "kind": "speaker", "at": [169, 112, 3.4], "size": [26, 5.2, 42], "tilt": -90, "fans": 1 },
+    { "id": "woofer-right", "kind": "speaker", "at": [230, 113, 3.4], "size": [70, 5.6, 46], "tilt": -90 },
     { "id": "chamber-left", "kind": "speaker", "tone": "pale", "at": [-176, 264, 3.4], "size": [172, 4.6, 230], "tilt": -90 },
     { "id": "chamber-right", "kind": "speaker", "tone": "pale", "at": [172, 301, 3.4], "size": [180, 4.6, 156], "tilt": -90 },
     { "id": "chamber-foot", "kind": "spreader", "tone": "pale", "at": [236, 183, 3.4], "size": [52, 4.4, 84], "tilt": -90 },
@@ -49,7 +51,7 @@
   "flows": [
     { "role": "intake", "fan": 0, "out": [0, -1, 0.1], "path": [{"from": [-206, 86.2, 0], "to": [-146, 86.2, 0], "height": 4}, {"from": [-200, 92, -3.4], "to": [-150, 92, -3.4]}] },
     { "role": "exhaust", "fan": 0, "out": [0, -1, -0.12], "path": [{"from": [-130, 97, -3.4], "to": [-130, 127, -3.4]}, {"from": [-106, 97, -3.4], "to": [-60, 119, -3.4]}, {"from": [-98, 86.2, 0], "to": [-14, 86.2, 0], "height": 4}] },
-    { "role": "intake", "fan": 1, "out": [0, -1, 0.1], "path": [{"from": [172, 86.2, 0], "to": [112, 86.2, 0], "height": 4}, {"from": [166, 92, -3.4], "to": [118, 92, -3.4]}] },
-    { "role": "exhaust", "fan": 1, "out": [0, -1, -0.12], "path": [{"from": [97, 97, -3.4], "to": [97, 127, -3.4]}, {"from": [84, 97, -3.4], "to": [40, 119, -3.4]}, {"from": [82, 86.2, 0], "to": [-2, 86.2, 0], "height": 4}] }
+    { "role": "intake", "fan": 1, "out": [0, -1, 0.1], "path": [{"from": [161, 86.2, 0], "to": [101, 86.2, 0], "height": 4}, {"from": [155, 92, -3.4], "to": [107, 92, -3.4]}] },
+    { "role": "exhaust", "fan": 1, "out": [0, -1, -0.12], "path": [{"from": [86, 97, -3.4], "to": [86, 127, -3.4]}, {"from": [74, 97, -3.4], "to": [32, 119, -3.4]}, {"from": [76, 86.2, 0], "to": [-8, 86.2, 0], "height": 4}] }
   ]
 }

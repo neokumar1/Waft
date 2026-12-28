@@ -101,17 +101,18 @@ There's a 3D model for every Mac with Apple silicon.
 </picture>
 </p>
 
-The outsides follow Apple's specifications. The insides are simplified from teardowns: they show what each part is and how air moves, not every detail. Some things nobody could measure, so Waft makes a careful guess:
+The outsides follow Apple's specifications and pictures. The insides are simplified from repair manuals and teardowns: they show what each part is and how air moves, not every detail. Where no picture shows it, Waft makes a careful guess:
 
 | Mac | What's a guess |
 |---|---|
-| iMac 24-inch | Where air enters and leaves along the bottom edge, which way the fans face, where the SSD is. On models with two ports: which two they are, and which fan is missing |
+| iMac 24-inch | Where air enters and leaves along the bottom edge, where the SSD is |
 | Mac mini, 2024 and later | How high the parts sit |
 | Mac mini, 2020 and 2023 | How high the parts sit, where the SSD is, how the M2 Pro's four Thunderbolt ports are spaced |
-| Mac Studio | The power supply, where the SSD is |
-| Mac Pro | Everything on the left side, the ports on the back, which fan is which |
+| Mac Pro | Which fan is which, how air gets past the panel at the back |
+| MacBook Air with M1 | How far the chip reaches under its heat spreader |
+| Other MacBook Airs and MacBook Neo | Where the SSD is |
 
-**So far, fan control has only been tried on one Mac**, a 16-inch MacBook Pro with M1 Max. It follows published research for the other chips, and Waft tells you before you use it on a Mac nobody has confirmed. If you have one, [your report helps everyone](CONTRIBUTING.md#tell-us-how-your-mac-does).
+**So far, fan control has been tried on two Macs**: a 16-inch MacBook Pro with M1 Max and a Mac mini with M4. It follows published research for the other chips, and Waft tells you before you use it on a Mac nobody has confirmed. If you have one, [your report helps everyone](CONTRIBUTING.md#tell-us-how-your-mac-does).
 
 ## If something goes wrong
 
