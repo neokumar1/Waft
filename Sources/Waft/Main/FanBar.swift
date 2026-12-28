@@ -83,22 +83,14 @@ struct FanStatusText: View {
                 // One sentence fades into the next.
                 .id(text)
                 .transition(.opacity)
-                .help(isGain ? "The minute before you changed the \(model.fansWord), compared with one after the temperature had settled. Your Mac used about as much power in both." : "")
             // Another app holding the fans is nothing Waft could fix.
             if isTrouble, model.problem != .otherApp { ReportButton().controlSize(.small) }
+            if let outcome = model.outcome, !isTrouble { FanOutcomeRow(outcome: outcome).transition(.opacity) }
         }
         .animation(.smooth(duration: 0.2), value: text)
+        .motion(.smooth(duration: 0.3), value: model.outcome == nil)
         // Moves with what's around it as one piece, also while one sentence fades into the next.
         .geometryGroup()
-    }
-
-    private var isGain: Bool { model.gain.map { text == Self.sentence($0, inFahrenheit: model.preferences.usesFahrenheit) } ?? false }
-
-    /// For example "9° cooler for 2,900 rpm more".
-    static func sentence(_ gain: FanGain, inFahrenheit: Bool) -> String {
-        let degrees = Int((abs(gain.cooler) * (inFahrenheit ? 1.8 : 1)).rounded())
-        let speed = (Int((abs(gain.faster) / 100).rounded()) * 100).formatted()
-        return gain.faster > 0 ? "\(degrees)° cooler for \(speed) rpm more" : "\(degrees)° warmer for \(speed) rpm less"
     }
 
     private var isTrouble: Bool { model.problem != nil || model.helper.failure != nil }
@@ -113,7 +105,6 @@ struct FanStatusText: View {
             let change = zip(wanted, model.fans).map { $0 - $1.rpm }.max { abs($0) < abs($1) } ?? 0
             if abs(change) > 150 { return change > 0 ? "Speeding up…" : "Slowing down…" }
         }
-        if let gain = model.gain { return Self.sentence(gain, inFahrenheit: model.preferences.usesFahrenheit) }
         switch model.mode {
         case .system: return "macOS decides"
         case .smart where model.preferences.systemOnBattery && model.isOnBattery: return "macOS decides while on battery"
@@ -121,6 +112,65 @@ struct FanStatusText: View {
         case .smart: return "Follows the temperature"
         case .manual: return "Stays at the speed you set"
         case .max: return "Full speed"
+        }
+    }
+}
+
+/// What someone got for changing the fans: first that Waft is looking into it, then what it found.
+struct FanOutcomeRow: View {
+    let outcome: FanOutcome
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        HStack(spacing: 6) {
+            icon.accessibilityHidden(true)
+            Text(text).fixedSize(horizontal: false, vertical: true)
+        }
+        // A result stands out, and everything else stays in the background.
+        .fontWeight(outcome.isResult ? .medium : .regular)
+        .foregroundStyle(outcome.isResult ? .primary : .secondary)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 4)
+        .background(tint.opacity(outcome.isResult ? 0.16 : 0), in: .capsule)
+        .id(text)
+        .transition(.opacity)
+        .animation(.smooth(duration: 0.4), value: text)
+        .help("Waft compares the minute before you changed the \(model.fansWord) with one after the temperature has settled. That’s only fair if your Mac used about as much power in both.")
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private var icon: some View {
+        switch outcome {
+        case .comparing(let share):
+            // Moves on with each reading, which is often enough to look steady.
+            Circle().stroke(.quaternary, lineWidth: 2)
+                .overlay { Circle().trim(from: 0, to: share).stroke(.tint, style: StrokeStyle(lineWidth: 2, lineCap: .round)).rotationEffect(.degrees(-90)) }
+                .frame(width: 11, height: 11)
+        case .gain(let gain): Image(systemName: gain.cooler > 0 ? "thermometer.low" : "thermometer.high").foregroundStyle(tint)
+        case .same: Image(systemName: "equal")
+        case .busier, .unclear: EmptyView()
+        }
+    }
+
+    private var tint: Color {
+        switch outcome {
+        case .gain(let gain): gain.cooler > 0 ? .blue : .orange
+        default: .gray
+        }
+    }
+
+    private var text: String { Self.sentence(outcome, inFahrenheit: model.preferences.usesFahrenheit) }
+
+    static func sentence(_ outcome: FanOutcome, inFahrenheit: Bool) -> String {
+        func speed(_ faster: Double) -> String { "\((Int((abs(faster) / 100).rounded()) * 100).formatted()) rpm \(faster > 0 ? "more" : "less")" }
+        switch outcome {
+        case .comparing(let share): return share < 1 ? "Comparing temperatures…" : "Waiting for a quiet minute to compare…"
+        case .gain(let gain):
+            let degrees = Int((abs(gain.cooler) * (inFahrenheit ? 1.8 : 1)).rounded())
+            return "\(degrees)° \(gain.cooler > 0 ? "cooler" : "warmer") for \(speed(gain.faster))"
+        case .same(let faster): return "Hardly \(faster > 0 ? "cooler" : "warmer") with \(speed(faster))"
+        case .busier: return "Your Mac got busier, so no fair comparison"
+        case .unclear: return "Too much else changed for a fair comparison"
         }
     }
 }

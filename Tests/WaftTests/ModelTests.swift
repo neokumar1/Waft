@@ -238,10 +238,14 @@ private actor PretendMac: HardwareReader, FanHelper {
         await model.shutDown()
     }
 
-    @Test func theGainIsSaidInAFewWords() {
-        #expect(FanStatusText.sentence(FanGain(cooler: 9.2, faster: 2940), inFahrenheit: false) == "9° cooler for \(2900.formatted()) rpm more")
-        #expect(FanStatusText.sentence(FanGain(cooler: 9.2, faster: 2940), inFahrenheit: true) == "17° cooler for \(2900.formatted()) rpm more")
-        #expect(FanStatusText.sentence(FanGain(cooler: -4, faster: -1200), inFahrenheit: false) == "4° warmer for \(1200.formatted()) rpm less")
+    @Test func theOutcomeIsSaidInAFewWords() {
+        func says(_ outcome: FanOutcome, inFahrenheit: Bool = false) -> String { FanOutcomeRow.sentence(outcome, inFahrenheit: inFahrenheit) }
+        #expect(says(.gain(FanGain(cooler: 9.2, faster: 2940))) == "9° cooler for \(2900.formatted()) rpm more")
+        #expect(says(.gain(FanGain(cooler: 9.2, faster: 2940)), inFahrenheit: true) == "17° cooler for \(2900.formatted()) rpm more")
+        #expect(says(.gain(FanGain(cooler: -4, faster: -1200))) == "4° warmer for \(1200.formatted()) rpm less")
+        #expect(says(.same(faster: 2940)) == "Hardly cooler with \(2900.formatted()) rpm more")
+        #expect(says(.same(faster: -2940)) == "Hardly warmer with \(2900.formatted()) rpm less")
+        #expect(says(.comparing(0.5)) != says(.comparing(1)), "it has to say what it's still waiting for")
     }
 
     /// While the alert is watching, Waft doesn't give its memory back.

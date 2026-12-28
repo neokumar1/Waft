@@ -92,8 +92,8 @@ final class AppModel {
     /// True while Smart leaves the fans to macOS because the Mac is cool.
     private(set) var isResting = false
     private(set) var problem: FanProblem?
-    /// What the latest change of fan speed did to the temperature, once that's clear.
-    private(set) var gain: FanGain?
+    /// What the latest change of fan speed did to the temperature, as far as that's clear.
+    private(set) var outcome: FanOutcome?
     @ObservationIgnored private var change: FanChange?
     private(set) var invitation: Invitation?
     private(set) var reportRequest = ReportRequest()
@@ -270,7 +270,7 @@ final class AppModel {
         watts = snapshot.watts
         for (key, value) in snapshot.temperatures where value > highs[key] ?? 0 { highs[key] = value }
         history.append(Sample(date: .now, cpu: hottest(.cpu), gpu: hottest(.gpu), fanRPM: fans.map(\.rpm), watts: watts))
-        updateGain()
+        updateOutcome()
         if manualLevels.count != fans.count { manualLevels = fans.map(\.level) }
         updateMenuBar()
         alerts.update(temperature: hottestCore, preferences: preferences)
@@ -295,11 +295,11 @@ final class AppModel {
         if shown != shownFans { shownFans = shown }
     }
 
-    private func updateGain() {
+    private func updateOutcome() {
         // Neither of these is what anyone chose.
         if control == .protecting || problem != nil || change?.isOver(at: .now) == true { change = nil }
-        let next = change.flatMap { gain ?? $0.gain(in: history.samples) }
-        if next != gain { gain = next }
+        let next = change.flatMap { outcome?.isResult == true ? outcome : $0.outcome(in: history.samples) } ?? DebugState.outcome
+        if next != outcome { outcome = next }
     }
 
     func updateMenuBar() {
@@ -355,7 +355,7 @@ final class AppModel {
     /// Sends the current choice straight away and watches the fans until they get there.
     private func applyNow() {
         change = FanChange(at: .now, after: change)
-        gain = nil
+        outcome = nil
         if pursuing == nil { pursuingFrom = fans.map(\.rpm) }
         if mode == .max { pursuing = fans.map(\.maximum) }
         if mode == .manual { pursuing = zip(fans, manualLevels).map { $0.rpm(atLevel: $1) } }

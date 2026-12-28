@@ -13,6 +13,7 @@ import WaftStage
 ///
 /// Words: inside, inspector, settings, report, prompt, system, smart, manual, max, light, dark,
 /// air (draws the fans at full speed), front (draws as often as when Waft is in front), private (hides the computer's name and wallpaper),
+/// comparing, gain, same, busier (what a change of fan speed did),
 /// untested (as on a Mac nobody has confirmed), problem, crashed, works (the messages for those),
 /// menubar (no window), menu (the menu's contents in a window), cards (every part's details),
 /// small (the smallest window), large (as big as a 16-inch screen), behind (keeps out of your way, under other windows), covered (draws only while it can be seen),
@@ -39,6 +40,12 @@ import WaftStage
         mac.colorCode = nil
         return (mac, sensors.filter { $0.group != .battery || body.kind == .laptop })
     }
+
+    static let outcome: FanOutcome? = {
+        let outcomes: KeyValuePairs<String, FanOutcome> = ["comparing": .comparing(0.4), "gain": .gain(FanGain(cooler: 9, faster: 2900)),
+                                                           "same": .same(faster: 2900), "busier": .busier]
+        return outcomes.first { shows($0.key) }?.value
+    }()
 
     /// Where the pretend fans are during the tour, from 0 to 1.
     private static var level: Double?
@@ -102,6 +109,7 @@ import WaftStage
     static let isOn = false
     static func shows(_ word: String) -> Bool { false }
     static let variant = ""
+    static let outcome: FanOutcome? = nil
     static func shown(_ mac: MacIdentity, _ sensors: [Sensor]) -> (MacIdentity, [Sensor]) { (mac, sensors) }
     static func shown(_ fans: [Fan]) -> [Fan] { fans }
     static func tour(_ model: AppModel, _ stage: StageModel) async {}
