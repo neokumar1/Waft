@@ -94,11 +94,12 @@ struct MainView: View {
         .task(id: model.isReady ? model.mac?.deviceModelCodes : nil) {
             guard model.isReady, let body = model.body, let mac = model.mac else { return }
             if stage.poster != nil { try? await Task.sleep(for: .milliseconds(250)) }
-            await stage.load(body: body, finish: model.artwork?.finish ?? .matching(artwork: nil), mac: mac, reading: model.stageReading)
+            await stage.load(body: body, finish: model.artwork?.finish ?? MacArtwork.finish(of: mac), mac: mac, reading: model.stageReading)
             guard !Task.isCancelled else { return }
             if stage.hasFailed { model.events.note(.noStage) }
             if DebugState.shows("inside") { stage.toggleInside() }
             if DebugState.shows("tour") { await DebugState.tour(model, stage) }
+            if DebugState.shows("modes") { await DebugState.stepModes(model) }
             if DebugState.shows("switch") { await DebugState.switchModes(model) }
         }
         .onChange(of: room, initial: true) { stage.fit(room) }

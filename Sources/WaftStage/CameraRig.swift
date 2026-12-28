@@ -83,6 +83,17 @@ public struct CameraRig {
         speed = .zero
     }
 
+    /// Stands exactly there, with the case as open as asked. Stepping back makes up for the distance that opens it.
+    mutating func pose(yaw: Float, pitch: Float, distance: Float, openness: Float, target: SIMD3<Float>) {
+        // Turned around, the curve of `openness` is this one.
+        let share = 0.5 - sin(asin(1 - 2 * min(max(openness, 0), 1)) / 3)
+        goal = Pose(yaw: yaw, pitch: pitch, distance: closed - share * (closed - open), target: target)
+        current = goal
+        backOffGoal = distance / goal.distance
+        backOff = backOffGoal
+        speed = .zero
+    }
+
     /// Carries a flick on after the pointer lets go.
     mutating func fling(vx: Float, vy: Float) {
         orbit(dx: vx * 0.18, dy: vy * 0.10)

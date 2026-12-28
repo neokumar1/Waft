@@ -94,7 +94,7 @@ Waft has no account, no tracking and no server. It uses the internet only to ask
 
 ## Which Macs?
 
-There's a 3D model for every Mac with Apple silicon.
+There's a 3D model for every Mac with Apple silicon. Only the Mac Pro for racks has none of its own, so Waft draws the tower instead.
 
 <p>
 <picture>
@@ -109,10 +109,11 @@ The outsides follow Apple's specifications and pictures. The insides are simplif
 |---|---|
 | iMac 24-inch | Where air enters and leaves along the bottom edge, where the SSD is |
 | Mac mini, 2024 and later | How high the parts sit |
-| Mac mini, 2020 and 2023 | How high the parts sit, where the SSD is, how the M2 Pro's four Thunderbolt ports are spaced |
+| Mac mini, 2020 and 2023 | How high the parts sit, where the SSD is |
 | Mac Pro | Which fan is which, how air gets past the panel at the back |
 | MacBook Air with M1 | How far the chip reaches under its heat spreader |
 | Other MacBook Airs and MacBook Neo | Where the SSD is |
+| MacBook Pro with a PROLED display | Where exactly the ports sit, because Apple shows no side view |
 
 **So far, fan control has been tried on two Macs**: a 16-inch MacBook Pro with M1 Max and a Mac mini with M4. For the others it follows published research, and every model goes through a simulated day in Waft's tests, from a cool morning to overheating and sleep. A simulation isn't a Mac, though, so Waft tells you before you use it on a Mac nobody has confirmed. If you have one, [your report helps everyone](CONTRIBUTING.md#tell-us-how-your-mac-does).
 

@@ -55,7 +55,7 @@ public final class MacStage {
     /// background. The renderer has a background colour too, but that doubles the memory for every pixel.
     private let backdrop = ModelEntity(mesh: .generatePlane(width: 100, height: 100), materials: [])
     private var isCameraMoving = false
-    private let builder: MacBuilder
+    let builder: MacBuilder
     private let air: Air?
     /// Draws only the air while the camera rests. Nil where that's not possible.
     private(set) var airPass: AirPass?
@@ -588,6 +588,37 @@ public final class MacStage {
     public func orbit(dx: Float, dy: Float) { rig.orbit(dx: dx, dy: dy) }
     /// Jumps to an angle in degrees, at a multiple of the usual distance. For pictures.
     public func look(yaw: Float, pitch: Float, distance: Float) { rig.jump(yaw: yaw * .pi / 180, pitch: pitch * .pi / 180, distance: rig.home.distance * distance) }
+    /// Puts the camera exactly somewhere, for films. In the app, how open the case is follows from how close you are. Here it doesn't.
+    /// - Parameters:
+    ///   - distance: A multiple of the usual distance.
+    ///   - openness: 0 with the case closed, 1 with it open.
+    ///   - depth: What to look at, from 0 for the middle of the Mac to 1 for the middle of its insides.
+    ///   - part: A part to look at instead, by as much as `closeness`.
+    package func pose(yaw: Float, pitch: Float, distance: Float, openness: Float, depth: Float, part: String? = nil, closeness: Float = 0) {
+        var target = rig.home.target + (rig.inside.target - rig.home.target) * depth
+        if let part = part.flatMap({ id in builder.parts.first { $0.id == id } }) { target += (part.bounds.center - target) * closeness }
+        rig.pose(yaw: yaw * .pi / 180, pitch: pitch * .pi / 180, distance: rig.home.distance * distance, openness: openness, target: target)
+    }
+
+    /// Looks straight at a point on the Mac's screen, or from beside it, for films.
+    /// - Parameters:
+    ///   - point: From the middle of the screen, in multiples of its height.
+    ///   - span: How much of the screen's height the view shows.
+    package func pose(screen point: SIMD2<Float>, yaw: Float, pitch: Float, span: Float) {
+        guard let (target, lean) = builder.screenPoint(point.x, point.y), let screen = body.shell.screen else { return }
+        let distance = span * screen[1] * Meshes.mm / 2 / tan(CameraRig.fieldOfView * .pi / 360)
+        rig.pose(yaw: yaw * .pi / 180, pitch: pitch * .pi / 180 + lean, distance: distance, openness: 0, target: target)
+    }
+
+    /// How far away the view is this many millimetres high, as a multiple of the usual distance.
+    package func distance(showing height: Float) -> Float { height * Meshes.mm / 2 / tan(CameraRig.fieldOfView * .pi / 360) / rig.home.distance }
+
+    /// Leaves the picture on the Mac's screen to someone else. See `MacBuilder.lendScreen`.
+    package func lendScreen(scale: CGFloat) throws -> (picture: LowLevelTexture, glass: CGImage)? { try builder.lendScreen(scale: scale) }
+
+    /// Waft's own picture for a screen of this size.
+    package static func wallpaper(width: Int, height: Int) -> CGImage? { Textures.wallpaper(width: width, height: height) }
+
     public func fling(vx: Float, vy: Float) { if !reduceMotion { rig.fling(vx: vx, vy: vy) } }
     public func zoom(by factor: Float) { rig.zoom(by: factor); fit() }
     /// Call when someone has finished zooming.

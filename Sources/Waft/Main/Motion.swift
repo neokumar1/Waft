@@ -33,6 +33,8 @@ private struct RollingNumber: ViewModifier {
         content
             .contentTransition(isStill ? .identity : .numericText(value: value))
             .animation(isStill ? nil : .smooth(duration: 0.35), value: text)
+            // Without this, the number leaves its row behind when the row moves while it rolls.
+            .geometryGroup()
     }
 }
 

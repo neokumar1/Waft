@@ -14,6 +14,8 @@ enum Textures {
         return context.makeImage()
     }
 
+    static let white = draw(1, 1) { $0.setFillColor(CGColor(gray: 1, alpha: 1)); $0.fill(CGRect(x: 0, y: 0, width: 1, height: 1)) }
+
     static func texture(_ image: CGImage?, mipmaps: Bool = true) -> TextureResource? {
         image.flatMap { try? TextureResource(image: $0, options: .init(semantic: .color, mipmapsMode: mipmaps ? .allocateAndGenerateAll : .none)) }
     }
@@ -60,10 +62,10 @@ enum Textures {
         var bottom: Float
         var cutout: MacBody.Cutout?
 
-        /// - Parameter wallpaper: Fills the screen. Without one, Waft paints its own.
-        func draw(_ wallpaper: CGImage?) -> CGImage? {
-            // As many pixels as macOS uses points, which is plenty at this size.
-            let scale: CGFloat = 5
+        /// - Parameters:
+        ///   - wallpaper: Fills the screen. Without one, Waft paints its own.
+        ///   - scale: Pixels per millimetre. 5 is as many as macOS uses points, which is plenty in the app. 10 is what a Retina display has.
+        func draw(_ wallpaper: CGImage?, scale: CGFloat = 5) -> CGImage? {
             let size = CGSize(width: CGFloat(width) * scale, height: CGFloat(height) * scale)
             return Textures.draw(Int(size.width), Int(size.height)) { context in
                 context.setFillColor(CGColor(gray: 0, alpha: 1))
@@ -112,7 +114,7 @@ enum Textures {
         }
 
         /// Waft's own picture: folds of moving air, cool at the top and warm at the bottom.
-        private static func paint(in context: CGContext, _ size: CGSize) {
+        fileprivate static func paint(in context: CGContext, _ size: CGSize) {
             let colors: [SIMD3<Double>] = [
                 [0.05, 0.10, 0.38], [0.07, 0.20, 0.66], [0.15, 0.30, 0.90], [0.36, 0.30, 0.94], [0.58, 0.30, 0.90],
                 [0.80, 0.32, 0.78], [0.94, 0.36, 0.58], [0.98, 0.48, 0.42], [0.99, 0.62, 0.36],
@@ -157,6 +159,11 @@ enum Textures {
                 context.restoreGState()
             }
         }
+    }
+
+    /// Waft's own picture for a screen, right into its corners.
+    static func wallpaper(width: Int, height: Int) -> CGImage? {
+        draw(width, height) { Screen.paint(in: $0, CGSize(width: width, height: height)) }
     }
 
     /// The light a screen throws onto the deck in front of it: the picture upside down, blurred,

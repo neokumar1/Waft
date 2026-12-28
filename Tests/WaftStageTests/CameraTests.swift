@@ -104,4 +104,18 @@ struct CameraTests {
         let isMoving = rig.step(1.0 / 60, animated: false)
         #expect(!isMoving && rig.current == rig.goal)
     }
+
+    /// In a film the case can be open from afar and closed from up close.
+    @Test func filmsOpenTheCaseFromAnywhere() {
+        for distance: Float in [0.4, 1, 3] {
+            for openness: Float in [0, 0.1, 0.5, 0.9, 1] {
+                var rig = rig
+                rig.pose(yaw: 1, pitch: 0.4, distance: distance, openness: openness, target: [0.1, 0, 0])
+                #expect(abs(rig.openness - openness) < 0.001)
+                #expect(abs(simd_distance(rig.position, [0.1, 0, 0]) - distance) < 0.001)
+                let isMoving = rig.step(1.0 / 60)
+                #expect(!isMoving, "it stays where it was put")
+            }
+        }
+    }
 }

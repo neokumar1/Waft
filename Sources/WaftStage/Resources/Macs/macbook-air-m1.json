@@ -6,7 +6,7 @@
   "source": "https://support.apple.com/en-us/111883",
   "approximate": ["how far the chip reaches under its heat spreader"],
   "match": ["MacBook Air", "2020"],
-  "shell": { "width": 304.1, "depth": 212.4, "height": 16.1, "cornerRadius": 10.9, "lid": 4.2, "trackpad": [122, 78], "frontHeight": 7.1, "screen": [286.4, 179.0], "functionRow": "half", "topBorder": 13, "underside": [45, 6.5], "lidEdge": [40, 3.2], "fingerNotch": 51, "speakerGrilles": true },
+  "shell": { "width": 304.1, "depth": 212.4, "height": 16.1, "cornerRadius": 10.9, "lid": 4.2, "trackpad": [122, 78], "frontHeight": 7.1, "screen": [286.4, 179.0], "functionRow": "half", "topBorder": 13, "underside": [55, 6.9], "lidEdge": [45, 2], "fingerNotch": 51, "speakerGrilles": true },
   "cover": "top",
   "outside": { "yaw": 28, "pitch": 20 },
   "inside": { "yaw": 0, "pitch": 62 },

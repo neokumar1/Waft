@@ -14,7 +14,7 @@
     { "side": "left", "at": -85.7, "y": 6.4, "width": 17.4, "height": 3.4 },
     { "side": "left", "at": -67.2, "y": 6.4, "width": 8.7, "height": 2.8 },
     { "side": "left", "at": -52.1, "y": 6.4, "width": 8.7, "height": 2.8 },
-    { "side": "right", "at": -85.7, "y": 6.4, "width": 3.7, "height": 3.7 }
+    { "side": "right", "at": -94.8, "y": 6.4, "width": 3.7, "height": 3.7 }
   ],
   "parts": [
     { "id": "antenna", "kind": "spreader", "tone": "black", "at": [0, 2.8, -104], "size": [180, 2, 18] },
