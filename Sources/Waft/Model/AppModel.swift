@@ -304,7 +304,8 @@ final class AppModel {
     private func updateOutcome() {
         // Neither of these is what anyone chose.
         if control == .protecting || problem != nil || change?.isOver(at: .now) == true { change = nil }
-        let next = change.flatMap { outcome?.isResult == true ? outcome : $0.outcome(in: history.samples) } ?? DebugState.outcome
+        // In a film the fans only pretend, so there's nothing to compare.
+        let next = (DebugState.shows("modes") ? nil : change).flatMap { outcome?.isResult == true ? outcome : $0.outcome(in: history.samples) } ?? DebugState.outcome
         if next != outcome { outcome = next }
     }
 

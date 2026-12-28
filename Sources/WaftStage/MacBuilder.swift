@@ -241,6 +241,23 @@ final class MacBuilder {
         throwLight(of: thrown)
     }
 
+    /// Leaves the picture on the screen to someone else, for films.
+    /// - Returns: What to draw it into, as light, and what the glass leaves of it: white, with black corners and camera housing.
+    func lendScreen(scale: CGFloat) throws -> (picture: LowLevelTexture, glass: CGImage)? {
+        guard let (entity, look) = screen, let glass = look.draw(Textures.white, scale: scale) else { return nil }
+        let picture = try LowLevelTexture(descriptor: .init(pixelFormat: .rgba16Float, width: glass.width, height: glass.height,
+                                                            mipmapLevelCount: 1 + Int(log2(Double(max(glass.width, glass.height)))), textureUsage: [.shaderRead, .shaderWrite]))
+        light(entity, with: try TextureResource(from: picture))
+        return (picture, glass)
+    }
+
+    /// Where a point on the screen is, and how far the screen leans back. 0, 0 is its middle, and 1 its height.
+    func screenPoint(_ x: Float, _ y: Float) -> (point: SIMD3<Float>, lean: Float)? {
+        guard let (entity, look) = screen else { return nil }
+        let out = entity.convert(direction: [0, 1, 0], to: root)
+        return (entity.convert(position: SIMD3(x, 0, y) * look.height * Meshes.mm, to: root), asin(normalize(out).y))
+    }
+
     private func throwLight(of picture: CGImage?) {
         guard let glow, let texture = Textures.texture(picture) else { return }
         glow.entity.model?.materials = [Self.decal(texture)]

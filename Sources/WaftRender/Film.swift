@@ -5,6 +5,7 @@
 import AppKit
 import Metal
 import MetalKit
+import RealityKit
 import WaftCore
 import WaftStage
 
@@ -45,6 +46,9 @@ struct Film: Decodable {
         var cutout: Bool?
         /// Its own ground, for a Mac inside a lens.
         var ground: [Double]?
+        /// What a Mac's screen shows. Lengths are shares of the screen's height here. With the tracks `lookx`, `looky` and `span`,
+        /// the camera looks at a point on the screen, and `yaw` and `pitch` count from straight ahead.
+        var screen: [Layer]?
         var tracks: [String: Track]
     }
 
@@ -111,6 +115,11 @@ struct Film: Decodable {
     private let queue: any MTLCommandQueue
     private let place: any MTLComputePipelineState, add: any MTLComputePipelineState, clear: any MTLComputePipelineState, develop: any MTLComputePipelineState
     private let scene: any MTLTexture, sum: any MTLTexture, print: any MTLTexture
+    /// What layers go onto: the scene, or for a moment a Mac's screen.
+    private var canvas: any MTLTexture
+    private struct Screen { var canvas: any MTLTexture, glass: any MTLTexture, picture: LowLevelTexture, shown: Double? = nil }
+    private var screens: [String: Screen] = [:]
+    private let mount: any MTLComputePipelineState
     private var views: [Double: [any MTLTexture]] = [:]
     private var stages: [String: MacStage] = [:]
     private var pictures: [String: any MTLTexture] = [:], lastFrame: (path: String, texture: any MTLTexture)?
@@ -122,8 +131,9 @@ struct Film: Decodable {
         queue = device.makeCommandQueue()!
         let library = try device.makeLibrary(source: Self.source, options: nil), device = device
         func pipeline(_ name: String) throws -> any MTLComputePipelineState { try device.makeComputePipelineState(function: library.makeFunction(name: name)!) }
-        (place, add, clear, develop) = try (pipeline("place"), pipeline("add"), pipeline("clear"), pipeline("develop"))
+        (place, add, clear, develop, mount) = try (pipeline("place"), pipeline("add"), pipeline("clear"), pipeline("develop"), pipeline("mount"))
         scene = Self.texture(device, .rgba32Float, film.width, film.height, .private)
+        canvas = scene
         sum = Self.texture(device, .rgba32Float, film.width, film.height, .private)
         print = Self.texture(device, .bgra8Unorm, film.width, film.height, .shared)
         if let font = film.font { CTFontManagerRegisterFontsForURL(URL(filePath: font) as CFURL, .process, nil) }
@@ -163,6 +173,7 @@ struct Film: Decodable {
                 leave(shot, at: Double(frame + 1) / rate)
             }
             stages = [:]
+            screens = [:]
             Swift.print("\(shot.name): \(last - first) frames in \((ContinuousClock.now - start).formatted(.units(allowed: [.seconds], width: .narrow)))")
         }
         try input.fileHandleForWriting.close()
@@ -185,7 +196,10 @@ struct Film: Decodable {
 
     /// Gives back the memory of Macs that don't come again in this shot.
     private func leave(_ shot: Film.Shot, at time: Double) {
-        for (index, layer) in shot.layers.enumerated() where layer.mac != nil && layer.to ?? shot.end <= time { stages[key(shot, index)] = nil }
+        for (index, layer) in shot.layers.enumerated() where layer.mac != nil && layer.to ?? shot.end <= time {
+            stages[key(shot, index)] = nil
+            screens[key(shot, index)] = nil
+        }
     }
 
     private func key(_ shot: Film.Shot, _ index: Int) -> String { shot.name + "/\(index)" }
@@ -212,19 +226,20 @@ struct Film: Decodable {
         func change(_ name: String) -> Double { layer.tracks[name].map { abs($0.value(at: end) - $0.value(at: start)) } ?? 0 }
         let height = Double(film.height)
         let place = max(change("x"), change("y")) * height, grow = change("scale") * height * 0.6
-        let turn = max(change("yaw"), change("pitch")) * height * 0.009, near = change("distance") * height * 0.5
+        let span = layer.tracks["span"]?.value(at: start) ?? 1, look = max(change("lookx"), change("looky")) * height / span
+        let turn = max(change("yaw"), change("pitch")) * height * 0.009, near = max(change("distance") * 0.5, change("span") / span * 0.9) * height
         let spin = change("turn") * .pi / 180 * height * (layer.tracks["scale"]?.value(at: start) ?? 1) / 2
-        return max(place, grow, turn, near, spin, change("lens") * height, change("lensx") * height)
+        return max(place, look, grow, turn, near, spin, change("lens") * height, change("lensx") * height)
     }
 
     private func draw(_ layer: Film.Layer, _ key: String, on shot: Film.Shot, at time: Double, elapsed: Double, gap: Double) async throws {
         func value(_ name: String, _ usual: Double) -> Float { Float(layer.tracks[name]?.value(at: time) ?? usual) }
         let fade = value("fade", 1)
-        let height = Float(film.height), center = SIMD2(Float(film.width) / 2, height / 2)
+        let height = Float(canvas.height), center = SIMD2(Float(canvas.width) / 2, height / 2), canvas = canvas
         let offset = center + SIMD2(value("x", 0), value("y", 0)) * height, scale = value("scale", 1)
         // From here to the next exposure, so that fast things leave a trail and not copies.
         let drift = SIMD2(Float(layer.tracks["x"]?.value(at: time + gap) ?? 0), Float(layer.tracks["y"]?.value(at: time + gap) ?? 0)) * height - (offset - center)
-        let lens = SIMD4(center.x + value("lensx", 0) * height, center.y + value("lensy", 0) * height, value("lens", 0) * height, value("bend", 0.115))
+        let lens = SIMD4(center.x + value("lensx", 0) * height, center.y + value("lensy", 0) * height, layer.tracks["lens"] == nil ? Self.noLens : value("lens", 0) * height, value("bend", 0.115))
         guard let mac = layer.mac else {
             guard fade > 0.001 else { return }
             let picture = try layer.text.map { try words($0, layer) } ?? layer.clip.map { try self.frame(Int(value("frame", 0).rounded()), of: $0) } ?? self.picture(at: layer.picture!)
@@ -233,15 +248,16 @@ struct Film: Decodable {
             let angle = value("turn", 0) * .pi / 180, place = place
             let middle = layer.align == "left" ? offset + SIMD2(size.x / 2 - Self.edge * scale * height, 0) : offset
             return try run { encoder in
-                dispatch(encoder, place, [scene, picture, picture],
+                dispatch(encoder, place, [canvas, picture, picture],
                          Placement(offset: middle, size: size, ground: .zero, other: .zero, lens: lens, fade: fade, kind: 2, turn: [cos(angle), sin(angle)], drift: drift))
             }
         }
         let stage = if let known = stages[key] { known } else { try await prepare(mac, layer, key, on: shot, at: time) }
         show(layer, on: stage, at: time)
+        try await light(layer, key, on: shot, at: time)
         stage.step(Float(elapsed * Double(value("rush", 1))))
         guard fade > 0.001 else { return }
-        let views = views(layer.detail ?? 1), ground = layer.ground ?? shot.ground, isDark = ground[0] < 128, isCutout = layer.cutout == true
+        let views = self.views(layer.detail ?? 1), ground = layer.ground ?? shot.ground, isDark = ground[0] < 128, isCutout = layer.cutout == true
         // Against two grounds, whatever changes is see-through.
         let other: [Double] = isDark ? ground.map { $0 + 60 } : ground.map { $0 - 70 }
         stage.background = colour(ground)
@@ -250,9 +266,9 @@ struct Film: Decodable {
             stage.background = colour(other)
             try await expose(stage, on: views[1])
         }
-        let size = SIMD2(Float(film.width), height) * scale
-        try run { [scene] encoder in
-            dispatch(encoder, place, [scene, views[0], views[isCutout ? 1 : 0]],
+        let size = SIMD2(Float(canvas.width), height) * scale
+        try run { encoder in
+            dispatch(encoder, place, [canvas, views[0], views[isCutout ? 1 : 0]],
                      Placement(offset: offset, size: size, ground: linear(ground), other: linear(other), lens: lens, fade: fade, kind: isCutout ? 1 : 0, drift: drift))
         }
     }
@@ -265,6 +281,10 @@ struct Film: Decodable {
         stage.drawsAirAlone = false
         stage.background = colour(layer.ground ?? shot.ground)
         stages[key] = stage
+        if layer.screen != nil, let (picture, glass) = try stage.lendScreen(scale: 10) {
+            screens[key] = Screen(canvas: Self.texture(device, .rgba32Float, glass.width, glass.height, .private), glass: try keep(glass, as: "glass/" + mac), picture: picture)
+            try await light(layer, key, on: shot, at: time)
+        }
         show(layer, on: stage, at: time)
         for _ in 0..<150 { stage.step(1.0 / 30) }
         // Large scenes take a few frames to reach the graphics chip.
@@ -272,12 +292,44 @@ struct Film: Decodable {
         return stage
     }
 
+    /// Draws what a Mac's screen shows. Once per frame of the film, as a real screen would, and what moves on it leaves a trail.
+    private func light(_ layer: Film.Layer, _ key: String, on shot: Film.Shot, at time: Double) async throws {
+        guard let layers = layer.screen, let screen = screens[key] else { return }
+        let time = (time * rate + 1e-4).rounded(.down) / rate
+        guard screen.shown != time else { return }
+        screens[key]?.shown = time
+        canvas = screen.canvas
+        defer { canvas = scene }
+        try run { encoder in dispatch(encoder, clear, [canvas], Self.note()) }
+        for (index, layer) in layers.enumerated() where layer.from ?? shot.start <= time + 1e-6 && time < (layer.to ?? shot.end) - 1e-6 {
+            try await draw(layer, "\(key)/\(index)", on: shot, at: time, elapsed: 0, gap: (shot.shutter ?? 0.7) / rate)
+        }
+        try mount(screen)
+    }
+
+    private func mount(_ screen: Screen) throws {
+        let commands = queue.makeCommandBuffer()!, picture = screen.picture.replace(using: commands), encoder = commands.makeComputeCommandEncoder()!
+        dispatch(encoder, mount, [screen.canvas, picture, screen.glass], Self.note())
+        encoder.endEncoding()
+        let blit = commands.makeBlitCommandEncoder()!
+        blit.generateMipmaps(for: picture)
+        blit.endEncoding()
+        commands.commit()
+        commands.waitUntilCompleted()
+        if let error = commands.error { throw error }
+    }
+
     private func show(_ layer: Film.Layer, on stage: MacStage, at time: Double) {
         func value(_ name: String, _ usual: Double) -> Double { layer.tracks[name]?.value(at: time) ?? usual }
         let count = layer.fans ?? stage.body.fanCount, cpu = value("cpu", 62)
         stage.reading = StageReading(temperatures: [.cpu: cpu, .gpu: cpu - 6, .memory: 48, .battery: 32, .storage: 38],
                                      fans: (0..<count).map { Fan(id: $0, rpm: value("rpm", 4200), minimum: 1200, maximum: 5800) }, watts: value("watts", 40))
-        stage.pose(yaw: Float(value("yaw", 28)), pitch: Float(value("pitch", 20)), distance: Float(value("distance", 1)), openness: Float(value("open", 0)),
+        if layer.tracks["span"] != nil {
+            return stage.pose(screen: [Float(value("lookx", 0)), Float(value("looky", 0))], yaw: Float(value("yaw", 0)), pitch: Float(value("pitch", 0)), span: Float(value("span", 1)))
+        }
+        // With `size`, the view is this many millimetres high, so that Macs stand next to each other as large as they are.
+        let distance = layer.tracks["size"].map { stage.distance(showing: Float($0.value(at: time))) } ?? Float(value("distance", 1))
+        stage.pose(yaw: Float(value("yaw", 28)), pitch: Float(value("pitch", 20)), distance: distance, openness: Float(value("open", 0)),
                    depth: Float(value("depth", value("open", 0))), part: layer.part, closeness: Float(value("close", 0)))
     }
 
@@ -325,7 +377,7 @@ struct Film: Decodable {
         if let picture = pictures[path] { return picture }
         // Drawings have no size of their own.
         guard let image = NSImage(contentsOfFile: path) else { throw CocoaError(.fileReadNoSuchFile) }
-        guard path.hasSuffix(".svg") else { return try keep(image.cgImage(forProposedRect: nil, context: nil, hints: nil)!, as: path) }
+        guard path.hasSuffix(".svg") else { return try keep(multiplied(image.cgImage(forProposedRect: nil, context: nil, hints: nil)!), as: path) }
         let height = 1024, width = Int(1024 * image.size.width / image.size.height)
         let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                 bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
@@ -334,6 +386,16 @@ struct Film: Decodable {
         NSGraphicsContext.current = nil
         let picture = context.makeImage()!
         return try keep(picture, as: path)
+    }
+
+    /// Files keep their colours apart from how solid they are, and `place` wants them multiplied. Left as they are, soft edges would glow.
+    private func multiplied(_ image: CGImage) -> CGImage {
+        guard [.first, .last].contains(image.alphaInfo) else { return image }
+        let space = image.colorSpace.flatMap { $0.model == .rgb ? $0 : nil } ?? CGColorSpace(name: CGColorSpace.sRGB)!
+        let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4, space: space,
+                                bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return context.makeImage()!
     }
 
     private func frame(_ number: Int, of folder: String) throws -> any MTLTexture {
@@ -374,10 +436,13 @@ struct Film: Decodable {
         for (index, texture) in textures.enumerated() { encoder.setTexture(texture, index: index) }
         var placement = placement
         encoder.setBytes(&placement, length: MemoryLayout<Placement>.stride, index: 0)
-        encoder.dispatchThreads(MTLSize(width: film.width, height: film.height, depth: 1), threadsPerThreadgroup: MTLSize(width: 32, height: 16, depth: 1))
+        encoder.dispatchThreads(MTLSize(width: textures[0].width, height: textures[0].height, depth: 1), threadsPerThreadgroup: MTLSize(width: 32, height: 16, depth: 1))
     }
 
+    /// A radius of nothing hides a layer. This one shows all of it.
+    private static let noLens: Float = -1e6
     private static let source = """
+    #define NO_LENS -1e6
     #include <metal_stdlib>
     using namespace metal;
     struct Placement { float2 offset, size; float4 ground, other, lens; float fade; int kind; float weight, seed; float2 turn, drift; };
@@ -395,16 +460,18 @@ struct Film: Decodable {
         float4 under = scene.read(at);
         float inLens = 1, rim = 0;
         float2 bent[3] = { here, here, here };
-        if (p.lens.z > 0.5) {
-            float2 away = (here - p.lens.xy) / p.lens.z;
+        if (p.lens.z > NO_LENS) {
+            float2 away = (here - p.lens.xy) / max(p.lens.z, 0.001);
             float r = length(away);
-            inLens = saturate((1 - r) * p.lens.z + 0.5);
+            // Less than no bend is no glass, but a hole with a soft edge, which is that share of its height wide.
+            float soft = max(-p.lens.w * scene.get_height(), 1.0);
+            inLens = smoothstep(0, 1, saturate((p.lens.z - length(here - p.lens.xy)) / soft + 0.5));
             // The lens throws a soft shadow around it.
-            under.rgb *= 1 - 0.20 * smoothstep(1.16, 0.98, length(here - p.lens.xy - float2(0, 0.03) * p.lens.z) / p.lens.z) * step(0.0, p.lens.w);
+            under.rgb *= 1 - 0.20 * smoothstep(1.16, 0.98, length(here - p.lens.xy - float2(0, 0.03) * p.lens.z) / max(p.lens.z, 0.001)) * step(0.0, p.lens.w);
             if (inLens <= 0) { scene.write(under, at); return; }
             // Glass bends more towards its edge, and blue more than red.
             float curve = pow(r, 7.0);
-            for (int i = 0; i < 3; i++) bent[i] = p.lens.xy + away * p.lens.z * (1 - p.lens.w * curve * (0.86 + 0.14 * i));
+            for (int i = 0; i < 3; i++) bent[i] = p.lens.xy + away * p.lens.z * (1 - max(p.lens.w, 0.0) * curve * (0.86 + 0.14 * i));
             float edge = smoothstep(0.93, 0.995, r);
             rim = edge * (0.10 + 0.55 * pow(saturate(dot(normalize(away + 1e-5), normalize(float2(-0.6, -0.8)))), 3.0) + 0.30 * pow(saturate(dot(normalize(away + 1e-5), normalize(float2(0.6, 0.8)))), 4.0)) * saturate(p.lens.w * 4);
         }
@@ -444,6 +511,11 @@ struct Film: Decodable {
         scene.write(float4(under.rgb * (1 - solid * amount) + colour * amount, 1), at);
     }
 
+    /// Puts a picture behind a screen's glass.
+    kernel void mount(texture2d<float> scene [[texture(0)]], texture2d<float, access::write> screen [[texture(1)]], texture2d<float> glass [[texture(2)]], uint2 at [[thread_position_in_grid]]) {
+        screen.write(float4(scene.read(at).rgb * glass.read(at).r, 1), at);
+    }
+
     kernel void add(texture2d<float> scene [[texture(0)]], texture2d<float, access::read_write> sum [[texture(1)]], constant Placement &p [[buffer(0)]], uint2 at [[thread_position_in_grid]]) {
         sum.write(sum.read(at) + scene.read(at) * p.weight, at);
     }
@@ -462,6 +534,10 @@ extension Camera {
     /// Films what's in a file.
     static func shoot(_ arguments: [String]) async throws {
         func option(_ name: String) -> String? { arguments.firstIndex(of: "--" + name).map { arguments[$0 + 1] } }
+        // Waft's own wallpaper, as large as a 16-inch MacBook Pro's screen.
+        if arguments[0] == "wallpaper" {
+            return try NSBitmapImageRep(cgImage: MacStage.wallpaper(width: 3456, height: 2234)!).representation(using: .png, properties: [:])!.write(to: URL(filePath: arguments[1]))
+        }
         let film = try JSONDecoder().decode(Film.self, from: Data(contentsOf: URL(filePath: arguments[0]))), out = URL(filePath: arguments[1])
         let camera = try Camera(film)
         guard let time = option("at").flatMap(Double.init) else { return try await camera.shoot(to: out, only: option("shot")) }
