@@ -44,7 +44,7 @@ import WaftCore
         func copy(trusting requirement: String) async throws -> Int32 {
             let work = folder.appending(path: UUID().uuidString)
             try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
-            return try await Installer.run("/bin/sh", ["-c", "set -e; work=$1\n" + HelperInstaller.copyScript(app: app.path, requirement: requirement), "sh", work.path])
+            return try await Installer.run("/bin/sh", ["-c", "set -e; work=$1\n" + HelperInstaller.copyScript(app: app.path, build: requirement), "sh", work.path])
         }
 
         func remove() { try? FileManager.default.removeItem(at: folder) }
@@ -101,7 +101,7 @@ import WaftCore
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: root.appending(path: "launchctl").path)
 
         func install() async throws -> Int32 {
-            let script = HelperInstaller.installScript(app: sample.app.path, requirement: try sample.identity())
+            let script = HelperInstaller.installScript(app: sample.app.path, build: try sample.identity(), trusting: "identifier \"dev.waft.sample\"")
                 .replacing("/private/var/root/", with: "\(root.path)/home/").replacing("-o root -g wheel ", with: "")
                 .replacing("'/Library/", with: "'\(root.path)/Library/").replacing("-p /Library/", with: "-p \(root.path)/Library/")
                 .replacing("/var/run/", with: "\(root.path)/run/").replacing("/bin/launchctl", with: "\(root.path)/launchctl")
@@ -112,7 +112,7 @@ import WaftCore
         #expect(try await install() == 0)
         #expect(try Data(contentsOf: file("Library/PrivilegedHelperTools/dev.waft.helper")) == Data(contentsOf: sample.helper))
         let plist = try #require(NSDictionary(contentsOf: file("Library/LaunchDaemons/dev.waft.helper.plist")))
-        #expect(plist["ProgramArguments"] as? [String] == [HelperInfo.binaryPath, "--client", try sample.identity()])
+        #expect(plist["ProgramArguments"] as? [String] == [HelperInfo.binaryPath, "--client", "identifier \"dev.waft.sample\""])
         #expect(try String(contentsOf: file("calls"), encoding: .utf8) == "bootout system/dev.waft.helper\nbootstrap system\nbootstrap system\n")
         #expect(!FileManager.default.fileExists(atPath: file("run/dev.waft.helper.active").path), "a first helper has nothing to give back")
         // The next one starts by giving the fans back, whatever the old one was doing.
@@ -146,10 +146,12 @@ import WaftCore
     }
 
     @Test func aRunningProgramKnowsWhichBuildItIs() throws {
-        let requirement = try #require(HelperInstaller.clientRequirement())
+        let requirement = try #require(CodeIdentity.thisBuild())
         #expect(requirement.wholeMatch(of: /cdhash H"[0-9a-f]{40}"/) != nil)
+        // Who signed the program that runs the tests depends on the tools. It always has to recognise itself.
+        #expect(CodeIdentity.thisProgram() != nil)
         // What launchd passes on to the helper has to survive the trip through the script.
-        let script = HelperInstaller.installScript(app: "/Applications/Waft.app", requirement: requirement)
+        let script = HelperInstaller.installScript(app: "/Applications/Waft.app", build: requirement, trusting: requirement)
         let encoded = try #require(script.firstMatch(of: /echo '([A-Za-z0-9+\/=]+)' \| \/usr\/bin\/base64/)?.1)
         let plist = try PropertyListSerialization.propertyList(from: #require(Data(base64Encoded: String(encoded))), format: nil) as? [String: Any]
         #expect((plist?["ProgramArguments"] as? [String])?.suffix(2) == ["--client", requirement])

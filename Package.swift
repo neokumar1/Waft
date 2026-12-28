@@ -16,7 +16,10 @@ let package = Package(
         // The rules for changing fans. Linked into the helper only.
         .target(name: "FanControl", dependencies: ["WaftCore"]),
         // The only code that runs as root.
-        .executableTarget(name: "WaftHelper", dependencies: ["FanControl", "WaftCore"]),
+        .executableTarget(name: "WaftHelper", dependencies: ["FanControl", "WaftCore"], linkerSettings: [
+            // A program without a folder of its own carries its version inside, where the signature covers it.
+            .unsafeFlags(["-sectcreate", "__TEXT", "__info_plist", "\(Context.packageDirectory)/Support/Helper.plist"].flatMap { ["-Xlinker", $0] }),
+        ]),
         // The 3D Mac. Bodies are described in JSON, one file each.
         .target(name: "WaftStage", dependencies: ["WaftCore"], resources: [.copy("Resources/Macs")]),
         .executableTarget(name: "Waft", dependencies: ["WaftCore", "WaftStage"]),

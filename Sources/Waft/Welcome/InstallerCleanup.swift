@@ -1,4 +1,5 @@
 import AppKit
+import WaftCore
 
 /// Offers to throw away the disk image Waft came in, once Waft is in the Applications folder.
 ///
@@ -55,8 +56,8 @@ enum InstallerCleanup {
         // Nearly always there's none, and then this is all it takes.
         let disks = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: nil) ?? []
         guard disks.contains(where: { FileManager.default.fileExists(atPath: $0.appending(path: "Waft.app").path) }) else { return nil }
-        guard let requirement = HelperInstaller.clientRequirement() else { return nil }
-        return await openImages().first { HelperInstaller.isIntact($0.disk.appending(path: "Waft.app"), requirement: requirement) }
+        guard let build = CodeIdentity.thisBuild() else { return nil }
+        return await openImages().first { CodeIdentity.check($0.disk.appending(path: "Waft.app"), is: build) }
     }
 
     @concurrent static func openImages() async -> [Installer] {

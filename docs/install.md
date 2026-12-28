@@ -25,7 +25,7 @@ If you can't see the temperature, the menu bar may be full, and macOS hides what
 
 Setting it up is optional. Waft shows temperatures without it.
 
-macOS lets only an administrator change fan speeds, so Waft installs a small helper and macOS asks for an administrator's name and password. The password goes to macOS, never to Waft. [What the helper may do](../README.md#is-it-safe-to-control-the-fans).
+macOS lets only an administrator change fan speeds, so Waft installs a small helper and macOS asks for an administrator's name and password. The password goes to macOS, never to Waft. This happens once on each Mac. macOS offers Touch ID here only to apps with a paid Apple signature, so it has to be the password. [What the helper may do](../README.md#is-it-safe-to-control-the-fans).
 
 If you chose **Later**, pick Smart, Manual or Max whenever you like and Waft asks again. Macs without fans, such as the MacBook Air, skip this step.
 
@@ -43,7 +43,7 @@ After the first steps, Waft offers to move the installer to the Trash. macOS may
 2. Download the new version, open it, and drag Waft onto the Applications folder. Choose **Replace**.
 3. Open Waft, and allow it in System Settings as you did the first time.
 
-Your settings stay. The fan helper only trusts the exact version you approved, so it asks for your password again the next time you control the fans.
+Your settings stay, and so does the fan helper: it recognises the new version by its certificate and updates itself. If you build Waft yourself, there's no certificate, and the helper needs your password again after every change.
 
 ## Seeing the first steps again
 

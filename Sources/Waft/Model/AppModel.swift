@@ -181,6 +181,8 @@ final class AppModel {
             self.sensors = sensors
             if mac != self.mac { show(mac) }
             await helper.refresh()
+            // Before anyone asks it for the fans.
+            if mac.fanCount > 0 { await helper.update(through: client) }
             if mac.fanCount > 0 { events.note(.helper(helper.state)) }
             // It may be busy with the fans for half a minute, and nothing here needs its answer.
             if viewers > 0, helper.state == .installed { Task { await client.wake() } }

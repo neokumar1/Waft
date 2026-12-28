@@ -52,7 +52,9 @@ The rules take the time as a number and the hardware as a protocol, so the tests
 
 ## Trusting the right app
 
-A root helper that sets fan speeds must not take orders from just anyone. Usually it checks for the developer's paid Apple signature, which Waft doesn't have. Instead, installing the helper writes the code hash of that exact build of Waft into a file only root can change, and macOS checks it for every connection. The price is that each update asks for your password again.
+A root helper that sets fan speeds must not take orders from just anyone. Usually it checks for the developer's paid Apple signature, which Waft doesn't have. So Waft brings a certificate of its own. Nobody vouches for it, but that isn't the question here: it only has to be the same one as last time. Installing the helper writes "Waft, signed with this certificate" into a file only root can change, and macOS checks it for every connection. `CodeIdentity` writes these sentences, and a Waft without a certificate says "exactly this build" instead.
+
+That's also how an update works without a password. Waft hands over the new helper as plain data, not as a place to read it from, so nobody can swap it on the way. `HelperUpdate` writes it where only root can, checks that copy, refuses anything older and moves it into place. Then the old helper gives the fans back and stops, and the next message starts the new one.
 
 ## The 3D Mac
 

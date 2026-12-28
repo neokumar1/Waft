@@ -47,6 +47,10 @@ private actor PretendMac: HardwareReader, FanHelper {
     func release() { log.append("release") }
     func wake() { log.append("wake") }
     func disconnect() { log.append("disconnect") }
+    func update(to program: Data) -> Bool {
+        log.append("update")
+        return isAnswering
+    }
 }
 
 @MainActor @Suite final class ModelTests {
@@ -175,6 +179,19 @@ private actor PretendMac: HardwareReader, FanHelper {
         next.start(opensWindow: false)
         await until { next.isReady }
         #expect(next.mode == .system)
+        await next.shutDown()
+    }
+
+    /// After an update of Waft, the helper that's installed makes room for the new one, before anyone needs it.
+    @Test(arguments: [true, false]) func anOutdatedHelperIsReplacedWithoutAsking(itAgrees: Bool) async {
+        if !itAgrees { await device.stopAnswering() }
+        model.preferences.smartWasOn = true
+        let next = AppModel(preferences: model.preferences, sensors: model.sensors, reader: device, client: device, helper: HelperInstaller(state: .outdated))
+        next.start(opensWindow: false)
+        await until { next.isReady }
+        #expect(await device.log.first == "update")
+        #expect(next.helper.state == (itAgrees ? .installed : .outdated), "if it refuses, an administrator has to allow it")
+        #expect(next.mode == (itAgrees ? .smart : .system))
         await next.shutDown()
     }
 

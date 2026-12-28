@@ -76,11 +76,11 @@ This builds Waft on your Mac and puts it in your Applications folder.
 
 ## Is it safe to control the fans?
 
-macOS lets only an administrator change fan speeds, so the first time you pick Smart, Manual or Max, Waft asks for your password and installs a small helper. After each update it asks again.
+macOS lets only an administrator change fan speeds, so the first time you pick Smart, Manual or Max, macOS asks for your password and Waft installs a small helper. That happens once on each Mac. After an update, the helper checks that the new Waft was signed by the same people and carries on.
 
-The helper can set fan speeds and give the fans back to macOS, and nothing else. It also:
+The helper can set fan speeds, give the fans back to macOS and make room for its own next version, and nothing else. It also:
 
-- listens only to the exact copy of Waft you approved
+- listens only to Waft, which macOS checks each time
 - never goes outside the range your Mac reports for its fans
 - runs the fans at full speed if the chip reaches 95 °C, until it cools to 85 °C
 - gives the fans back when Waft quits, crashes or stops responding for 10 seconds, and when your Mac sleeps

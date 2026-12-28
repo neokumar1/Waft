@@ -2,7 +2,6 @@ import Foundation
 
 public enum HelperInfo {
     public static let label = "dev.waft.helper"
-    public static let version = 1
     public static let binaryPath = "/Library/PrivilegedHelperTools/dev.waft.helper"
     public static let plistPath = "/Library/LaunchDaemons/dev.waft.helper.plist"
     /// The helper gives fans back to macOS if the app goes quiet for this long.
@@ -26,7 +25,6 @@ public enum FanControlState: String, Codable, Sendable {
 }
 
 public struct HelperReply: Codable, Equatable, Sendable {
-    public var version = HelperInfo.version
     public var state: FanControlState
 
     public init(state: FanControlState) { self.state = state }
@@ -44,4 +42,6 @@ public struct HelperReply: Codable, Equatable, Sendable {
     /// Holds each fan at a speed. Must be repeated at least every `contactTimeout` seconds.
     func setSpeeds(_ rpm: [Double], reply: @escaping @Sendable (Data) -> Void)
     func returnToSystem(reply: @escaping @Sendable (Data) -> Void)
+    /// Makes room for another version of the helper, if it comes from the same place and isn't older.
+    func update(to program: Data, reply: @escaping @Sendable (Bool) -> Void)
 }

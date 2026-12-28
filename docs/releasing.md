@@ -1,6 +1,6 @@
 # Releasing
 
-1. Change `CFBundleShortVersionString` and `CFBundleVersion` in `Support/Info.plist`. The second is a plain number that goes up every time.
+1. Change `CFBundleShortVersionString` and `CFBundleVersion` in `Support/Info.plist`. The second is a plain number that goes up every time. Change `CFBundleShortVersionString` in `Support/Helper.plist` too: the helper refuses anything older than itself.
 2. Describe what changed in `CHANGELOG.md`, under a heading with the new version.
 3. Commit, tag and push:
 
@@ -18,9 +18,18 @@ GitHub then runs the tests, builds `Waft.dmg` with its checksum, and makes a **d
 
 `Support/AppIcon.icon` holds the layers for the light, dark, clear and tinted looks. `make icon` turns them into `Support/Assets.car` with Xcode. Without Xcode, change the layers and push: the Icon run under Actions does the same, with a picture of every look. Download its result, look at the pictures, and copy `Assets.car` to `Support`.
 
+## Waft's certificate
+
+Waft signs itself with a certificate of its own, so that the fan helper recognises the next version and nobody has to type a password again. `scripts/certificate.sh` made it, and `scripts/bundle.sh` uses it if it's in your keychain. Without it you can still build Waft, but its helper then only trusts that one build.
+
+- **Keep the key safe.** Whoever has it can run programs as root on every Mac with Waft. To back it up, find **Waft** under **My Certificates** in Keychain Access, export it with a long password, and keep the file somewhere other than your Mac.
+- **If it's lost**, make a new one. Everyone then types their password once more after the next update.
+- **If someone else gets it**, make a new one at once, release a version with it, and tell people to press **Remove…** next to the fan helper before they update.
+- **For releases made by GitHub**, add the exported file in Base64 as the secret `CERTIFICATE` and its password as `CERTIFICATE_PASSWORD`. Without them, a release has no certificate, and `make release` on your own Mac is the better way.
+
 ## With a paid Apple developer account
 
-macOS then opens Waft without a warning. Nobody has been able to try this part yet. Add these secrets to the repository, and the release workflow does the rest:
+macOS then opens Waft without a warning and should offer Touch ID when it installs the helper. Nobody has been able to try this part yet. Add these secrets to the repository, and the release workflow does the rest:
 
 | Secret | What it is |
 |---|---|

@@ -1,7 +1,9 @@
 #!/bin/bash
 # Builds build/Waft.app.
 #   CONFIG=debug            faster builds while working on Waft
-#   SIGN_IDENTITY="..."     sign with a Developer ID instead of ad-hoc
+#   SIGN_IDENTITY="..."     sign with a Developer ID
+# Without one, it's signed with Waft's own certificate if this Mac has it (scripts/certificate.sh),
+# and otherwise with none at all.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -10,8 +12,14 @@ if [[ $(uname -m) != arm64 ]]; then
     exit 1
 fi
 
-identity=${SIGN_IDENTITY:--}
 config=${CONFIG:-release}
+identity=${SIGN_IDENTITY:-}
+# Apple keeps the time only for its own certificates.
+timestamp=--timestamp
+if [[ -z $identity ]]; then
+    timestamp=--timestamp=none
+    [[ $config == debug ]] || identity=$(security find-identity -p codesigning | awk '/"Waft"/ { id = $2 } END { print id }')
+fi
 scripts/swift.sh build -c "$config" --product Waft
 scripts/swift.sh build -c "$config" --product WaftHelper
 products=$(scripts/swift.sh build -c "$config" --show-bin-path)
@@ -31,9 +39,7 @@ cp LICENSE THIRD_PARTY.md "$app/Contents/Resources/"
 
 # The hardened runtime matters here: it stops other software from loading code into
 # Waft and borrowing its permission to talk to the fan helper.
-timestamp=()
-[[ $identity == - ]] || timestamp=(--timestamp)
-codesign --force --options runtime ${timestamp[@]+"${timestamp[@]}"} --identifier dev.waft.helper --sign "$identity" "$app/Contents/Library/Helpers/WaftHelper"
-codesign --force --options runtime ${timestamp[@]+"${timestamp[@]}"} --sign "$identity" "$app"
+codesign --force --options runtime $timestamp --identifier dev.waft.helper --sign "${identity:--}" "$app/Contents/Library/Helpers/WaftHelper"
+codesign --force --options runtime $timestamp --sign "${identity:--}" "$app"
 codesign --verify --strict --deep "$app"
 echo "Built $app"

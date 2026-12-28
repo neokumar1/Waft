@@ -26,7 +26,7 @@ jobs:
       - name: Test
         run: make test
 
-      # Only with a paid Apple developer account. See docs/releasing.md.
+      # With Waft's own certificate, or one from a paid Apple developer account. See docs/releasing.md.
       - name: Prepare signing
         if: env.HAS_CERTIFICATE == 'true'
         env:
@@ -43,8 +43,9 @@ jobs:
           security import "$RUNNER_TEMP/certificate.p12" -P "$CERTIFICATE_PASSWORD" -k "$keychain" -T /usr/bin/codesign
           security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
           security list-keychains -d user -s "$keychain" login.keychain-db
-          printf '%s' "$NOTARY_KEY_TEXT" > "$RUNNER_TEMP/notary.p8"
           rm "$RUNNER_TEMP/certificate.p12"
+          [[ -n $NOTARY_KEY_TEXT ]] || exit 0
+          printf '%s' "$NOTARY_KEY_TEXT" > "$RUNNER_TEMP/notary.p8"
           {
             echo "SIGN_IDENTITY=Developer ID Application"
             echo "NOTARY_KEY=$RUNNER_TEMP/notary.p8"

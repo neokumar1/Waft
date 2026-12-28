@@ -10,6 +10,8 @@ protocol FanHelper: Sendable {
     func wake() async
     /// With no connection and no fans to hold, the helper exits by itself.
     func disconnect() async
+    /// Whether the helper made room for another version of itself.
+    func update(to program: Data) async -> Bool
 }
 
 /// Talks to the root helper. launchd starts the helper on the first message.
@@ -31,6 +33,13 @@ actor FanClient: FanHelper {
         _ = await send { $0.returnToSystem(reply: $1) }
     }
 
+    func update(to program: Data) async -> Bool {
+        let isDone = await ask { $0.update(to: program, reply: $1) } == true
+        // That one is gone, and the next message starts the new one.
+        disconnect()
+        return isDone
+    }
+
     func wake() async { _ = await send { $0.status(reply: $1) } }
 
     func disconnect() {
@@ -40,6 +49,10 @@ actor FanClient: FanHelper {
     }
 
     private func send(_ message: (FanHelperProtocol, @escaping @Sendable (Data) -> Void) -> Void) async -> FanControlState? {
+        await ask(message).flatMap { HelperReply(data: $0)?.state }
+    }
+
+    private func ask<Reply: Sendable>(_ message: (FanHelperProtocol, @escaping @Sendable (Reply) -> Void) -> Void) async -> Reply? {
         let connection = connection ?? makeConnection()
         self.connection = connection
         // Taking the fans can keep the helper busy for half a minute on some Macs. After this long it
@@ -51,14 +64,14 @@ actor FanClient: FanHelper {
             hangUp(connection)
         }
         defer { limit.cancel() }
-        let state: FanControlState? = await withCheckedContinuation { continuation in
+        let reply: Reply? = await withCheckedContinuation { continuation in
             // XPC calls exactly one of these two.
             let proxy = connection.remoteObjectProxyWithErrorHandler { _ in continuation.resume(returning: nil) }
             guard let helper = proxy as? FanHelperProtocol else { return continuation.resume(returning: nil) }
-            message(helper) { continuation.resume(returning: HelperReply(data: $0)?.state) }
+            message(helper) { continuation.resume(returning: $0) }
         }
-        if state == nil { hangUp(connection) }
-        return state
+        if reply == nil { hangUp(connection) }
+        return reply
     }
 
     private func hangUp(_ connection: NSXPCConnection) {
