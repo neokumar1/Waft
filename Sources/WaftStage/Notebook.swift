@@ -160,13 +160,13 @@ extension MacBuilder {
         hingeCover.paint(Materials.opening)
         onDeck(hingeCover, -4.9, -d / 2 + 6.5, in: root)
 
+        let isLight = shell.lightKeyboard == true
         let wellFloor = Meshes.raise(well, height: 0.3)
         // Without the black tray, the keys sit in a hollow in the aluminium, which they keep in shadow.
-        wellFloor.paint(shell.blackWell == true ? Materials.opening : Materials.aluminium(finish, shade: 0.62))
+        wellFloor.paint(shell.blackWell == true ? Materials.opening : Materials.aluminium(finish, shade: isLight ? 0.82 : 0.62))
         onDeck(wellFloor, -1.7)
         let keys = Meshes.raise(keyboard.outline, height: 1.2, chamfer: 0.22, topOnly: true, segments: 2)
-        let isLight = shell.lightKeyboard == true
-        keys.paint(isLight ? Materials.surface([0.82, 0.82, 0.82], roughness: 0.6) : Materials.keys)
+        keys.paint(isLight ? Materials.surface(finish.whitened(0.5), roughness: 0.6) : Materials.keys)
         onDeck(keys, -1.4, keyboardZ)
         if let legends = Textures.legends(keyboard, ink: isLight ? NSColor(white: 0.32, alpha: 1) : NSColor(white: 0.93, alpha: 1)) {
             let print = ModelEntity(mesh: .generatePlane(width: Float(keyboard.size.width) * Meshes.mm, depth: keysDepth * Meshes.mm), materials: [Self.decal(legends)])

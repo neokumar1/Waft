@@ -13,7 +13,9 @@ import WaftStage
 ///
 /// Words: inside, inspector, settings, report, prompt, system, smart, manual, max, light, dark,
 /// air (draws the fans at full speed), front (draws as often as when Waft is in front), private (hides the computer's name and wallpaper),
+/// comparing, gain, same, busier (what a change of fan speed did),
 /// untested (as on a Mac nobody has confirmed), problem, crashed, works (the messages for those),
+/// hovers (rests on the names inside the Mac, one after another; with rests, only on the first),
 /// menubar (no window), menu (the menu's contents in a window), cards (every part's details),
 /// small (the smallest window), large (as big as a 16-inch screen), behind (keeps out of your way, under other windows), covered (draws only while it can be seen),
 /// saving (as in Low Power Mode on a Mac with 8 GB),
@@ -40,33 +42,16 @@ import WaftStage
         return (mac, sensors.filter { $0.group != .battery || body.kind == .laptop })
     }
 
+    static let outcome: FanOutcome? = {
+        let outcomes: KeyValuePairs<String, FanOutcome> = ["comparing": .comparing(0.4), "gain": .gain(FanGain(cooler: 9, faster: 2900)),
+                                                           "same": .same(faster: 2900), "busier": .busier]
+        return outcomes.first { shows($0.key) }?.value
+    }()
+
     /// Where the pretend fans are during the tour, from 0 to 1.
     private static var level: Double?
 
     /// Turns the Mac, looks inside, runs the fans at full speed and goes back to where it began.
-    /// Everything that moves, two seconds each and always the same, for filming.
-    static func move(_ stage: StageModel, toggleSidebar: () -> Void) async {
-        func wait(_ seconds: Double) async { try? await Task.sleep(for: .seconds(seconds)) }
-        await wait(2)
-        while !Task.isCancelled {
-            stage.toggleInside()
-            await wait(2)
-            toggleSidebar()
-            await wait(2)
-            stage.focus(on: stage.stage?.partID(for: .cpu))
-            await wait(2)
-            toggleSidebar()
-            await wait(2)
-            stage.reset()
-            await wait(2)
-            // Changing one's mind on the way in.
-            stage.toggleInside()
-            await wait(0.25)
-            stage.toggleInside()
-            await wait(1.75)
-        }
-    }
-
     static func tour(_ model: AppModel, _ stage: StageModel) async {
         func wait(_ seconds: Double) async { try? await Task.sleep(for: .seconds(seconds)) }
         func turn(_ dx: Float, _ dy: Float, over seconds: Double) async {
@@ -104,6 +89,20 @@ import WaftStage
         }
     }
 
+    /// Rests on one name after another, as a pointer would, and then on none.
+    static func hover(_ hover: DetailHover, over stage: StageModel) async {
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(1.5))
+            let names = stage.labels.filter { $0.group.map(SensorGroup.detailed.contains) == true }.map(\.id)
+            for name in names where !Task.isCancelled {
+                hover.point(at: name, inside: true)
+                if shows("rests") { return }
+                try? await Task.sleep(for: .seconds(0.9))
+            }
+            names.last.map { hover.point(at: $0, inside: false) }
+        }
+    }
+
     static func switchModes(_ model: AppModel) async {
         while !Task.isCancelled {
             for (mode, pause) in [(FanMode.smart, 700), (.manual, 700), (.max, 700), (.system, 700), (.smart, 120), (.system, 120), (.manual, 120), (.smart, 700), (.system, 700)] {
@@ -125,10 +124,11 @@ import WaftStage
     static let isOn = false
     static func shows(_ word: String) -> Bool { false }
     static let variant = ""
+    static let outcome: FanOutcome? = nil
     static func shown(_ mac: MacIdentity, _ sensors: [Sensor]) -> (MacIdentity, [Sensor]) { (mac, sensors) }
     static func shown(_ fans: [Fan]) -> [Fan] { fans }
-    static func move(_ stage: StageModel, toggleSidebar: () -> Void) async {}
     static func tour(_ model: AppModel, _ stage: StageModel) async {}
     static func switchModes(_ model: AppModel) async {}
+    static func hover(_ hover: DetailHover, over stage: StageModel) async {}
     #endif
 }

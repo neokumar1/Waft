@@ -1,4 +1,5 @@
 import Foundation
+import simd
 import WaftCore
 
 /// One Mac enclosure and what's inside it. Loaded from Resources/Macs/*.json.
@@ -68,16 +69,16 @@ public struct MacBody: Codable, Sendable, Identifiable {
     }
 
     public struct Port: Codable, Sendable, Varying {
-        public enum Side: String, Codable, Sendable { case left, right, front, back, bottom }
+        public enum Side: String, Codable, Sendable { case left, right, front, back, top, bottom }
         public enum Plug: String, Codable, Sendable {
-            case usbC = "usb-c", usbA = "usb-a", hdmi, ethernet, power, audio, vent
-            /// Not holes: a round button, a status light, and plates that ports sit in.
+            case usbC = "usb-c", usbA = "usb-a", hdmi, ethernet, power, mains, audio, vent
+            /// Not holes: a round button, a status light, a panel that ports sit in, and the cover of a card slot.
             case button, light, panel, bracket
         }
         public var side: Side
         /// Only needed where the size doesn't give it away.
         public var plug: Plug?
-        /// Distance along the side from its centre, and height above the desk. On the bottom,
+        /// Distance along the side from its centre, and height above the desk. On the top and the bottom,
         /// distance to the right and to the front.
         public var at: Float
         public var y: Float
@@ -118,8 +119,11 @@ public struct MacBody: Codable, Sendable, Identifiable {
         /// Degrees around z. 90 makes a part face left.
         public var roll: Float?
         public var tone: Tone?
-        /// Fans: the housing's mouth, as [width, how far it reaches back from the fan's centre].
+        /// Fans: the housing's mouth, as [width, how far it reaches back from the housing's centre], and how far
+        /// it sits to the right if it isn't in the middle.
         public var outlet: Vector?
+        /// Fans: how far to the right the blades sit in their housing, if they aren't in the middle.
+        public var offset: Float?
         /// Fans: which way the mouth points, in degrees from the back, and the radius of the inlet.
         public var turn: Float?
         public var inlet: Float?
@@ -136,36 +140,34 @@ public struct MacBody: Codable, Sendable, Identifiable {
         public var except: [String]?
     }
 
+    /// A bundle of moving air, from an opening to a fan or from a fan to an opening. This only says where it
+    /// goes. How air looks is the same on every Mac, and decided in Airflow.swift.
     public struct Flow: Codable, Sendable, Varying {
         public enum Role: String, Codable, Sendable { case intake, exhaust }
-        /// A stream follows its path through the machine. A slot is a straight vent between two
-        /// points and a ring is a round one, both with the air outside. A swirl winds into a fan,
-        /// and a spread leaves one in every direction, from `inner` to `radius`.
-        public enum Shape: String, Codable, Sendable { case stream, slot, ring, swirl, spread }
+        /// A line across the bundle, which every strand crosses in the same order.
+        public struct Gate: Codable, Sendable {
+            /// Both ends of a straight line.
+            public var from: Vector?
+            public var to: Vector?
+            /// Or part of a circle that lies flat, from and to in degrees. 0 is the front and 90 the right.
+            public var middle: Vector?
+            public var radius: Float?
+            public var arc: Vector?
+            /// How tall the bundle is here.
+            public var height: Float?
+        }
         public var role: Role
-        public var shape: Shape?
-        public var fan: Int?
-        /// Streams: how wide they are, and how wide they end if that's different. Spreads: how far
-        /// from the centre they end, if they turn back towards a vent.
-        public var width: Float
-        public var widthEnd: Float?
-        /// Streams: every point. Slots: both ends. Rings and swirls: the centre. Spreads: the
-        /// centre where the air starts and where it ends up.
-        public var path: [Vector]
-        public var height: Float?
-        /// Slots: which way is out of the machine, and how much the ends fan out. Swirls: the way
-        /// the fan's inlet faces, if that isn't up.
+        public var fan: Int
+        /// In the order the air passes. An intake starts at its opening, an exhaust ends there.
+        /// Air finds its own way around the fan.
+        public var path: [Gate]
+        /// Which way a straight opening faces. A round one faces outwards all the way round.
         public var out: Vector?
-        public var splay: Float?
-        /// Slots and rings: how far from the vent the air can be seen.
-        public var reach: Float?
-        /// Rings, swirls and spreads.
-        public var radius: Float?
-        public var inner: Float?
-        /// Rings, swirls and spreads: from and to, in degrees. 0 is the front and 90 the right.
-        public var arc: Vector?
         public var fans: Int?
         public var except: [String]?
+
+        /// Where air crosses the case.
+        var opening: Gate? { role == .intake ? path.first : path.last }
     }
 
     public struct View: Codable, Sendable {
@@ -180,8 +182,6 @@ public struct MacBody: Codable, Sendable, Identifiable {
     public var verified: [String]
     /// Where the dimensions come from.
     public var source: String
-    /// What had to be estimated, because no good source shows it.
-    public var approximate: [String]?
     /// Words that identify this body in a marketing name, for Macs newer than this file.
     public var match: [String]?
     public var shell: Shell
@@ -195,6 +195,23 @@ public struct MacBody: Codable, Sendable, Identifiable {
     public var id: String { name }
     /// How many fans the fullest version has.
     public var fanCount: Int { Set(parts.compactMap(\.fan)).count }
+
+    /// How tall it stands, for the camera. A notebook counts with its lid open.
+    var height: Float { kind == .laptop ? shell.depth * 0.62 : shell.height }
+
+    /// How far it reaches from its middle.
+    var radius: Float {
+        (shell.width * shell.width + shell.depth * shell.depth + height * height).squareRoot() / 2
+    }
+
+    /// In a Mac that opens at the bottom, parts hang upside down.
+    func hangs(_ part: Part) -> Bool { cover == .bottom && part.tilt == nil && part.roll == nil }
+
+    /// Parts are described lying on their backs. This is how one stands or hangs in the Mac.
+    func orientation(of part: Part) -> simd_quatf {
+        simd_quatf(angle: hangs(part) ? .pi : (part.roll ?? 0) * .pi / 180, axis: [0, 0, 1])
+            * simd_quatf(angle: (part.tilt ?? 0) * .pi / 180, axis: [1, 0, 0])
+    }
 
     private func keeping(_ belongs: (any Varying) -> Bool) -> MacBody {
         var body = self

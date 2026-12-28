@@ -122,17 +122,38 @@ final class HelperService: NSObject, NSXPCListenerDelegate, FanHelperProtocol, @
         }
     }
 
+    func update(to program: Data, reply: @escaping @Sendable (Bool) -> Void) {
+        nonisolated(unsafe) let connection = NSXPCConnection.current()
+        queue.async { [self] in
+            do {
+                guard let requirement = CodeIdentity.sibling(HelperInfo.label), let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
+                else { throw HelperUpdate.Refusal.notOurs }
+                try HelperUpdate(place: URL(filePath: HelperInfo.binaryPath), requirement: requirement, version: version).install(program)
+            } catch {
+                log.error("Update refused: \(String(describing: error), privacy: .public)")
+                return reply(false)
+            }
+            log.notice("Updated")
+            reply(true)
+            // The next message starts the new one. Waft has to hear about it first.
+            guard let connection else { return stop() }
+            connection.scheduleSendBarrierBlock { [self] in queue.async { [self] in stop() } }
+        }
+    }
+
     // MARK: - System events
+
+    private func stop() {
+        if controller.isControlling || controller.isReleasePending { controller.release() }
+        note("asked to stop")
+        // A failed exit makes launchd start the helper again to finish the job.
+        exit(controller.isReleasePending ? EXIT_FAILURE : EXIT_SUCCESS)
+    }
 
     private func watchTermination() {
         signal(SIGTERM, SIG_IGN)
         let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: queue)
-        source.setEventHandler { [self] in
-            if controller.isControlling || controller.isReleasePending { controller.release() }
-            note("asked to stop")
-            // A failed exit makes launchd start the helper again to finish the job.
-            exit(controller.isReleasePending ? EXIT_FAILURE : EXIT_SUCCESS)
-        }
+        source.setEventHandler { [self] in stop() }
         source.activate()
         signalSource = source
     }

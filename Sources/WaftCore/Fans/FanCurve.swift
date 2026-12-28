@@ -56,9 +56,10 @@ public struct FanCurve: Codable, Equatable, Sendable {
 public struct FanSmoother: Sendable {
     static let riseTime = 4.0
     static let fallTime = 25.0
-    private var level: Double?
+    public private(set) var level: Double?
 
-    public init() {}
+    /// - Parameter level: Where the fans are already, if this carries on for another copy of Waft.
+    public init(level: Double? = nil) { self.level = level }
 
     public mutating func update(target: Double, elapsed: TimeInterval) -> Double {
         guard let current = level else {

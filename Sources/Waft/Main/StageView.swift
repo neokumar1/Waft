@@ -42,6 +42,7 @@ final class StageNSView: NSView {
     private var lastFrame: CFTimeInterval = 0
     private var isRendering = false
     private var savesPower = false
+    private var isPointerInside = false
     private var pressure: (any DispatchSourceMemoryPressure)?
     /// The first frame is drawn even if the window is covered, so it never looks empty.
     private var hasDrawn = false
@@ -123,15 +124,12 @@ final class StageNSView: NSView {
 
     private var isVisible: Bool { (DebugState.isOn && !DebugState.shows("covered")) || window?.occlusionState.contains(.visible) == true }
 
-    /// 60 frames a second while you're moving the Mac. For the air, only as many as its speed
-    /// needs, and fewer while you're working in another app.
+    /// 60 frames a second while you're at it: the case is open, or the pointer is over the window. 30 when Waft is only
+    /// somewhere to be seen. Half of that to save power, unless something moves too fast for so few.
     private func setFrameRate(for motion: StageMotion) {
         let isInFront = window?.isMainWindow == true || DebugState.shows("front")
-        let rate: Float = switch motion {
-        case .full: savesPower ? 30 : 60
-        case .brisk: savesPower ? 15 : isInFront ? 30 : 20
-        case .gentle, .still: savesPower ? 10 : isInFront ? 20 : 15
-        }
+        let isWatched = isInFront && (motion == .full || isPointerInside || stage?.rig.isInside == true)
+        let rate = max((isWatched ? 60 : 30) / (savesPower ? 2 : 1), motion == .full ? 30 : 0) as Float
         guard link?.preferredFrameRateRange.preferred != rate else { return }
         link?.preferredFrameRateRange = CAFrameRateRange(minimum: rate / 2, maximum: rate, preferred: rate)
     }
@@ -222,7 +220,8 @@ final class StageNSView: NSView {
         isRendering = false
         guard !hasDrawn else { return }
         hasDrawn = true
-        Opening.mark("drawn")
+        // It may have been covered all along.
+        windowChanged()
         model.didDraw()
         guard let poster else { return }
         CATransaction.begin()
@@ -234,6 +233,15 @@ final class StageNSView: NSView {
     }
 
     // MARK: - Input
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        guard trackingAreas.isEmpty else { return }
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+    }
+
+    override func mouseEntered(with event: NSEvent) { isPointerInside = true }
+    override func mouseExited(with event: NSEvent) { isPointerInside = false }
 
     override func mouseDown(with event: NSEvent) {
         window?.makeFirstResponder(self)

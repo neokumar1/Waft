@@ -39,7 +39,7 @@ guard arguments.count > 1 else {
       --select gpu         Selects a part, with --view. A wrong name lists the right ones.
       --size 900           The height of each picture.
       --whole              Draws the air with RealityKit too, to compare.
-      --off                With the fans stopped.
+      --rpm 1700           The speed of the fans, which run from 1500 to 5500. 0 is off.
       --stopping           The moments after the fans stop, to check that nothing jumps.
     """)
     exit(EXIT_FAILURE)
@@ -51,6 +51,7 @@ let folder = URL(filePath: arguments[1])
 let filter = arguments.count > 2 && !arguments[2].hasPrefix("--") ? arguments[2] : ""
 let drawsStopping = arguments.contains("--stopping")
 let size = option("size").flatMap { Int($0) } ?? 900
+let rpm = option("rpm").flatMap { Double($0) } ?? 3600
 let views = option("view")?.split(separator: ",").compactMap { Float($0) }
 let wallpaper = option("wallpaper").flatMap { NSImage(contentsOfFile: $0)?.cgImage(forProposedRect: nil, context: nil, hints: nil) }
 let light = CGColor(srgbRed: 0.95, green: 0.95, blue: 0.96, alpha: 1), dark = CGColor(srgbRed: 0.11, green: 0.11, blue: 0.12, alpha: 1)
@@ -69,7 +70,7 @@ Task { @MainActor in
             let stage = try await MacStage(body: body, finish: .matching(artwork: "-" + (option("finish") ?? "silver")), chip: chip(for: body), fanCount: fanCount) { wallpaper }
             stage.reading = StageReading(
                 temperatures: [.cpu: 78, .gpu: 64, .memory: 55, .battery: 33, .storage: 41],
-                fans: (0..<fanCount).map { Fan(id: $0, rpm: arguments.contains("--off") ? 0 : 3600, minimum: 1500, maximum: 5500) }, watts: 45)
+                fans: (0..<fanCount).map { Fan(id: $0, rpm: rpm, minimum: 1500, maximum: 5500) }, watts: 45)
             stage.drawsAirAlone = !arguments.contains("--whole")
             let name = body.name.replacingOccurrences(of: " ", with: "-").lowercased()
             stage.background = light

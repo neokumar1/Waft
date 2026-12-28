@@ -8,10 +8,11 @@ Only the newest version gets fixes.
 
 ## What the helper may do
 
-It can set fan speeds, give the fans back to macOS, and say who has them. It takes no other commands and never uses the network.
+It can set fan speeds, give the fans back to macOS, say who has them, and make room for a newer version of itself. It takes no other commands and never uses the network.
 
-- **Who it listens to:** only the exact build of Waft that installed it. macOS checks this for every connection, by code hash.
+- **Who it listens to:** only Waft, signed with the same certificate as the Waft that installed it. macOS checks this for every connection. A Waft you built yourself has no certificate, so its helper only listens to that exact build, by code hash.
 - **How it's installed:** you type an administrator's password into macOS's own dialog. The install script copies Waft into a folder only root can open, checks that copy, and installs the helper from there.
+- **How it's updated:** Waft hands it the new helper. The old one writes it to a folder only root can change, and puts it in its own place only if it's intact, signed with the same certificate and not older. Nobody has to type a password for that.
 - **What it writes to the hardware:** fan mode, fan speed and one unlock switch. Speeds always stay inside the range the Mac reports.
 - **When it stops:** 30 seconds after Waft has finished with it.
 
@@ -23,6 +24,12 @@ The rules are in [`Sources/FanControl`](Sources/FanControl) and [`HelperInstalle
 
   ```
   gh attestation verify Waft.dmg --repo neokumar1/Waft
+  ```
+
+- **Whoever has Waft's key is trusted.** Someone who got hold of the certificate's private key could give the helper on every Mac with Waft a program that runs as root. That's true for the key of any app with such a helper. Waft's is in the maintainer's keychain and was never part of this project. This is the certificate's fingerprint, and `codesign -d --extract-certificates` shows you the one of your copy:
+
+  ```
+  82:31:BA:B3:A1:5B:74:3A:8C:92:93:BD:7F:4A:37:7D:3B:C0:11:5D
   ```
 
 - **An app you approve is trusted.** If someone could already replace Waft on your Mac before you typed your password, the replacement would be what you approve.

@@ -20,11 +20,13 @@ At its centre is a 3D model of your own Mac. Spin it, look inside, and the air m
 - **Manual** holds the speed you set.
 - **Max** is full speed.
 
+A few minutes after a change, Waft tells you what it was worth: "9° cooler for 2,900 rpm more". It also says when a change made no clear difference, so you can have your quiet back, and when your Mac got too busy for a fair comparison.
+
 Rest the pointer on a part to see how busy it is, which apps are using it, or how your battery is holding up. Macs without fans get everything except the fan controls.
 
 ## In the menu bar
 
-The temperature, the fan speed or both stay in view, and one click shows the rest. On its own there, Waft uses about 22 MB of memory and 1% of one CPU core on an M1 Max. The 3D view needs about 400 MB. Waft gives that back a minute after you close it. While Waft runs the fans, it waits until macOS has them again, so they're never interrupted.
+The temperature, the fan speed or both stay in view, and one click shows the rest. On its own there, Waft uses about 21 MB of memory and 0.3% of one CPU core on an M1 Max. The 3D view needs about 400 MB. Waft gives that back a minute after you close it, also while it runs the fans, and they don't change speed for it.
 
 After the first time, opening Waft shows only this. Choose **Open Waft** in it, or open Waft again, to see your Mac. If you'd rather have an app that opens with your Mac and stays in the Dock, turn off **Keep Waft in the menu bar** in Settings. Waft then keeps that memory until you quit.
 
@@ -74,11 +76,11 @@ This builds Waft on your Mac and puts it in your Applications folder.
 
 ## Is it safe to control the fans?
 
-macOS lets only an administrator change fan speeds, so the first time you pick Smart, Manual or Max, Waft asks for your password and installs a small helper. After each update it asks again.
+macOS lets only an administrator change fan speeds, so the first time you pick Smart, Manual or Max, macOS asks for your password and Waft installs a small helper. That happens once on each Mac. After an update, the helper checks that the new Waft was signed by the same people and carries on.
 
-The helper can set fan speeds and give the fans back to macOS, and nothing else. It also:
+The helper can set fan speeds, give the fans back to macOS and make room for its own next version, and nothing else. It also:
 
-- listens only to the exact copy of Waft you approved
+- listens only to Waft, which macOS checks each time
 - never goes outside the range your Mac reports for its fans
 - runs the fans at full speed if the chip reaches 95 °C, until it cools to 85 °C
 - gives the fans back when Waft quits, crashes or stops responding for 10 seconds, and when your Mac sleeps
@@ -101,18 +103,18 @@ There's a 3D model for every Mac with Apple silicon.
 </picture>
 </p>
 
-The outsides follow Apple's specifications. The insides are simplified from teardowns: they show what each part is and how air moves, not every detail. Some things nobody could measure, so Waft makes a careful guess:
+The outsides follow Apple's specifications and pictures. The insides are simplified from repair manuals and teardowns: they show what each part is and how air moves, not every detail. Where no picture shows it, Waft makes a careful guess:
 
 | Mac | What's a guess |
 |---|---|
-| MacBook Pro 13-inch | Where cool air enters along the hinge, where the SSD is |
-| iMac 24-inch | Where air enters and leaves along the bottom edge, which way the fans face, where the SSD is. On models with two ports: which two they are, and which fan is missing |
+| iMac 24-inch | Where air enters and leaves along the bottom edge, where the SSD is |
 | Mac mini, 2024 and later | How high the parts sit |
 | Mac mini, 2020 and 2023 | How high the parts sit, where the SSD is, how the M2 Pro's four Thunderbolt ports are spaced |
-| Mac Studio | The power supply, where the SSD is |
-| Mac Pro | Everything on the left side, the ports on the back, which fan is which |
+| Mac Pro | Which fan is which, how air gets past the panel at the back |
+| MacBook Air with M1 | How far the chip reaches under its heat spreader |
+| Other MacBook Airs and MacBook Neo | Where the SSD is |
 
-**So far, fan control has only been tried on one Mac**, a 16-inch MacBook Pro with M1 Max. It follows published research for the other chips, and Waft tells you before you use it on a Mac nobody has confirmed. If you have one, [your report helps everyone](CONTRIBUTING.md#tell-us-how-your-mac-does).
+**So far, fan control has been tried on two Macs**: a 16-inch MacBook Pro with M1 Max and a Mac mini with M4. For the others it follows published research, and every model goes through a simulated day in Waft's tests, from a cool morning to overheating and sleep. A simulation isn't a Mac, though, so Waft tells you before you use it on a Mac nobody has confirmed. If you have one, [your report helps everyone](CONTRIBUTING.md#tell-us-how-your-mac-does).
 
 ## If something goes wrong
 

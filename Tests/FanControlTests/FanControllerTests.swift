@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import FanControl
+import PretendHardware
 import WaftCore
 
 @Suite struct TakingControl {

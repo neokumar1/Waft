@@ -91,23 +91,30 @@ final class Air {
     }
 }
 
-/// Fine strands of moving air, in the manner of Apple's own films: short and dense where air
-/// is drawn into a vent, neat and parallel through the machine, wound around each fan, and
-/// a fast spray where it leaves. Illustrative: the shapes come from the body file, the speed
-/// and amount from the fan and the colour from the temperature.
+/// One stretch of a bundle of moving air: the part in the room, or the part inside the Mac. Together they
+/// make strands that run unbroken from the room into a fan, or from a fan out into the room.
 ///
-/// The strands never change shape. Only how bright each point is does, and which way the
-/// ribbons face.
+/// Every Mac breathes the same way, in the manner of Apple's own films. A body file only says where
+/// the air goes. The rules here decide how it looks:
+///
+/// - Cool air arrives in a gentle curve, crosses the parts and winds into the fan the way it turns.
+///   Warm air unwinds from the fan and leaves nearly straight.
+/// - Colour is only ever temperature: blue for the room's air, violet once it's warm, red when it's hot.
+///   Air warms up where it passes a warm part.
+/// - The number of strands and their pace are only ever the fan's speed.
+/// - Thickness, spacing and reach are measured against the Mac, so they look the same on every one.
+///
+/// The strands never change shape. Only how bright each point is does, and which way the ribbons face.
 @MainActor
 final class Airflow {
-    static let samples = 22
-    /// Long streaks running along a faint, steady line.
-    static let wavelength: Float = 0.052
+    static let samples = 64
 
     // `AirPass` hands these to the graphics chip as they are, so their order matters.
 
     struct Strand {
-        var length: Float, offset: Float
+        /// How many streaks fit on it.
+        var length: Float
+        var offset: Float
         /// A multiple of 1/256, so that `Breath.cycles` can start over without a jump.
         var pace: Float
         /// The fan level at which this strand appears.
@@ -127,13 +134,13 @@ final class Airflow {
     /// What changes.
     struct Breath {
         var level: Float = 0, warmth: Float = 0, opacity: Float = 1
-        /// How far the air has come, in wavelengths. Starts over after 256, to stay precise for weeks.
+        /// How many streaks have gone by. Starts over after 256, to stay precise for weeks.
         var cycles: Float = 0
     }
 
-    let flow: MacBody.Flow
-    /// Air that never leaves the machine.
-    var isInside: Bool { flow.shape != .slot && flow.shape != .ring }
+    let fan: Int
+    /// Air within the case.
+    let isInside: Bool
     /// The renderer sorts see-through things by their bounds, so these have to be honest.
     let bounds: BoundingBox
     let strands: [Strand]
@@ -143,60 +150,11 @@ final class Airflow {
     var strandCount: Int { strands.count }
     var isVisible: Bool { breath.level > 0.004 }
 
-    /// - Parameters:
-    ///   - clockwise: Which way the fan turns, seen from its inlet.
-    ///   - scale: How thick the strands are. Large Macs are seen from further away.
-    init?(flow: MacBody.Flow, clockwise: Bool = true, scale: Float = 1, seed: UInt64) {
-        var random = SplitMix(state: seed)
-        let lines = Self.lines(for: flow, clockwise: clockwise, random: &random)
-        guard !lines.isEmpty else { return nil }
-        let isExhaust = flow.role == .exhaust, shape = flow.shape ?? .stream
-        var strands: [Strand] = [], points: [Point] = []
-        for (index, line) in lines.enumerated() {
-            let curve = Self.resample(line.map { $0 * Meshes.mm }, count: Self.samples)
-            let length = zip(curve, curve.dropFirst()).reduce(0) { $0 + distance($1.0, $1.1) }
-            guard length > 0.0001 else { continue }
-            // A few wide, faint strands make the glow around the bright ones.
-            let isGlow = index % 7 == 3 && shape != .swirl
-            let width = (isGlow ? random.next(in: 2.2...3.6) : random.next(in: 0.42...0.85)) * scale
-            // Inside the machine some strands pick up warmth before others.
-            let tint = random.next(in: 0...1)
-            strands.append(Strand(length: length, offset: random.next(in: 0...1), pace: (random.next(in: 0.8...1.25) * 256).rounded() / 256,
-                                  joins: random.next(in: 0...0.75), glow: isGlow ? 1 : 0))
-            for step in curve.indices {
-                let t = Float(step) / Float(curve.count - 1)
-                let along = normalize(curve[min(step + 1, curve.count - 1)] - curve[max(step - 1, 0)])
-                let solid: Float, heat: Float, warming: Float
-                switch (shape, isExhaust) {
-                case (.slot, false), (.ring, false):
-                    // Brightest right at the holes.
-                    solid = pow(t, 1.5) * Self.smooth((1 - t) / 0.04)
-                    (heat, warming) = (0.04 * tint, 0)
-                case (.slot, true), (.ring, true):
-                    solid = Self.smooth(t / 0.03) * pow(1 - t, 1.25)
-                    (heat, warming) = (0.62 + 0.12 * tint, 0.26)
-                case (.swirl, _):
-                    solid = Self.smooth(t / 0.22) * Self.smooth((1 - t) / 0.06) * 0.8
-                    (heat, warming) = ((tint > 0.55 ? 0.42 : 0.10) * t + 0.05 * tint, 0)
-                case (.stream, false):
-                    solid = Self.smooth(t / 0.12) * Self.smooth((1 - t) / 0.16) * 0.62
-                    (heat, warming) = ((tint > 0.6 ? 0.40 : 0.08) * Self.smooth(t * 1.2), 0)
-                case (.stream, true), (.spread, _):
-                    // Turns warm as it crosses the heatsink.
-                    let crossed = Self.smooth((t - 0.25) / 0.45)
-                    solid = Self.smooth(t / 0.12) * Self.smooth((1 - t) / 0.08) * 0.72
-                    (heat, warming) = (0.14 + 0.16 * tint + 0.36 * crossed, 0.24 * crossed)
-                }
-                points.append(Point(place: curve[step], along: along, reach: width * Meshes.mm, solid: solid * (isGlow ? 0.22 : 1),
-                                    heat: heat, warming: warming))
-            }
-        }
-        guard !strands.isEmpty else { return nil }
-        let tight = points.reduce(BoundingBox()) { $0.union($1.place) }
+    private init?(fan: Int, isInside: Bool, strands: [Strand], points: [Point]) {
+        guard let first = points.first else { return nil }
+        let tight = points.reduce(BoundingBox(min: first.place, max: first.place)) { $0.union($1.place) }
         bounds = BoundingBox(min: tight.min - 0.004, max: tight.max + 0.004)
-        self.flow = flow
-        self.strands = strands
-        self.points = points
+        (self.fan, self.isInside, self.strands, self.points) = (fan, isInside, strands, points)
     }
 
     /// - Parameters:
@@ -205,10 +163,9 @@ final class Airflow {
     ///   - opacity: Below 1 while something behind this air is being looked at.
     func update(level: Float, warmth: Float, opacity: Float = 1, dt: Float) {
         (breath.level, breath.warmth, breath.opacity) = (level, warmth, opacity)
-        // Metres per second on the model. Slow enough to follow by eye, even at full speed.
         guard isVisible else { return }
-        let speed = 0.02 + (flow.role == .exhaust ? 0.20 : 0.13) * level
-        breath.cycles = (breath.cycles + dt * speed / Self.wavelength).truncatingRemainder(dividingBy: 256)
+        // Streaks a second. Slow enough to follow by eye, even at full speed.
+        breath.cycles = (breath.cycles + dt * (0.4 + 3.2 * level)).truncatingRemainder(dividingBy: 256)
     }
 
     /// Turns the ribbons towards the camera. Each point is three vertices, side by side.
@@ -226,7 +183,7 @@ final class Airflow {
 
     /// How bright and how warm each point is, which is also where to look in the strand texture.
     func light(in looks: UnsafeMutableBufferPointer<SIMD2<Float>>, from start: Int) {
-        let level = breath.level, wavelength = Self.wavelength
+        let level = breath.level
         let arriving = Self.smooth(level / 0.06), force = (0.72 + 0.28 * level) * breath.opacity
         let count = Self.samples
         points.withUnsafeBufferPointer { points in
@@ -234,7 +191,7 @@ final class Airflow {
                 let present = Self.smooth((level + 0.12 - strand.joins) / 0.2) * arriving * force
                 let first = index * count
                 let shift = strand.offset - (breath.cycles * strand.pace).truncatingRemainder(dividingBy: 1)
-                let step = strand.length / wavelength / Float(count - 1)
+                let step = strand.length / Float(count - 1)
                 for sample in 0..<count {
                     let point = points[first + sample]
                     var strength: Float = 0
@@ -254,139 +211,265 @@ final class Airflow {
         }
     }
 
-    // MARK: - Shapes
+    // MARK: - One design for every Mac
 
-    /// The curves air follows, in millimetres, in the direction it moves.
-    private static func lines(for flow: MacBody.Flow, clockwise: Bool, random: inout SplitMix) -> [[SIMD3<Float>]] {
-        func vector(_ list: [Float]?) -> SIMD3<Float>? { list.flatMap { $0.count == 3 ? SIMD3($0[0], $0[1], $0[2]) : nil } }
-        let path = flow.path.compactMap(vector)
-        guard path.count == flow.path.count, !path.isEmpty else { return [] }
-        let isExhaust = flow.role == .exhaust, reach = flow.reach ?? 50, height = flow.height ?? 1
+    /// Millimetres on a Mac the size of a 16-inch MacBook Pro. Everything grows and shrinks with the Mac.
+    enum Style {
+        static let spacing: Float = 3.6
+        /// From the middle of a strand to its edge, and the same for the glow around some of them.
+        static let ribbon: ClosedRange<Float> = 0.85...1.15, glow: Float = 4.2
+        static let streak: Float = 52
+        /// Air doesn't turn on the spot. It takes about this long over a corner.
+        static let bend: Float = 9
+        /// How far into the room the air can be seen.
+        static let arriving: Float = 88, leaving: Float = 128
+        /// The colour of air within the fan and after the fins: on a cool Mac, and how much more on a hot one.
+        static let mixed = SIMD2<Float>(0.12, 0.30), spent = SIMD2<Float>(0.34, 0.62)
+    }
 
-        /// One strand between a point on a vent and the open air around it.
-        func outside(_ mouth: SIMD3<Float>, _ out: SIMD3<Float>, _ sideways: SIMD3<Float>) -> [SIMD3<Float>] {
-            let far = reach * (0.35 + 0.65 * random.next(in: 0...1))
-            // Air arrives from all around but leaves in a jet. It can't come from under the desk,
-            // so beside a vent it drifts upwards, and below one it drifts both ways.
-            let loose: Float = isExhaust ? 0.16 : 0.42, high: Float = isExhaust ? 0.14 : 0.40
-            let isUnder = abs(out.y) > 0.7
-            var drift = sideways * random.next(in: -loose...loose)
-            drift += (isUnder ? normalize(cross(sideways, out)) : [0, 1, 0]) * random.next(in: (isUnder ? -high : -0.02)...high)
-            var end = mouth + out * far + drift * far
-            end.y = max(end.y, 1)
-            var middle = mouth + out * far * 0.42 + drift * far * 0.22
-            middle.y = max(middle.y, 1)
-            return isExhaust ? [mouth, middle, end] : [end, middle, mouth]
+    /// All the air of a Mac.
+    static func bundles(in body: MacBody) -> [Airflow] {
+        // The camera keeps every Mac about as large as the others, so the air has to grow and shrink with it.
+        let size = body.radius / 230
+        return body.flows.enumerated().flatMap { index, flow in bundle(flow, in: body, size: size, seed: UInt64(index + 1)) }
+    }
+
+    /// Both stretches of a bundle, the one in the room first.
+    /// - Parameter size: How large the Mac is, next to a 16-inch MacBook Pro.
+    private static func bundle(_ flow: MacBody.Flow, in body: MacBody, size: Float, seed: UInt64) -> [Airflow] {
+        let gates = flow.path.compactMap(Gate.init)
+        guard gates.count == flow.path.count, gates.count > 1, let part = body.parts.first(where: { $0.kind.isFan && $0.fan == flow.fan }) else { return [] }
+        let isExhaust = flow.role == .exhaust, wheel = Wheel(part, in: body)
+        // Always from the opening inwards. An exhaust is turned round at the end.
+        let inwards = isExhaust ? gates.reversed() : gates, opening = inwards[0]
+        let out = flow.out.flatMap(vector).map(normalize)
+        let warm = body.parts.filter { $0.group == .cpu || $0.kind == .fins }.map { Warmth($0, in: body, margin: 9 * size) }
+        let chip = body.parts.filter { $0.kind == .chip }.map { Warmth($0, in: body, margin: 9 * size) }
+
+        // As many strands as fit across, and more where the opening is tall as well.
+        let across = max(opening.length, opening.height), tall = min(opening.length, opening.height)
+        let count = min(max(Int((across / (Style.spacing * size) * (1 + 1.5 * tall / max(across, 1))).rounded()), 5), 110)
+        var random = SplitMix(state: seed)
+        let ends = (inwards.last ?? opening).ends.map(wheel.flat)
+        var room = Stretch(), inside = Stretch()
+        for index in 0..<count {
+            let isGlow = index % 4 == 1
+            // Spread evenly, whatever the number: each new strand lands in the widest gap.
+            let layer = (Float(index) * 0.618_034 + 0.31).truncatingRemainder(dividingBy: 1), order = (Float(index) * 0.754_878 + 0.17).truncatingRemainder(dividingBy: 1)
+            let s = (Float(index) + 0.5 + random.next(in: -0.12...0.12)) / Float(count)
+            let way = inwards.indices.map { step in
+                // An opening is as flat as the case around it, however the air comes to it.
+                inwards[step].place(s, layer: layer - 0.5, towards: step == 0 ? -(out ?? .zero) : inwards[min(step + 1, inwards.count - 1)].middle - inwards[step - 1].middle)
+            }
+
+            // In the room.
+            let mouth = way[0], away = out ?? opening.outwards(s)
+            // Counted from the edge of the Mac, because some openings are underneath it.
+            let far = (isExhaust ? Style.leaving : Style.arriving) * size * (0.62 + 0.38 * order) + (opening.isRound ? covered(mouth, towards: away, by: body.shell) : 0)
+            // Air comes from all around but leaves in a jet. Beside a vent it can't come from under the desk.
+            var drift = opening.sideways(s) * (s * 2 - 1) * (isExhaust ? 0.10 : 0.34)
+            drift += (abs(away.y) > 0.7 ? [0, 0, 1] : [0, 1, 0]) * (isExhaust ? 0.10 * (layer - 0.3) : 0.30 * (layer - 0.12))
+            var end = mouth + (away + drift) * far, middle = mouth + (away + drift * 0.45) * far * 0.45
+            (end.y, middle.y) = (max(end.y, 1), max(middle.y, 1))
+
+            // Within the Mac: along the gates, and around the fan unless the air goes straight through.
+            var control = [end, middle] + way, ring: [SIMD3<Float>] = []
+            if !wheel.isOpen {
+                (ring, _) = wheel.wind(to: way[way.count - 1], among: opening.isRound ? nil : ends, share: order, isLeaving: isExhaust)
+                ring.first.map { control.append($0) }
+            }
+            // The curve has 24 steps from one control point to the next, and the opening is the third.
+            let rough = smoothed(control), before = length(Array(rough[0...48])), all = length(rough) + length(ring)
+            let count = max(Int(all / (Style.bend / 3 * size)), 12), cut = min(max(Int((before / all * Float(count - 1)).rounded()), 1), count - 2)
+            // On the desk, not through it.
+            let line = relaxed(evenly(rough + ring.dropFirst(), count: count)).map { SIMD3($0.x, max($0.y, 0.8), $0.z) }
+            var pieces = [Array(line[0...cut]), Array(line[cut...])]
+            // Both stretches face the same way where they meet.
+            let across = normalize(line[cut + 1] - line[cut - 1]) * (isExhaust ? -1 : 1)
+            let winding = ring.isEmpty ? 0 : length(ring) / max(length(pieces[1]), 0.001)
+            if isExhaust { pieces = pieces.map { $0.reversed() } }
+
+            let pace = (random.next(in: 0.85...1.15) * 256).rounded() / 256
+            var strand = Strand(length: 0, offset: random.next(in: 0...1), pace: pace, joins: order * 0.75, glow: isGlow ? 1 : 0)
+            let reach = (isGlow ? Style.glow : random.next(in: Style.ribbon)) * size * Meshes.mm, dim: Float = isGlow ? 0.2 : 1
+            // In the order the air moves, so its streaks run on from one stretch into the other.
+            for isRoom in isExhaust ? [false, true] : [true, false] {
+                let curve = resample(pieces[isRoom ? 0 : 1], count: samples)
+                strand.length = length(curve) / (Style.streak * size)
+                var passed = 0, exposure: [Float] = []
+                for point in curve {
+                    if (isExhaust ? warm : chip).contains(where: { $0.reaches(point) }) { passed += 1 }
+                    exposure.append(Float(passed))
+                }
+                for step in curve.indices {
+                    let t = Float(step) / Float(samples - 1)
+                    let isOpening = step == (isRoom == isExhaust ? 0 : samples - 1)
+                    let along = isOpening ? across : normalize(curve[min(step + 1, samples - 1)] - curve[max(step - 1, 0)])
+                    let solid: Float, warmth: SIMD2<Float>
+                    switch (isRoom, isExhaust) {
+                    case (true, false):
+                        solid = smooth(t / 0.9)
+                        warmth = [0.03 * layer, 0]
+                    case (true, true):
+                        solid = pow(1 - t, 1.2)
+                        warmth = Self.spent(passes: warm, by: pieces[1])
+                    case (false, false):
+                        // Crossing the chip warms it, and in the fan it mixes with the rest.
+                        let crossed = min(exposure[step] * strand.length * Style.streak * size / Float(samples) / 40, 1)
+                        let mixing = winding > 0 ? smooth((t - 1 + winding) / winding) : 0
+                        solid = winding > 0 ? smooth((1 - t) / min(winding * 0.45, 0.3)) : 1
+                        warmth = [0.03 * layer, 0] * (1 - mixing) + simd_max([0.04, 0.42] * crossed, Style.mixed * mixing)
+                    case (false, true):
+                        let all = exposure[samples - 1]
+                        let gained = all > 0 ? exposure[step] / all : t
+                        solid = winding > 0 ? smooth(t / min(winding * 0.6, 0.3)) : 1
+                        warmth = Style.mixed + (Self.spent(passes: warm, by: pieces[1]) - Style.mixed) * smooth(gained)
+                    }
+                    let point = Point(place: curve[step] * Meshes.mm, along: along, reach: reach, solid: solid * dim, heat: warmth.x, warming: warmth.y)
+                    if isRoom { room.points.append(point) } else { inside.points.append(point) }
+                }
+                if isRoom { room.strands.append(strand) } else { inside.strands.append(strand) }
+                strand.offset += strand.length
+            }
+        }
+        return [Airflow(fan: flow.fan, isInside: false, strands: room.strands, points: room.points),
+                Airflow(fan: flow.fan, isInside: true, strands: inside.strands, points: inside.points)].compactMap { $0 }
+    }
+
+    private struct Stretch { var strands: [Strand] = [], points: [Point] = [] }
+
+    /// How warm air is when it leaves. If nothing warm was in its way, it's only a little warmer than the room.
+    private static func spent(passes warm: [Warmth], by line: [SIMD3<Float>]) -> SIMD2<Float> {
+        line.contains { point in warm.contains { $0.reaches(point) } } ? Style.spent : Style.mixed + (Style.spent - Style.mixed) * 0.3
+    }
+
+    /// The space around a part that warms the air.
+    private struct Warmth {
+        let low: SIMD3<Float>, high: SIMD3<Float>
+
+        init(_ part: MacBody.Part, in body: MacBody, margin: Float) {
+            let turn = body.orientation(of: part), at = SIMD3(part.at[0], part.at[1], part.at[2])
+            let half = SIMD3(part.size[0], part.size[1], part.size[2]) / 2
+            let corners = (0..<8).map { corner in
+                at + turn.act([corner & 1 == 0 ? -half.x : half.x, corner & 2 == 0 ? 0 : half.y * 2, corner & 4 == 0 ? -half.z : half.z])
+            }
+            low = corners.reduce(corners[0], simd_min) - margin
+            high = corners.reduce(corners[0], simd_max) + margin
         }
 
-        switch flow.shape ?? .stream {
-        case .slot:
-            guard path.count == 2, let direction = vector(flow.out) else { return [] }
-            let out = normalize(direction), line = path[1] - path[0], length = simd_length(line)
-            let sideways = line / max(length, 0.001)
-            // Which way the vent is tall: upwards on a side, and front to back underneath.
-            let tall = abs(out.y) > 0.7 ? normalize(cross(sideways, out)) : SIMD3<Float>(0, 1, 0)
-            let count = min(max(Int(length * 2.6), 60), 260)
-            return (0..<count).map { index in
-                let t = (Float(index) + random.next(in: 0...1)) / Float(count)
-                let mouth = path[0] + line * t + tall * random.next(in: -0.5...0.5) * height
-                // The ends of a vent reach further out to the sides than its middle.
-                let splay = sideways * (t * 2 - 1) * (flow.splay ?? 0.3)
-                return outside(mouth, normalize(out + splay), sideways)
-            }
-        case .ring:
-            let arc = flow.arc ?? [0, 360]
-            guard arc.count == 2, let radius = flow.radius else { return [] }
-            let span = (arc[1] - arc[0]) * .pi / 180
-            let count = min(max(Int(abs(span) * radius * 1.1), 60), 520)
-            return (0..<count).map { index in
-                let angle = arc[0] * .pi / 180 + span * (Float(index) + random.next(in: 0...1)) / Float(count)
-                let out = SIMD3<Float>(sin(angle), 0, cos(angle))
-                let mouth = path[0] + out * radius + [0, random.next(in: -0.5...0.5) * height, 0]
-                return outside(mouth, normalize(out + [0, flow.out?[1] ?? 0, 0]), [cos(angle), 0, -sin(angle)])
-            }
-        case .swirl:
-            guard let radius = flow.radius else { return [] }
-            // Around the fan's axis, which is upright unless it says otherwise.
-            let axis = vector(flow.out).map(normalize) ?? [0, 1, 0]
-            var across = SIMD3<Float>(0, 0, 1)
-            if abs(axis.x) <= 0.9 { across = normalize(SIMD3<Float>(1, 0, 0) - axis * axis.x) }
-            let along = cross(across, axis)
-            // All the way round a small inlet, or in from part of a large fan's rim.
-            let arc = flow.arc.map { $0.count == 2 ? $0 : [0, 360] }
-            let inner = flow.inner ?? radius * 0.5, span = arc.map { ($0[1] - $0[0]) * .pi / 180 } ?? 2 * .pi
-            let count = arc == nil ? 40 : min(max(Int(abs(span) * radius * 0.4), 30), 110)
-            return (0..<count).map { index in
-                var start = (Float(index) + random.next(in: -0.3...0.3)) / Float(count) * span
-                if let arc { start = (.pi / 2 - arc[0] * .pi / 180 - start) * (axis.y < 0 ? -1 : 1) }
-                let turn = random.next(in: arc == nil ? 1.9...2.6 : 1.3...1.9) * (clockwise ? 1 : -1)
-                let rim = radius * random.next(in: 0.86...1)
-                return (0...7).map { step in
-                    let t = Float(step) / 7
-                    // Tightens into the inlet, then drops in.
-                    let angle = start + turn * t * (0.7 + 0.3 * t)
-                    let r = inner + (rim - inner) * pow(1 - t, 1.5)
-                    return path[0] + across * cos(angle) * r + axis * height * (1 - t * t) + along * sin(angle) * r
-                }
-            }
-        case .spread:
-            // Flung out of the fan at a slant, straight between the fins, then on to the vent.
-            let arc = flow.arc ?? [0, 360]
-            guard arc.count == 2, let radius = flow.radius, path.count == 2 else { return [] }
-            let span = (arc[1] - arc[0]) * .pi / 180, inner = flow.inner ?? radius * 0.5, end = flow.widthEnd ?? radius
-            let count = min(max(Int(abs(span) * radius * 0.7), 30), 120)
-            return (0..<count).map { index in
-                let angle = arc[0] * .pi / 180 + span * (Float(index) + random.next(in: 0...1)) / Float(count)
-                let lift = random.next(in: -0.5...0.5) * height
-                return (0...7).map { step in
-                    let t = Float(step) / 7, fall = Self.smooth((t - 0.62) / 0.38)
-                    let slant = angle - 0.5 * pow(1 - min(t / 0.4, 1), 2)
-                    let r = inner + (radius - inner) * min(t / 0.72, 1) + (end - radius) * fall
-                    var place = path[0] + (path[1] - path[0]) * fall + SIMD3(sin(slant), 0, cos(slant)) * r
-                    place.y += lift * (1 - fall)
-                    return place
-                }
-            }
-        case .stream:
-            guard path.count >= 2 else { return [] }
-            let middle = resample(path, count: 9)
-            let count = min(max(Int(max(flow.width, height * 0.8) * 0.8), 20), 80)
-            let frames = Self.frames(along: middle)
-            return (0..<count).map { index in
-                let side = (Float(index) + 0.5 + random.next(in: -0.2...0.2)) / Float(count) - 0.5
-                let lift = random.next(in: -0.5...0.5) * height
-                return middle.indices.map { step in
-                    let t = Float(step) / Float(middle.count - 1)
-                    let width = flow.width + ((flow.widthEnd ?? flow.width) - flow.width) * t
-                    return middle[step] + frames[step].across * side * width + frames[step].up * lift
-                }
-            }
+        func reaches(_ point: SIMD3<Float>) -> Bool { all(point .>= low) && all(point .<= high) }
+    }
+
+    /// Where a bundle passes: a line, or part of a circle that lies flat, and how tall the bundle is there.
+    private struct Gate {
+        let from: SIMD3<Float>, to: SIMD3<Float>, height: Float
+        let circle: (middle: SIMD3<Float>, radius: Float, start: Float, span: Float)?
+
+        init?(_ gate: MacBody.Flow.Gate) {
+            height = gate.height ?? 1
+            if let from = gate.from.flatMap(vector), let to = gate.to.flatMap(vector) {
+                (self.from, self.to, circle) = (from, to, nil)
+            } else if let middle = gate.middle.flatMap(vector), let radius = gate.radius, let arc = gate.arc, arc.count == 2 {
+                circle = (middle, radius, arc[0] * .pi / 180, (arc[1] - arc[0]) * .pi / 180)
+                (from, to) = (middle, middle)
+            } else { return nil }
+        }
+
+        var isRound: Bool { circle != nil }
+        var middle: SIMD3<Float> { circle?.middle ?? (from + to) / 2 }
+        var length: Float { circle.map { abs($0.span) * $0.radius } ?? distance(from, to) }
+        var ends: [SIMD3<Float>] { [place(0, layer: 0, towards: .zero), place(1, layer: 0, towards: .zero)] }
+
+        func outwards(_ s: Float) -> SIMD3<Float> {
+            guard let circle else { return [0, 0, 0] }
+            return [sin(circle.start + circle.span * s), 0, cos(circle.start + circle.span * s)]
+        }
+
+        func sideways(_ s: Float) -> SIMD3<Float> {
+            if circle != nil { return cross([0, 1, 0], outwards(s)) }
+            return from == to ? .zero : normalize(to - from)
+        }
+
+        /// - Parameters:
+        ///   - s: How far along the line, from 0 to 1.
+        ///   - layer: How far up or down in the bundle, from -0.5 to 0.5.
+        ///   - way: Which way the air moves here.
+        func place(_ s: Float, layer: Float, towards way: SIMD3<Float>) -> SIMD3<Float> {
+            if let circle { return circle.middle + outwards(s) * circle.radius + [0, layer * height, 0] }
+            let up = cross(way, to - from), size = simd_length(up)
+            // The same way up at every gate, so strands don't change places.
+            let isDown = size > 0.001 && (abs(up.y) > abs(up.x) ? up.y : up.x) < 0
+            return from + (to - from) * s + (size > 0.001 ? up / size * layer * height * (isDown ? -1 : 1) : .zero)
         }
     }
 
-    /// Which way is sideways and which is up at each step of a path, turning with it like a duct.
-    private static func frames(along path: [SIMD3<Float>]) -> [(across: SIMD3<Float>, up: SIMD3<Float>)] {
-        let ways = path.indices.map { normalize(path[min($0 + 1, path.count - 1)] - path[max($0 - 1, 0)]) }
-        guard ways.contains(where: { abs($0.y) > 0.8 }) else { return ways.map { (normalize(cross($0, [0, 1, 0])), [0, 1, 0]) } }
-        var across = cross(ways[0], [0, 1, 0])
-        if abs(ways[0].y) > 0.8 {
-            // Going straight up, sideways is out of the plane that the path bends in.
-            across = ways.map { cross(ways[0], $0) }.max { length_squared($0) < length_squared($1) } ?? across
-            if length(across) < 0.05 { across = [1, 0, 0] }
+    /// The fan, as the air sees it.
+    private struct Wheel {
+        let middle: SIMD3<Float>, axis: SIMD3<Float>, across: SIMD3<Float>, along: SIMD3<Float>
+        let inlet: Float, rim: Float, direction: Float
+        /// Air goes straight through this one.
+        let isOpen: Bool
+
+        init(_ part: MacBody.Part, in body: MacBody) {
+            let turn = body.orientation(of: part)
+            axis = turn.act([0, 1, 0])
+            across = turn.act([1, 0, 0])
+            along = cross(axis, across)
+            // Just over the side where air goes in, around the blades.
+            middle = SIMD3(part.at[0] + (part.offset ?? 0), part.at[1], part.at[2]) + axis * (part.size[1] + 0.8)
+            rim = part.size[0] / 2 - abs(part.offset ?? 0)
+            inlet = part.inlet ?? rim * 0.52
+            direction = part.clockwise == false ? 1 : -1
+            isOpen = part.kind == .axial
         }
-        return ways.map { way in
-            across = normalize(across - way * dot(across, way))
-            return (across, cross(across, way))
+
+        func flat(_ point: SIMD3<Float>) -> SIMD2<Float> { [dot(point - middle, across), dot(point - middle, along)] }
+
+        /// The way around the fan for a strand that comes from a point, or leaves towards it: a straight line
+        /// touches a circle, follows it the way the fan turns, and tightens into the inlet.
+        /// - Parameters:
+        ///   - ends: Both ends of the bundle, so that strands lie side by side instead of crossing.
+        ///   - share: Where in the ring this one ends up, where that doesn't matter.
+        func wind(to point: SIMD3<Float>, among ends: [SIMD2<Float>]?, share: Float, isLeaving: Bool) -> (ring: [SIMD3<Float>], touch: Float) {
+            let place = flat(point), reach = simd_length(place), angle = atan2(place.y, place.x)
+            // Air that leaves goes the other way when it's followed from the outside in.
+            let way = isLeaving ? -direction : direction
+            var k = share
+            if let ends {
+                let middle = (ends[0] + ends[1]) / 2, side = atan2(middle.y, middle.x) + way * .pi / 2
+                let sides = ends.map { dot($0, [cos(side), sin(side)]) }, least = min(sides[0], sides[1]), most = max(sides[0], sides[1])
+                if most - least > 1 { k = min(max((dot(place, [cos(side), sin(side)]) - least) / (most - least), 0), 1) }
+            }
+            let widest = min(rim * 0.94, inlet * 2), narrowest = inlet * 1.08
+            let radius = min(narrowest + (widest - narrowest) * k, reach * 0.96)
+            let touch = angle + way * acos(min(radius / max(reach, 0.001), 1))
+            let turn = (isLeaving ? 1.7 : 3.4) + 0.9 * share, last = isLeaving ? narrowest : inlet * 0.94
+            let steps = 30
+            return ((0...steps).map { step in
+                let t = Float(step) / Float(steps), around = touch + way * turn * t
+                let r = radius + (min(last, radius) - radius) * pow(t, 1.3)
+                // At the end it drops in.
+                return middle + (across * cos(around) + along * sin(around)) * r - axis * 2 * pow(t, 6)
+            }, touch)
         }
     }
+
+    private nonisolated static func vector(_ list: [Float]) -> SIMD3<Float>? { list.count == 3 ? SIMD3(list[0], list[1], list[2]) : nil }
 
     private static func smooth(_ value: Float) -> Float {
         let t = min(max(value, 0), 1)
         return t * t * (3 - 2 * t)
     }
 
+    // MARK: - Curves
+
+    private static func length(_ line: [SIMD3<Float>]) -> Float { zip(line, line.dropFirst()).reduce(0) { $0 + distance($1.0, $1.1) } }
+
     /// Evenly spaced points on a smooth curve through the given ones.
-    static func resample(_ control: [SIMD3<Float>], count: Int) -> [SIMD3<Float>] {
+    static func resample(_ control: [SIMD3<Float>], count: Int) -> [SIMD3<Float>] { evenly(smoothed(control), count: count) }
+
+    /// A smooth curve through the given points, in 24 steps from one to the next.
+    private static func smoothed(_ control: [SIMD3<Float>]) -> [SIMD3<Float>] {
         func point(_ index: Int) -> SIMD3<Float> { control[min(max(index, 0), control.count - 1)] }
         var fine: [SIMD3<Float>] = []
         for segment in 0..<(control.count - 1) {
@@ -406,6 +489,32 @@ final class Airflow {
             }
         }
         fine.append(point(control.count - 1))
+        return fine
+    }
+
+    /// Takes the corners out of evenly spaced points. Both ends stay where they are.
+    private static func relaxed(_ points: [SIMD3<Float>]) -> [SIMD3<Float>] {
+        var points = points
+        for _ in 0..<20 {
+            var last = points[0]
+            for index in 1..<(points.count - 1) {
+                let here = points[index]
+                points[index] = (last + here * 2 + points[index + 1]) / 4
+                last = here
+            }
+        }
+        return points
+    }
+
+    /// How far it is from a point under the Mac to the edge of its case.
+    private static func covered(_ point: SIMD3<Float>, towards way: SIMD3<Float>, by shell: MacBody.Shell) -> Float {
+        let across = abs(way.x) > 0.001 ? (shell.width / 2 - point.x * (way.x < 0 ? -1 : 1)) / abs(way.x) : .infinity
+        let along = abs(way.z) > 0.001 ? (shell.depth / 2 - point.z * (way.z < 0 ? -1 : 1)) / abs(way.z) : .infinity
+        let edge = min(across, along)
+        return edge.isFinite ? max(edge, 0) : 0
+    }
+
+    private static func evenly(_ fine: [SIMD3<Float>], count: Int) -> [SIMD3<Float>] {
         var lengths: [Float] = [0]
         for (a, b) in zip(fine, fine.dropFirst()) { lengths.append(lengths[lengths.count - 1] + distance(a, b)) }
         let total = max(lengths[lengths.count - 1], .leastNonzeroMagnitude)

@@ -103,6 +103,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     /// The one that was opened last takes over. Waft in its installer and Waft in Applications
     /// would otherwise both sit in the menu bar and argue about the fans.
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // A copy that carries on for another takes hold of the fans first. See `AppModel.start`.
+        if !Handover.isExpected { Self.quitOthers() }
+    }
+
+    static func quitOthers() {
         guard !DebugState.isOn, let id = Bundle.main.bundleIdentifier else { return }
         for other in NSRunningApplication.runningApplications(withBundleIdentifier: id) where other != .current { other.terminate() }
     }

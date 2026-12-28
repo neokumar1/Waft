@@ -4,7 +4,6 @@
   "models": ["Mac13,1", "Mac13,2", "Mac14,13", "Mac14,14", "Mac15,14", "Mac16,9", "Mac17,14", "Mac17,15"],
   "verified": [],
   "source": "https://support.apple.com/en-us/111835",
-  "approximate": ["power supply parts", "SSD position"],
   "match": ["Mac Studio"],
   "shell": { "width": 197, "depth": 197, "height": 95, "cornerRadius": 31, "foot": 8, "base": "perforated", "baseWidth": [147, 169], "grille": [174, 48.5, 66] },
   "cover": "top",
@@ -28,12 +27,14 @@
     { "side": "back", "plug": "button", "at": -81, "y": 23.5, "width": 8.9, "height": 8.9 }
   ],
   "parts": [
-    { "id": "supply", "kind": "spreader", "tone": "black", "at": [0, 10.6, 0], "size": [182, 1.6, 172] },
-    { "id": "supply-coil", "kind": "cans", "tone": "copper", "at": [0, 12.2, 0], "size": [12, 14, 14], "cells": [[-61, 70, 12, 14], [44, 20, 16, 16]] },
-    { "id": "supply-coil-flat", "kind": "cans", "tone": "copper", "at": [0, 12.2, 0], "size": [9, 8.5, 16], "cells": [[-38.5, 70, 9, 16], [-58, 34, 14, 20]] },
-    { "id": "supply-transformers", "kind": "cans", "tone": "pale", "at": [0, 12.2, 0], "size": [34, 11, 40], "cells": [[-24, 68, 12, 18], [16, 12, 34, 38], [-22, 14, 22, 28]] },
-    { "id": "supply-capacitors", "kind": "drums", "tone": "black", "at": [0, 12.2, 0], "size": [44, 13, 20], "cells": [[15, 72, 8, 13], [23.8, 72, 8, 13], [32.6, 72, 8, 13], [41.4, 72, 8, 13], [50.2, 72, 8, 13], [59, 72, 8, 13], [19.4, 60, 8, 13], [28.2, 60, 8, 13], [37, 60, 8, 13], [70, 20, 18, 16], [70, 42, 18, 16]] },
-    { "id": "supply-clip", "kind": "cans", "at": [0, 12.2, 0], "size": [4, 12, 10], "cells": [[68, 70, 4, 10], [-78, 60, 5, 24]] },
+    { "id": "supply", "kind": "drums", "tone": "black", "at": [0, 10.6, 0], "size": [153, 1.6, 153], "cells": [[0, 0, 153, 1.6]] },
+    { "id": "supply-cylinders", "kind": "cans", "tone": "black", "at": [0, 12.2, 0], "size": [20, 16, 46], "cells": [[-19.5, -24, 19.5, 46], [1, -24, 19.5, 46]] },
+    { "id": "supply-coil", "kind": "drums", "tone": "copper", "at": [0, 12.2, 0], "size": [20, 9, 20], "cells": [[-53, -14, 20, 9]] },
+    { "id": "supply-coil-upright", "kind": "cans", "tone": "copper", "at": [0, 12.2, 0], "size": [10, 13, 17], "cells": [[-64, 25, 10, 17]] },
+    { "id": "supply-transformers", "kind": "cans", "tone": "black", "at": [0, 12.2, 0], "size": [44, 14, 39], "cells": [[33.5, 5.5, 44, 39], [-44, 32, 27, 25], [-12, 32, 30, 25], [23, -36, 18, 20]] },
+    { "id": "supply-capacitors", "kind": "drums", "tone": "silver", "at": [0, 12.2, 0], "size": [9, 13, 9], "cells": [[20.5, 38, 8.8, 13], [30.3, 38, 8.8, 13], [40, 38, 8.8, 13], [49.6, 38, 8.8, 13], [59, 38, 8.8, 13], [24, 49, 8.8, 13], [34, 49, 8.8, 13], [44, 49, 8.8, 13]] },
+    { "id": "supply-capacitors-dark", "kind": "drums", "tone": "black", "at": [0, 12.2, 0], "size": [9, 12, 9], "cells": [[-11, 60, 9, 12], [0, 53, 9, 12]] },
+    { "id": "speaker", "kind": "speaker", "at": [-69, 14, -55], "size": [28, 14, 39] },
     { "id": "front-boards", "kind": "cans", "tone": "black", "at": [0, 29.4, 0], "size": [30, 1.4, 20], "cells": [[-68, 74, 28, 20], [68, 74, 28, 20]] },
     { "id": "front-connectors", "kind": "cans", "tone": "pale", "at": [0, 28, 0], "size": [9, 7, 10], "cells": [[-47.5, 78, 9, 10], [47.5, 78, 9, 10]] },
     { "id": "ports", "kind": "cans", "at": [0, 17, 0], "size": [16, 13, 18], "cells": [[68.6, -86, 6, 14], [58.8, -88, 6, 14], [49.1, -88, 6, 14], [39.4, -88, 6, 14], [24.7, -85, 15, 20], [-20.8, -87, 8, 16], [-33.4, -87, 8, 16], [-50.7, -88, 17, 14]] },
@@ -41,7 +42,7 @@
     { "id": "chip", "kind": "chip", "group": "cpu", "at": [0, 37.2, 2], "size": [46, 3, 66] },
     { "id": "pipe-left", "kind": "pipe", "tone": "black", "at": [0, 39.4, 0], "size": [70, 2.6, 11], "path": [[-8, -26], [-9, -34], [-20, -43], [-46, -58], [-71, -72]] },
     { "id": "pipe-right", "kind": "pipe", "tone": "black", "at": [0, 39.4, 0], "size": [70, 2.6, 11], "path": [[8, -26], [9, -34], [20, -43], [46, -58], [71, -72]] },
-    { "id": "storage", "kind": "storage", "label": "SSD", "group": "storage", "at": [-46, 37.2, 50], "size": [17, 3.2, 34] },
+    { "id": "storage", "kind": "storage", "label": "SSD", "group": "storage", "at": [64, 37.2, 56], "size": [34, 3.2, 30] },
     { "id": "plate", "kind": "spreader", "tone": "black", "group": "cpu", "above": true, "at": [0, 42.6, 0], "size": [182, 1.8, 172] },
     { "id": "posts", "kind": "drums", "tone": "silver", "above": true, "at": [0, 44.4, 0], "size": [5, 8, 5], "cells": [[-83, 80, 5, 8], [83, 80, 5, 8], [0, 80, 5, 8]] },
     { "id": "heatsink", "kind": "heatsink", "tone": "black", "group": "cpu", "above": true, "at": [0, 44.4, -54.5], "size": [171, 44, 61] },
@@ -49,17 +50,11 @@
     { "id": "fan-right", "kind": "blower", "fan": 1, "above": true, "at": [43.6, 52, 39], "size": [86, 36, 86], "outlet": [85, -62], "inlet": 18.5 }
   ],
   "flows": [
-    { "role": "intake", "shape": "ring", "fan": 0, "width": 1, "height": 5, "radius": 79.5, "arc": [180, 360], "reach": 64, "path": [[0, 4.3, 0]] },
-    { "role": "intake", "shape": "stream", "fan": 0, "width": 90, "widthEnd": 66, "height": 4, "path": [[-82, 8, 30], [-91, 24, 32], [-92.5, 60, 33], [-90, 84, 34], [-82, 90, 35]] },
-    { "role": "intake", "shape": "stream", "fan": 0, "width": 74, "widthEnd": 58, "height": 4, "path": [[-43, 8, 82], [-43, 24, 90], [-43, 60, 92], [-43, 84, 89], [-43, 90, 80]] },
-    { "role": "intake", "shape": "swirl", "fan": 0, "width": 1, "height": 1.4, "radius": 45, "inner": 14, "arc": [-110, 150], "path": [[-43.6, 88.8, 39]] },
-    { "role": "exhaust", "shape": "stream", "fan": 0, "width": 66, "widthEnd": 80, "height": 32, "path": [[-43.6, 70, 6], [-43.6, 68, -24], [-43.6, 66, -60], [-43.6, 66, -97]] },
-    { "role": "exhaust", "shape": "slot", "fan": 0, "width": 1, "height": 46, "reach": 130, "splay": 0.16, "out": [0, 0.02, -1], "path": [[-3, 66, -98.9], [-85, 66, -98.9]] },
-    { "role": "intake", "shape": "ring", "fan": 1, "width": 1, "height": 5, "radius": 79.5, "arc": [0, 180], "reach": 64, "path": [[0, 4.3, 0]] },
-    { "role": "intake", "shape": "stream", "fan": 1, "width": 90, "widthEnd": 66, "height": 4, "path": [[82, 8, 30], [91, 24, 32], [92.5, 60, 33], [90, 84, 34], [82, 90, 35]] },
-    { "role": "intake", "shape": "stream", "fan": 1, "width": 74, "widthEnd": 58, "height": 4, "path": [[43, 8, 82], [43, 24, 90], [43, 60, 92], [43, 84, 89], [43, 90, 80]] },
-    { "role": "intake", "shape": "swirl", "fan": 1, "width": 1, "height": 1.4, "radius": 45, "inner": 14, "arc": [-150, 110], "path": [[43.6, 88.8, 39]] },
-    { "role": "exhaust", "shape": "stream", "fan": 1, "width": 66, "widthEnd": 80, "height": 32, "path": [[43.6, 70, 6], [43.6, 68, -24], [43.6, 66, -60], [43.6, 66, -97]] },
-    { "role": "exhaust", "shape": "slot", "fan": 1, "width": 1, "height": 46, "reach": 130, "splay": 0.16, "out": [0, 0.02, -1], "path": [[85, 66, -98.9], [3, 66, -98.9]] }
+    { "role": "intake", "fan": 0, "path": [{"middle": [0, 4.3, 0], "radius": 79.5, "arc": [252, 205], "height": 5}, {"middle": [0, 10, 0], "radius": 68, "arc": [250, 206], "height": 3}, {"middle": [0, 24, 0], "radius": 74, "arc": [248, 207], "height": 4}, {"from": [-62, 30, -34], "to": [-14, 30, -38], "height": 3}, {"from": [-74, 30, 20], "to": [-12, 30, 20], "height": 3}, {"from": [-78, 38, 91], "to": [-8, 38, 91], "height": 3}, {"from": [-78, 80, 91], "to": [-8, 80, 91], "height": 3}, {"from": [-74, 89.6, 82], "to": [-14, 89.6, 82], "height": 2}] },
+    { "role": "intake", "fan": 0, "path": [{"middle": [0, 4.3, 0], "radius": 79.5, "arc": [254, 320], "height": 5}, {"middle": [0, 10, 0], "radius": 68, "arc": [255, 318], "height": 3}, {"middle": [0, 24, 0], "radius": 74, "arc": [256, 316], "height": 4}, {"from": [-89, 30, -14], "to": [-89, 30, 70], "height": 3}, {"from": [-92, 62, -14], "to": [-92, 62, 72], "height": 3}, {"from": [-87, 88.6, -10], "to": [-87, 88.6, 68], "height": 2}] },
+    { "role": "exhaust", "fan": 0, "out": [0, 0.02, -1], "path": [{"from": [-5, 89.8, -16], "to": [-78, 89.8, -16], "height": 2}, {"from": [-4, 82, -60], "to": [-79, 82, -60], "height": 18}, {"from": [-3, 66, -98.9], "to": [-80, 66, -98.9], "height": 44}] },
+    { "role": "intake", "fan": 1, "path": [{"middle": [0, 4.3, 0], "radius": 79.5, "arc": [108, 155], "height": 5}, {"middle": [0, 10, 0], "radius": 68, "arc": [110, 154], "height": 3}, {"middle": [0, 24, 0], "radius": 74, "arc": [112, 153], "height": 4}, {"from": [62, 30, -34], "to": [14, 30, -38], "height": 3}, {"from": [74, 30, 20], "to": [12, 30, 20], "height": 3}, {"from": [78, 38, 91], "to": [8, 38, 91], "height": 3}, {"from": [78, 80, 91], "to": [8, 80, 91], "height": 3}, {"from": [74, 89.6, 82], "to": [14, 89.6, 82], "height": 2}] },
+    { "role": "intake", "fan": 1, "path": [{"middle": [0, 4.3, 0], "radius": 79.5, "arc": [106, 40], "height": 5}, {"middle": [0, 10, 0], "radius": 68, "arc": [105, 42], "height": 3}, {"middle": [0, 24, 0], "radius": 74, "arc": [104, 44], "height": 4}, {"from": [89, 30, -14], "to": [89, 30, 70], "height": 3}, {"from": [92, 62, -14], "to": [92, 62, 72], "height": 3}, {"from": [87, 88.6, -10], "to": [87, 88.6, 68], "height": 2}] },
+    { "role": "exhaust", "fan": 1, "out": [0, 0.02, -1], "path": [{"from": [5, 89.8, -16], "to": [78, 89.8, -16], "height": 2}, {"from": [4, 82, -60], "to": [79, 82, -60], "height": 18}, {"from": [3, 66, -98.9], "to": [80, 66, -98.9], "height": 44}] }
   ]
 }

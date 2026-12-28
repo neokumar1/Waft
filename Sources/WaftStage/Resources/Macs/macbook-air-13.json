@@ -4,6 +4,7 @@
   "models": ["Mac14,2", "Mac15,12", "Mac16,12", "Mac17,3"],
   "verified": [],
   "source": "https://support.apple.com/en-us/122209",
+  "approximate": ["SSD position"],
   "match": ["MacBook Air"],
   "shell": { "width": 304.1, "depth": 215, "height": 11.3, "cornerRadius": 10.5, "lid": 3.4, "trackpad": [130, 80], "screen": [290.3, 188.7], "screenCorners": [4.2, 0], "cutout": "notch" },
   "cover": "top",
@@ -16,17 +17,18 @@
     { "side": "right", "at": -83.6, "y": 6.4, "width": 3.7, "height": 3.7 }
   ],
   "parts": [
-    { "id": "board", "kind": "board", "at": [0, 2.8, 0], "size": [244.1, 0.8, 50], "path": [[-118.1, -95.5], [118.1, -95.5], [118.1, -47.5], [-118.1, -47.5]] },
-    { "id": "chip", "kind": "chip", "group": "cpu", "at": [-39.5, 3.6, -70.5], "size": [36, 1.4, 25.9] },
-    { "id": "spreader", "kind": "spreader", "group": "cpu", "at": [36.5, 3.7, -71.5], "size": [82.1, 0.6, 38] },
-    { "id": "pipe", "kind": "pipe", "group": "cpu", "at": [0, 4.4, 0], "size": [60, 0.6, 14], "path": [[-28.7, -70.5], [6.1, -70.5]] },
-    { "id": "storage", "kind": "storage", "label": "SSD", "group": "storage", "at": [-88.2, 3.6, -71.5], "size": [13, 1.1, 28] },
-    { "id": "battery-1", "kind": "battery", "group": "battery", "at": [-109.8, 2.8, 29], "size": [58.4, 3.4, 129] },
-    { "id": "battery-2", "kind": "battery", "group": "battery", "at": [-39.4, 2.8, 29], "size": [75.1, 3.4, 129] },
-    { "id": "battery", "kind": "battery", "label": "Battery", "group": "battery", "at": [39.4, 2.8, 29], "size": [75.1, 3.4, 129] },
-    { "id": "battery-4", "kind": "battery", "group": "battery", "at": [109.8, 2.8, 29], "size": [58.4, 3.4, 129] },
-    { "id": "speaker-left", "kind": "speaker", "at": [-133.1, 2.8, -67.5], "size": [22, 3.4, 50] },
-    { "id": "speaker-right", "kind": "speaker", "at": [133.1, 2.8, -67.5], "size": [22, 3.4, 50] }
+    { "id": "antenna", "kind": "spreader", "tone": "black", "at": [1.5, 2.8, -92.5], "size": [168, 2, 20] },
+    { "id": "board", "kind": "board", "at": [6, 2.8, -56], "size": [284, 0.8, 47] },
+    { "id": "chip", "kind": "chip", "group": "cpu", "at": [-9.4, 3.6, -51.5], "size": [36, 1.4, 25.9] },
+    { "id": "shield", "kind": "spreader", "tone": "black", "group": "cpu", "above": true, "at": [-5.4, 5.2, -51.5], "size": [110, 0.3, 41] },
+    { "id": "storage", "kind": "storage", "label": "SSD", "group": "storage", "at": [78, 3.6, -52], "size": [28, 1.1, 13] },
+    { "id": "battery", "kind": "battery", "label": "Battery", "group": "battery", "at": [-72.8, 2.8, -1.3], "size": [146.0, 3.4, 47.5] },
+    { "id": "battery-2", "kind": "battery", "group": "battery", "at": [74.8, 2.8, -1.3], "size": [146.0, 3.4, 47.5] },
+    { "id": "battery-3", "kind": "battery", "group": "battery", "at": [-102.5, 2.8, 59.2], "size": [86, 3.4, 70] },
+    { "id": "battery-4", "kind": "battery", "group": "battery", "at": [102.5, 2.8, 59.2], "size": [86, 3.4, 70] },
+    { "id": "haptics", "kind": "cans", "tone": "copper", "at": [0, 2.8, 0], "size": [12, 1.6, 9], "cells": [[-19.5, 69, 12, 9], [-6.5, 69, 12, 9], [6.5, 69, 12, 9], [19.5, 69, 12, 9]] },
+    { "id": "speaker-left", "kind": "speaker", "at": [-110, 2.8, -92], "size": [49, 3.4, 22] },
+    { "id": "speaker-right", "kind": "speaker", "at": [110, 2.8, -92], "size": [49, 3.4, 22] }
   ],
   "flows": [
 

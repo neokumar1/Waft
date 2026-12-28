@@ -1,14 +1,13 @@
 import AppKit
-import CryptoKit
 import Observation
-import Security
 import WaftCore
 
 /// Installs the root helper as a launch daemon.
 ///
-/// Apple's SMAppService needs a paid signing identity. Waft is ad-hoc signed, so it
-/// asks for an administrator password once and installs the daemon itself. The
-/// daemon only accepts connections from this exact build, identified by code hash.
+/// Apple's SMAppService needs a paid signing identity, which Waft doesn't have. So it asks for an
+/// administrator's password once and installs the daemon itself. From then on, the daemon only listens to
+/// apps signed with the same certificate, and lets them replace it. A Waft that somebody built without a
+/// certificate is recognised by its code hash instead, and has to ask again after every change.
 @MainActor @Observable
 final class HelperInstaller {
     enum State: String, Codable, Sendable { case unknown, missing, outdated, installed }
@@ -29,36 +28,49 @@ final class HelperInstaller {
     private(set) var isWorking = false
     private(set) var failure: Failure?
 
-    init(state: State = .unknown) { self.state = state }
+    /// Tests say how it is, instead of looking at the Mac they run on.
+    private let isPretend: Bool
+
+    init(state: State? = nil) { (self.state, isPretend) = (state ?? .unknown, state != nil) }
 
     private static let helperPath = "Contents/Library/Helpers/WaftHelper"
     private var bundledHelper: URL { Bundle.main.bundleURL.appending(path: Self.helperPath) }
 
     func refresh() async {
+        guard !isPretend else { return }
         let bundled = bundledHelper
         // Pictures of the welcome show it as it is on a new Mac.
         state = DebugState.shows("welcome") ? .missing : await Task.detached { Self.check(bundled: bundled) }.value
     }
 
     private nonisolated static func check(bundled: URL) -> State {
-        guard FileManager.default.fileExists(atPath: HelperInfo.binaryPath),
-              let plist = NSDictionary(contentsOfFile: HelperInfo.plistPath),
-              let arguments = plist["ProgramArguments"] as? [String]
-        else { return .missing }
-        guard let requirement = clientRequirement(), arguments.last == requirement,
-              let installed = hash(of: URL(filePath: HelperInfo.binaryPath)), installed == hash(of: bundled)
-        else { return .outdated }
+        guard FileManager.default.fileExists(atPath: HelperInfo.binaryPath), let trusted = trustedApp() else { return .missing }
+        guard trusted == CodeIdentity.thisProgram(), let installed = CodeIdentity.hash(of: URL(filePath: HelperInfo.binaryPath)),
+              installed == CodeIdentity.hash(of: bundled) else { return .outdated }
         return .installed
+    }
+
+    /// Who the installed helper listens to.
+    private nonisolated static func trustedApp() -> String? {
+        (NSDictionary(contentsOfFile: HelperInfo.plistPath)?["ProgramArguments"] as? [String])?.last
+    }
+
+    /// After an update of Waft, hands the new helper to the one that's installed. If that one doesn't know this
+    /// Waft, or refuses, everything stays as it is and an administrator has to allow it.
+    func update(through client: any FanHelper) async {
+        guard state == .outdated, isPretend || Self.trustedApp() == CodeIdentity.thisProgram(),
+              let program = isPretend ? Data() : try? Data(contentsOf: bundledHelper), await client.update(to: program) else { return }
+        if isPretend { state = .installed } else { await refresh() }
     }
 
     func install() async {
         await perform {
             // The script checks again, but this way nobody types a password for nothing.
-            guard let requirement = Self.clientRequirement(), Self.isIntact(Bundle.main.bundleURL, requirement: requirement) else {
+            guard let build = CodeIdentity.thisBuild(), let program = CodeIdentity.thisProgram(), CodeIdentity.check(Bundle.main.bundleURL, is: build) else {
                 return Failure(message: "This copy of Waft is incomplete, or was replaced while it was open. Quit Waft and open it again. If that doesn’t help, download it again.", code: Self.incompleteCopy)
             }
             return Self.runAsAdministrator(
-                Self.installScript(app: Bundle.main.bundlePath, requirement: requirement),
+                Self.installScript(app: Bundle.main.bundlePath, build: build, trusting: program),
                 prompt: "Waft needs an administrator’s permission to install its fan helper.")
         }
     }
@@ -84,43 +96,6 @@ final class HelperInstaller {
         isWorking = false
     }
 
-    // MARK: - Identity
-
-    /// "Exactly this build of Waft", as a code signing requirement.
-    /// Nil if Waft was replaced while it was open, because the file on disk then speaks for another build.
-    nonisolated static func clientRequirement() -> String? {
-        var code: SecCode?
-        var staticCode: SecStaticCode?
-        var info: CFDictionary?
-        guard SecCodeCopySelf([], &code) == errSecSuccess, let code,
-              SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode,
-              SecCodeCopySigningInformation(staticCode, [], &info) == errSecSuccess,
-              let hash = (info as? [CFString: Any])?[kSecCodeInfoUnique] as? Data
-        else { return nil }
-        let text = "cdhash H\"\(hash.map { String(format: "%02x", $0) }.joined())\""
-        var requirement: SecRequirement?
-        guard SecRequirementCreateWithString(text as CFString, [], &requirement) == errSecSuccess,
-              SecCodeCheckValidity(code, [], requirement) == errSecSuccess
-        else { return nil }
-        return text
-    }
-
-    /// Whether a copy of Waft on disk, helper included, is the build that's described.
-    nonisolated static func isIntact(_ app: URL, requirement text: String) -> Bool {
-        var code: SecStaticCode?
-        var requirement: SecRequirement?
-        let flags = SecCSFlags(rawValue: kSecCSStrictValidate | kSecCSCheckNestedCode | kSecCSCheckAllArchitectures)
-        guard SecStaticCodeCreateWithPath(app as CFURL, [], &code) == errSecSuccess, let code,
-              SecRequirementCreateWithString(text as CFString, [], &requirement) == errSecSuccess
-        else { return false }
-        return SecStaticCodeCheckValidity(code, flags, requirement) == errSecSuccess
-    }
-
-    private nonisolated static func hash(of url: URL) -> String? {
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-    }
-
     // MARK: - Scripts
 
     private static func quote(_ text: String) -> String {
@@ -131,20 +106,21 @@ final class HelperInstaller {
     ///
     /// Only the copy is checked, and only the copy is used. In a folder nobody else can
     /// write to, nothing can be swapped in between.
-    static func copyScript(app: String, requirement: String) -> String {
+    static func copyScript(app: String, build: String) -> String {
         """
         /bin/cp -RX \(quote(app)) "$work/Waft.app"
-        /usr/bin/codesign --verify --strict --deep -R=\(quote(requirement)) "$work/Waft.app" 2>/dev/null || {
+        /usr/bin/codesign --verify --strict --deep -R=\(quote(build)) "$work/Waft.app" 2>/dev/null || {
           echo 'Waft changed while its helper was being installed.' >&2
           exit \(changedDuringInstall)
         }
         """
     }
 
-    static func installScript(app: String, requirement: String) -> String {
+    /// - Parameter program: What the helper listens to from now on, as a code signing requirement.
+    static func installScript(app: String, build: String, trusting program: String) -> String {
         let plist: [String: Any] = [
             "Label": HelperInfo.label,
-            "ProgramArguments": [HelperInfo.binaryPath, "--client", requirement],
+            "ProgramArguments": [HelperInfo.binaryPath, "--client", program],
             "MachServices": [HelperInfo.label: true],
             // Restart after a crash, so fans are always given back.
             "KeepAlive": ["SuccessfulExit": false],
@@ -156,7 +132,7 @@ final class HelperInstaller {
         umask 022
         work=$(/usr/bin/mktemp -d /private/var/root/waft.XXXXXX)
         trap '/bin/rm -rf "$work"' EXIT
-        \(copyScript(app: app, requirement: requirement))
+        \(copyScript(app: app, build: build))
         echo \(quote(data.base64EncodedString())) | /usr/bin/base64 -D > "$work/plist"
         /bin/launchctl bootout system/\(HelperInfo.label) 2>/dev/null || true
         # When replacing a helper, have the new one start by giving every fan back.

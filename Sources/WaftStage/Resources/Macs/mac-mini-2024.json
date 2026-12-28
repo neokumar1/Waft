@@ -2,7 +2,7 @@
   "name": "Mac mini, 2024 and later",
   "kind": "box",
   "models": ["Mac16,10", "Mac16,11", "Mac17,16", "Mac18,5"],
-  "verified": [],
+  "verified": ["Mac16,10"],
   "source": "https://support.apple.com/en-us/121555",
   "approximate": ["heights inside the case"],
   "match": ["Mac mini"],
@@ -11,9 +11,10 @@
   "outside": { "yaw": 26, "pitch": 18 },
   "inside": { "yaw": 18, "pitch": -48 },
   "ports": [
-    { "side": "front", "plug": "usb-c", "at": -35, "y": 20, "width": 2.7, "height": 8.6 },
-    { "side": "front", "plug": "usb-c", "at": -21.4, "y": 20, "width": 2.7, "height": 8.6 },
-    { "side": "front", "plug": "audio", "at": 37.4, "y": 20, "width": 4, "height": 4 },
+    { "side": "front", "plug": "usb-c", "at": -36.9, "y": 20, "width": 2.7, "height": 8.6 },
+    { "side": "front", "plug": "usb-c", "at": -22, "y": 20, "width": 2.7, "height": 8.6 },
+    { "side": "front", "plug": "light", "at": 24.2, "y": 20, "width": 1.8, "height": 1.8 },
+    { "side": "front", "plug": "audio", "at": 36.2, "y": 20, "width": 3.7, "height": 3.7 },
     { "side": "back", "plug": "power", "at": 32, "y": 22, "width": 20.8, "height": 12.4 },
     { "side": "back", "plug": "ethernet", "at": 10, "y": 22, "width": 12.6, "height": 11 },
     { "side": "back", "plug": "hdmi", "at": -9, "y": 22, "width": 14.9, "height": 5.3 },
@@ -38,9 +39,7 @@
     { "id": "fan", "kind": "fan", "fan": 0, "above": true, "at": [0, 22.6, 2], "size": [75, 12, 75], "inlet": 27 }
   ],
   "flows": [
-    { "role": "intake", "shape": "ring", "fan": 0, "width": 1, "height": 1.8, "radius": 50.6, "arc": [-126, 126], "reach": 52, "path": [[0, 3.4, 0]] },
-    { "role": "intake", "shape": "swirl", "fan": 0, "width": 1, "height": 2.4, "radius": 47, "inner": 14, "out": [0, -1, 0], "arc": [-126, 126], "path": [[0, 9.8, 2]] },
-    { "role": "exhaust", "shape": "spread", "fan": 0, "width": 1, "widthEnd": 51, "height": 9, "radius": 58.5, "inner": 34, "arc": [128, 234], "path": [[0, 18.5, 2], [0, 3.8, 0]] },
-    { "role": "exhaust", "shape": "ring", "fan": 0, "width": 1, "height": 1.8, "radius": 50.6, "arc": [129, 231], "reach": 74, "path": [[0, 3.4, 0]] }
+    { "role": "intake", "fan": 0, "path": [{"middle": [0, 3.4, 0], "radius": 50.6, "arc": [-122, 122], "height": 1.8}, {"middle": [0, 7, 2], "radius": 43, "arc": [-126, 126]}] },
+    { "role": "exhaust", "fan": 0, "path": [{"middle": [0, 10.4, 2], "radius": 41, "arc": [134, 226]}, {"middle": [0, 8.6, 1], "radius": 47, "arc": [131, 229]}, {"middle": [0, 3.4, 0], "radius": 50.6, "arc": [129, 231], "height": 1.8}] }
   ]
 }

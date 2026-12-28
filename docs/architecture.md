@@ -46,21 +46,37 @@ Apple doesn't document any of this, so the rules assume that every step can fail
 | Another app changes the fans three times in a minute | The helper, every second | Given back, and Waft steps aside |
 | The helper itself dies | It left a mark in `/var/run` | macOS restarts it, and it gives the fans back first |
 
+**What it gained.** `FanChange` compares the minute before a change with the latest one, once the fans have had 15 seconds to get there and the Mac 90 to settle. It says so while it waits, and it calls the comparison unfair when power use differs by more than 10%, or when faster fans seem to have warmed the Mac, because then something else did. Less than 4 °C is "no clear difference": on a working M1 Max whose fans never moved, two such minutes differed by 2 °C or more in 43% of comparisons, and by 4 °C or more in 8%. It keeps quiet when power use is unknown, when the fans changed by less than 500 rpm, and when the minute before was unsteady. Changes in quick succession, such as those from dragging a slider, count as one.
+
 The rules take the time as a number and the hardware as a protocol, so the tests run hours of trouble in a few milliseconds: writes that fail, readings that lag, a rival app, a helper that dies halfway.
 
 ## Trusting the right app
 
-A root helper that sets fan speeds must not take orders from just anyone. Usually it checks for the developer's paid Apple signature, which Waft doesn't have. Instead, installing the helper writes the code hash of that exact build of Waft into a file only root can change, and macOS checks it for every connection. The price is that each update asks for your password again.
+A root helper that sets fan speeds must not take orders from just anyone. Usually it checks for the developer's paid Apple signature, which Waft doesn't have. So Waft brings a certificate of its own. Nobody vouches for it, but that isn't the question here: it only has to be the same one as last time. Installing the helper writes "Waft, signed with this certificate" into a file only root can change, and macOS checks it for every connection. `CodeIdentity` writes these sentences, and a Waft without a certificate says "exactly this build" instead.
+
+That's also how an update works without a password. Waft hands over the new helper as plain data, not as a place to read it from, so nobody can swap it on the way. `HelperUpdate` writes it where only root can, checks that copy, refuses anything older and moves it into place. Then the old helper gives the fans back and stops, and the next message starts the new one.
 
 ## The 3D Mac
 
 Each Mac is a JSON file of measurements: the case, ports, vents, parts and the paths air takes. `MacBuilder` turns it into shapes, so correcting a vent means changing a number. There are no 3D files, and no artwork by Apple.
 
-- **While the camera rests, only the air is drawn.** RealityKit would draw the whole Mac again for every frame, just to move a few strands. `AirPass` keeps the finished picture of the Mac and a map of how far away each point is, and the graphics chip draws the strands over it by itself. That takes less than half the processor time and about a third of the energy. RealityKit takes over again as soon as you turn the Mac or open the case, and a test holds the two to the same look.
+**Air looks and behaves the same on every Mac.** A body file only says where it goes. `Airflow` decides the rest:
+
+- Every strand is one unbroken line. Cool air comes in through an opening, crosses the parts and winds into the fan the way its blades turn. Warm air unwinds, crosses the fins and leaves nearly straight.
+- Colour is only ever temperature: blue for the room's air, violet once it's warm, red when it's hot.
+- The number of strands and their pace are only ever the fan's speed.
+- Thickness, spacing and reach are measured against the Mac, so they look alike on a Mac mini and a Mac Pro. None has more than 400 strands.
+
+The insides of the MacBook Pros were measured on Apple's own films of them, on the X-ray in [iFixit's teardown](https://www.ifixit.com/News/54122/macbook-pro-2021-teardown) and on Apple's [exploded view](https://support.apple.com/en-us/100550). The others were measured on photos: the MacBook Airs, MacBook Neo and Mac Studio on iFixit's repair guides, the iMac and Mac Pro on Apple's repair manuals, and the ports on the pictures in Apple's user guides ([Mac Pro](https://support.apple.com/guide/mac-pro/apd6305dc263/mac), for example). Pictures from below show left and right swapped. The 14 and 16-inch models are laid out alike, but one is not the other stretched: the larger one has larger fans in a slightly different place. Their ports were measured on Apple's side views ([14-inch](https://support.apple.com/en-us/111901), [16-inch](https://support.apple.com/en-us/111902)).
+
+- **While the camera rests, only the air and the fans are drawn.** RealityKit would draw the whole Mac again for every frame, just to move a few strands. `AirPass` keeps the finished picture of the Mac and a map of how far away each point is, and the graphics chip draws the strands over it by itself. RealityKit takes over again as soon as you turn the Mac, and tests hold the two to the same look, with the case closed and open.
+- **Turning blades are a short film.** They look the same again after one gap between two of them, so RealityKit draws 16 positions on the way there once, and those are played over and over, each fading into the next. When a part glows warmer or cooler, one new picture is enough. A fan that fills a large window would need too much memory for that, so then RealityKit goes on drawing.
 - **RealityKit draws into a plain Metal view** through `RealityRenderer`, so the app and `make renders` share the same code.
 - **All the air is one mesh.** RealityKit does some bookkeeping for each mesh that changes, and that cost far more than working out the air.
 - **One spring moves the camera**, from wherever it is and at the speed it has, so you can change your mind halfway. The sidebar uses the same spring and moves with it.
-- **It draws only as often as something moves**: not at all when nothing does or when other windows cover it, and at a low rate for a slow fan.
+- **It reads less while nobody is looking.** With no window or menu to be seen, no alert set and macOS in charge of the fans, Waft reads the chip, the fans and the power every five seconds instead of two, and everything else every half a minute. A window that others cover doesn't count, and neither does any window while the display sleeps. Opening the menu reads all of it at once.
+- **It draws only as often as someone looks**: 60 times a second while the case is open or the pointer is over the window, 30 while Waft is only somewhere to be seen, and not at all when nothing moves or other windows cover it.
+- **Only the fan speeds roll on the 3D Mac.** SwiftUI draws rolling digits with the processor. Seven temperatures doing it with every reading cost a third more than the whole open Mac, so those just change.
 - **Large windows are drawn a little smaller and enlarged.** RealityKit takes memory for drawing in blocks of 132 MB, and a full screen would need four of them. `Enlarger` keeps it to two, or one on a Mac with 8 GB and while memory is short.
 - **It gets by with less when it has to.** In Low Power Mode, and when the Mac is so hot that macOS slows it down, Waft draws half as many frames. `LightMode` decides, so there's no setting for it.
 - **Your wallpaper** is shrunk and kept in memory for the Mac's screen. Waft also saves a picture of the 3D Mac to show while its window opens, and your wallpaper is visible on the screen in it. That picture stays in `~/Library/Caches/dev.waft.Waft`, which only you can read, and uninstalling deletes it.
@@ -69,13 +85,16 @@ Measured on a 16-inch MacBook Pro with M1 Max:
 
 | | Memory | One CPU core |
 |---|---|---|
-| Only the menu bar item | 22 MB | 1% |
-| Window open | 380 to 410 MB | 5 to 6% |
-| Window covered by others | 360 MB | 2% |
+| Only the menu bar item | 21 MB | 0.3% |
+| Window open | 360 to 400 MB | 5 to 6%, and 7 to 10% with the pointer over it |
+| Window covered by others | 360 MB | 0.3% |
+| Menu open | 40 to 60 MB | 5 to 10%, for as long as numbers keep changing |
 | Window as large as the screen | 640 MB | 5% |
-| Inside the open case, fans at full speed | 375 MB | 17% |
+| Inside the open case, fans at full speed | 390 MB | 7 to 11%, and 15% with a card open |
 
-About 200 MB of that is RealityKit itself: a scene with nothing but a grey box needs as much. It keeps most of it until Waft quits, even after the window closes. So a minute later Waft opens a fresh copy of itself and hands over the last hour, the highest temperatures and the events for a report, in a file only you can read. The fresh copy reads that file, deletes it and asks the old one to quit. This happens only while **Keep Waft in the menu bar** is on, macOS has the fans, and no window, menu or question is open (`QuietRestart`, `AppModel.isQuiet`). If the fresh copy doesn't start, the old one stays.
+About 200 MB of that is RealityKit itself: a scene with nothing but a grey box needs as much. It keeps most of it until Waft quits, even after the window closes. So a minute later Waft opens a fresh copy of itself and hands over the last hour, the highest temperatures and the events for a report, in a file only you can read. The fresh copy reads that file, deletes it and asks the old one to quit. This happens only while **Keep Waft in the menu bar** is on, no window, menu or question is open, and the fans are steady (`QuietRestart`, `AppModel.isQuiet`).
+
+If Waft is running the fans, the order matters. The file also says how fast they turn. The fresh copy asks the helper for the same speeds first, and only then asks the old one to quit, which hangs up without giving the fans back. The helper returns them to macOS when its last connection ends, so if anything goes wrong in between, that's where they go. If the fresh copy doesn't start, the old one stays.
 
 ## The installer
 
@@ -85,9 +104,11 @@ macOS can't run anything when an installer's window closes. So Waft offers to th
 
 ## Tests
 
-`make test` runs about 160 tests, written with Swift Testing. Besides the fan rules, they check that:
+`make test` runs about 200 tests, written with Swift Testing. Besides the fan rules, they check that:
 
-- every Mac's air starts and ends at a vent, and nothing sticks out of its case
+- each of the 66 models gets through a day with every kind of fan firmware anyone has documented, and the worst mixture of them: quiet, slowly warmer, too hot, asleep, back with macOS, and with Waft crashing. So do a Mac Waft has never heard of, one whose sensors say nothing, a virtual one, and one without graphics
+- Waft knows every Mac with Apple silicon that macOS itself lists
+- every Mac's air starts and ends at a vent, follows the same rules on all of them, and nothing sticks out of its case
 - every control has a name that VoiceOver can speak, by using the app through macOS's accessibility interface
 - a problem report never holds a name, a path or a serial number
 - the script that installs the helper refuses files it shouldn't trust

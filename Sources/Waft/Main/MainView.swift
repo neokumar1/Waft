@@ -10,6 +10,8 @@ struct MainView: View {
     @State private var stageFrame = CGRect.zero
     @State private var headerFrame = CGRect.zero
     @State private var barHeight: CGFloat = 0
+    /// Whether this window counts as one that somebody can see.
+    @State private var isSeen = false
     @Environment(\.isStill) private var isStill
 
     private static let sidebar: CGFloat = 290
@@ -96,21 +98,20 @@ struct MainView: View {
             guard !Task.isCancelled else { return }
             if stage.hasFailed { model.events.note(.noStage) }
             if DebugState.shows("inside") { stage.toggleInside() }
-            if DebugState.shows("moves") { await DebugState.move(stage) { showsSidebar.wrappedValue.toggle() } }
             if DebugState.shows("tour") { await DebugState.tour(model, stage) }
             if DebugState.shows("switch") { await DebugState.switchModes(model) }
         }
         .onChange(of: room, initial: true) { stage.fit(room) }
         .onAppear {
-            Opening.mark("window")
             stage.prepare(with: model.takePoster())
             stage.isAsOpened = { model.mode == (model.preferences.smartWasOn ? .smart : .system) && model.invitation == nil && !model.isWelcoming }
-            model.viewerAppeared()
+            see(true)
             model.windowOpened()
             model.stage = stage
         }
+        .onChange(of: stage.isCovered) { see(!stage.isCovered) }
         .onDisappear {
-            model.viewerDisappeared()
+            see(false)
             model.stage = nil
             stage.unload()
             // Closing the window is one way to be done with the first steps, or with an update.
@@ -120,6 +121,12 @@ struct MainView: View {
 }
 
 extension MainView {
+    private func see(_ isSeen: Bool) {
+        guard isSeen != self.isSeen else { return }
+        self.isSeen = isSeen
+        if isSeen { model.viewerAppeared() } else { model.viewerDisappeared() }
+    }
+
     /// Opens the way it was left.
     private var showsSidebar: Binding<Bool> {
         DebugState.isOn ? $showsSidebarNow : Bindable(model.preferences).showsTemperatures
@@ -216,6 +223,7 @@ struct StageLabels: View {
             }
         }
         .onChange(of: stage.labels.isEmpty) { hover.close() }
+        .task { if DebugState.shows("hovers") { await DebugState.hover(hover, over: stage) } }
         .onDisappear { hover.close() }
     }
 
@@ -237,7 +245,12 @@ struct StageLabels: View {
     private func pill(_ label: StageLabel) -> some View {
         HStack(spacing: 5) {
             Text(name(label))
-            Text(value(label)).fontWeight(.semibold).monospacedDigit()
+            let shown = value(label)
+            Group {
+                // Rolling is drawn by the processor, and seven temperatures at once cost it as much as half the 3D Mac.
+                if label.fan == nil { Text(shown.text) } else { Text(shown.text).rolling(shown.number, text: shown.text) }
+            }
+            .fontWeight(.semibold).monospacedDigit()
         }
         .font(.callout)
         .padding(.horizontal, 10)
@@ -255,13 +268,14 @@ struct StageLabels: View {
         label.fan.map { FanNames.name($0, of: model.fans.count) } ?? label.name
     }
 
-    private func value(_ label: StageLabel) -> String {
-        if let fan = label.fan { return model.shownFans.first { $0.id == fan }.map { FanNames.speed($0.rpm) } ?? "–" }
-        return model.preferences.format(label.group.flatMap(model.hottest))
+    private func value(_ label: StageLabel) -> (text: String, number: Double) {
+        if let fan = label.fan { return model.shownFans.first { $0.id == fan }.map { (FanNames.speed($0.rpm), $0.rpm) } ?? ("–", 0) }
+        let temperature = label.group.flatMap(model.hottest)
+        return (model.preferences.format(temperature), temperature ?? 0)
     }
 
     private func spoken(_ label: StageLabel) -> String {
-        label.fan != nil ? value(label) : model.preferences.spoken(label.group.flatMap(model.hottest))
+        label.fan != nil ? value(label).text : model.preferences.spoken(label.group.flatMap(model.hottest))
     }
 }
 

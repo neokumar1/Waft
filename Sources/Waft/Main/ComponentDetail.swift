@@ -207,7 +207,7 @@ private struct CoreBars: View {
 }
 
 /// Shows a part's card while the pointer rests on its name. There's one card for all the
-/// names in a window: moving to the next one changes the card instead of opening another.
+/// names in a window: it glides from one to the next, and what's on it fades over.
 /// The pointer passes through the card, so it never hides a name from it.
 @MainActor @Observable
 final class DetailHover {
@@ -253,10 +253,12 @@ final class DetailHover {
         monitor = nil
         details?.open = nil
         shown = nil
-        // Like a menu, it opens at once and fades away.
         popover?.animates = true
         popover?.close()
     }
+
+    private static let fade = 0.18
+    private var isStill: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || DebugState.shows("still") }
 
     private func open(_ id: String) {
         guard id != shown, let place = places[id], let view = place.view, view.window != nil else { return }
@@ -265,18 +267,50 @@ final class DetailHover {
         shown = id
         let popover = popover ?? NSPopover()
         self.popover = popover
+        // Where the card is now, if there is one.
+        let last = popover.isShown ? popover.contentViewController?.view.window?.frame : nil
         popover.behavior = .applicationDefined
         popover.animates = false
         popover.hasFullSizeContent = true
         let card = DetailCard(group: place.group, model: place.model)
         let host = popover.contentViewController as? NSHostingController<DetailCard> ?? NSHostingController(rootView: card)
         host.sizingOptions = .preferredContentSize
+        if last != nil {
+            let change = CATransition()
+            change.type = .fade
+            change.duration = Self.fade
+            host.view.layer?.add(change, forKey: kCATransition)
+        }
         host.rootView = card
         popover.contentViewController = host
         popover.contentSize = host.sizeThatFits(in: CGSize(width: 264, height: 1000))
         popover.show(relativeTo: view.bounds, of: view, preferredEdge: place.edge.beside)
         host.view.window?.ignoresMouseEvents = true
+        if let panel = host.view.window { if let last { glide(panel, from: last, for: id) } else { fadeIn(panel) } }
         watchForInput()
+    }
+
+    private func fadeIn(_ panel: NSWindow) {
+        panel.alphaValue = 0
+        NSAnimationContext.runAnimationGroup { $0.duration = Self.fade; panel.animator().alphaValue = 1 }
+    }
+
+    /// A popover changes places in one jump. This takes it back to where it was and lets it travel.
+    private func glide(_ panel: NSWindow, from last: NSRect, for id: String) {
+        guard !isStill, let popover, let place = places[id], let view = place.view else { return }
+        let goal = panel.frame, size = popover.contentSize
+        panel.setFrame(last, display: false)
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.24
+            context.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.2, 1)
+            panel.animator().setFrame(goal, display: true)
+        } completionHandler: { [weak self] in
+            // Its first numbers can arrive on the way and change its height.
+            MainActor.assumeIsolated {
+                guard self?.shown == id, popover.contentSize != size else { return }
+                popover.show(relativeTo: view.bounds, of: view, preferredEdge: place.edge.beside)
+            }
+        }
     }
 
     /// Clicking, scrolling or Escape closes the card.

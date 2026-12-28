@@ -39,10 +39,7 @@
     { "id": "fan", "kind": "blower", "fan": 0, "at": [-5, 20.5, 28], "size": [78, 13.5, 78], "outlet": [75, -48.5], "inlet": 20 }
   ],
   "flows": [
-    { "role": "intake", "shape": "ring", "fan": 0, "width": 1, "height": 1, "radius": 82.4, "arc": [-180, 180], "reach": 46, "path": [[0, 3, 0]] },
-    { "role": "intake", "shape": "stream", "fan": 0, "width": 90, "widthEnd": 34, "height": 1, "path": [[-6, 4.6, 80], [-6, 5, 64], [-5, 5.6, 44]] },
-    { "role": "intake", "shape": "swirl", "fan": 0, "width": 1, "height": 2.2, "radius": 38, "inner": 13, "out": [0, -1, 0], "path": [[-5, 6.4, 28]] },
-    { "role": "exhaust", "shape": "stream", "fan": 0, "width": 60, "widthEnd": 72, "height": 8, "path": [[-4, 13.5, 4], [-2, 13, -20], [0, 12.4, -56], [0, 11.8, -97]] },
-    { "role": "exhaust", "shape": "slot", "fan": 0, "width": 1, "height": 7, "reach": 130, "splay": 0.26, "out": [0, -0.02, -1], "path": [[37, 11.7, -98.9], [-37, 11.7, -98.9]] }
+    { "role": "intake", "fan": 0, "path": [{"middle": [0, 3, 0], "radius": 82.4, "arc": [-105, 105]}, {"middle": [-5, 5.4, 28], "radius": 46, "arc": [-115, 115]}] },
+    { "role": "exhaust", "fan": 0, "out": [0, -0.02, -1], "path": [{"from": [33, 6.2, -2], "to": [-16, 6.2, -10]}, {"from": [36, 6, -26], "to": [-36, 6, -26]}, {"from": [36, 6, -90], "to": [-36, 6, -90]}, {"from": [37, 11.7, -98.9], "to": [-37, 11.7, -98.9], "height": 7}] }
   ]
 }

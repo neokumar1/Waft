@@ -174,12 +174,14 @@ extension MacBuilder {
 
     // MARK: - Mac Pro
 
+    /// How far the handles stand out above the case.
+    static let handles: Float = 55
+
     func buildTower() {
         let w = shell.width, d = shell.depth, h = shell.height, r = shell.cornerRadius
         let metal = Materials.aluminium(finish)
         let steel = Materials.surface([0.80, 0.80, 0.81], metallic: 1, roughness: 0.18)
-        let lift = shell.foot ?? 46.5, handles: Float = 55
-        let caseHeight = h - lift - handles, top = lift + caseHeight
+        let lift = shell.foot ?? 46.5, top = h - Self.handles, caseHeight = top - lift
         outline.core = Meshes.prism(width: w, depth: d, radius: r, from: 0, to: h)
         let outer = Meshes.outline(width: w, depth: d, radius: r)
         let inner = Meshes.outline(width: w - 6, depth: d - 6, radius: r - 3)
@@ -197,26 +199,38 @@ extension MacBuilder {
         lid.paint(metal)
         lid.name = Seen.glass
         cover.addChild(lid.placed(0, top - 5, 0))
-        // The handle you turn to lift the case off lies flat in the lid.
+        // The handle you turn to lift the case off lies flat in the lid: a round plate, with a hollow for your fingers in its back half.
         func circle(_ radius: CGFloat) -> Path { Path(ellipseIn: CGRect(x: -radius, y: -radius, width: radius * 2, height: radius * 2)) }
-        let latch = Meshes.raise(circle(54).subtracting(circle(52.6)).union(Meshes.outline(width: 104, depth: 17, radius: 8)), height: 1.6, chamfer: 0.5, segments: 20)
-        latch.paint(steel)
-        cover.addChild(latch.placed(0, top - 0.6, 0))
+        let back = Path(CGRect(x: -60, y: -60, width: 120, height: 63.7))
+        let seam = circle(50).subtracting(circle(49.6)).union(Path(CGRect(x: -49.8, y: 3.5, width: 99.6, height: 0.4)))
+        let hollow = Meshes.raise(circle(37).intersection(back), height: 0.5, segments: 20)
+        hollow.paint(Materials.surface([0.74, 0.74, 0.75], metallic: 0.9, roughness: 0.6))
+        let line = Meshes.raise(seam, height: 0.5, segments: 20)
+        line.paint(Materials.opening)
+        cover.addChild(hollow.placed(0, top - 0.42, 0))
+        cover.addChild(line.placed(0, top - 0.38, 0))
 
         // The lattice wraps a little way round the corners, front and back.
         let ring = Meshes.ring(width: w + 0.2, depth: d + 0.2, radius: r)
         for front in [true, false] {
             let run = ring.filter { ($0.y > 0) == front && abs($0.x) < w / 2 - 6 && abs($0.y) > d / 2 - r }.sorted { front ? $0.x < $1.x : $0.x > $1.x }
             let width = zip(run, run.dropFirst()).reduce(0) { $0 + distance($1.0, $1.1) }
-            guard let picture = Textures.lattice(width: width, height: caseHeight - 14), let mesh = Meshes.wrap(run, height: caseHeight - 14) else { continue }
+            // Round the back it stops at the panel with the ports.
+            let panel = body.ports.first { $0.plug == .panel && $0.side == (front ? .front : .back) }
+            let gap = panel.map { CGRect(x: CGFloat(width / 2 + $0.at - $0.width / 2), y: CGFloat($0.y - $0.height / 2 - lift - 7), width: CGFloat($0.width), height: CGFloat($0.height)) }
+            guard let picture = Textures.lattice(width: width, height: caseHeight - 14, gap: gap), let mesh = Meshes.wrap(run, height: caseHeight - 14) else { continue }
             let lattice = ModelEntity(mesh: mesh, materials: [Self.decal(picture)])
             lattice.name = Seen.solid
             cover.addChild(lattice.placed(0, lift + 7, 0))
         }
 
         // The steel frame: each tube runs up from one foot, over the top as a handle, and down to the other.
-        let x = w / 2 - 24, bend: Float = 22, summit = h - 8
+        let x = w / 2 - 29, bend: Float = 22, summit = h - 8
         for z in [d / 2 - 29, 29 - d / 2] {
+            // Where a handle comes through the lid.
+            let slot = Meshes.raise(Meshes.outline(width: 187, depth: 29, radius: 14.5).subtracting(Meshes.outline(width: 183, depth: 25, radius: 12.5)), height: 0.5, segments: 12)
+            slot.paint(Materials.surface([0.42, 0.42, 0.43], metallic: 1, roughness: 0.4))
+            cover.addChild(slot.placed(0, top - 0.4, z))
             var path: [SIMD3<Float>] = [[-x, 5, z], [-x, summit - bend, z]]
             path += (1...8).map { let a = Float($0) / 8 * .pi / 2; return [-x + bend - bend * cos(a), summit - bend + bend * sin(a), z] }
             path += path.reversed().map { [-$0.x, $0.y, $0.z] }

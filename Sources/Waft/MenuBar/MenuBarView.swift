@@ -38,14 +38,6 @@ struct MenuBarLabel: View {
             if DebugState.shows("cards") { openWindow(id: "cards") }
             if DebugState.shows("settings") { openSettings() }
             if DebugState.shows("report") { openWindow(id: ReportView.window) }
-            if DebugState.shows("reopens") {
-                for _ in 0..<40 {
-                    try? await Task.sleep(for: .seconds(3))
-                    dismissWindow(id: "main")
-                    try? await Task.sleep(for: .seconds(1.5))
-                    openWindow(id: "main")
-                }
-            }
             if DebugState.shows("closes") {
                 try? await Task.sleep(for: .seconds(6))
                 dismissWindow(id: "main")
@@ -93,7 +85,8 @@ struct MenuBarView: View {
                         // From a cool room to the point where macOS slows the chip.
                         Button { hover.toggle(group.id.rawValue) } label: {
                             MeterRow(name: group.title, value: model.preferences.format(value),
-                                     amount: (value - 20) / 85, color: Thermal.color(value))
+                                     // Whole degrees, so a bar only moves together with its number.
+                                     amount: (value.rounded() - 20) / 85, color: Thermal.color(value.rounded()))
                                 .contentShape(.rect)
                         }
                         .buttonStyle(.plain)
@@ -161,7 +154,7 @@ struct MeterRow: View {
                     }
                 }
                 .frame(height: 5)
-            Text(value).monospacedDigit().frame(width: 74, alignment: .trailing)
+            Text(value).rolling(amount, text: value).monospacedDigit().frame(width: 74, alignment: .trailing)
         }
         .motion(.smooth(duration: 0.4), value: amount)
         .accessibilityElement()
