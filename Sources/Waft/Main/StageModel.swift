@@ -37,6 +37,11 @@ final class StageModel {
     @ObservationIgnored private var saved: [Bool: Poster.Scene] = [:]
     @ObservationIgnored private var saving: Task<Void, Never>?
 
+    /// Fails on a Mac without graphics, which tests can't be.
+    @ObservationIgnored var build: (MacBody, Finish, MacIdentity, @escaping @Sendable () async -> CGImage?) async throws -> MacStage = {
+        try await MacStage(body: $0, finish: $1, chip: $2.chip, fanCount: $2.fanCount, wallpaper: $3)
+    }
+
     /// The window is about to appear.
     func prepare(with poster: Poster?) {
         guard stage == nil else { return }
@@ -50,7 +55,7 @@ final class StageModel {
         self.mac = mac
         let picture = Wallpaper(on: NSApp.keyWindow?.screen, isDark: NSApp.effectiveAppearance.isDark)
         wallpaper = picture
-        let new = try? await MacStage(body: body, finish: finish, chip: mac.chip, fanCount: mac.fanCount) { await picture?.load() }
+        let new = try? await build(body, finish, mac) { await picture?.load() }
         // If the window has closed in the meantime, nobody would ever free the scene again.
         new?.reading = reading
         try? await new?.rehearse()

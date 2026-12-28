@@ -105,6 +105,8 @@ macOS can't run anything when an installer's window closes. So Waft offers to th
 
 `make test` runs about 200 tests, written with Swift Testing. Besides the fan rules, they check that:
 
+- each of the 66 models gets through a day with every kind of fan firmware anyone has documented, and the worst mixture of them: quiet, slowly warmer, too hot, asleep, back with macOS, and with Waft crashing. So do a Mac Waft has never heard of, one whose sensors say nothing, a virtual one, and one without graphics
+- Waft knows every Mac with Apple silicon that macOS itself lists
 - every Mac's air starts and ends at a vent, follows the same rules on all of them, and nothing sticks out of its case
 - every control has a name that VoiceOver can speak, by using the app through macOS's accessibility interface
 - a problem report never holds a name, a path or a serial number

@@ -25,9 +25,11 @@ let package = Package(
         .executableTarget(name: "Waft", dependencies: ["WaftCore", "WaftStage"]),
         // Developer tool: renders every Mac to images, so changes can be checked without owning one.
         .executableTarget(name: "WaftRender", dependencies: ["WaftStage"]),
+        // Fans and sensors that only exist in memory, for the tests.
+        .target(name: "PretendHardware", dependencies: ["FanControl", "WaftCore"], path: "Tests/PretendHardware"),
         .testTarget(name: "WaftCoreTests", dependencies: ["WaftCore"]),
         .testTarget(name: "WaftStageTests", dependencies: ["WaftStage"]),
-        .testTarget(name: "WaftTests", dependencies: ["Waft"]),
-        .testTarget(name: "FanControlTests", dependencies: ["FanControl", "WaftCore"]),
+        .testTarget(name: "WaftTests", dependencies: ["Waft", "FanControl", "PretendHardware"]),
+        .testTarget(name: "FanControlTests", dependencies: ["FanControl", "WaftCore", "PretendHardware"]),
     ]
 )
