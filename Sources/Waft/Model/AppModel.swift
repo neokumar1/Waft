@@ -31,7 +31,13 @@ enum FanProblem: Equatable, Sendable {
 }
 
 /// Something worth telling the project. Waft offers once and never insists.
-enum Invitation: Equatable { case crashed, macWorks }
+enum Invitation: Equatable { case crashed, helperCrashed, macWorks }
+
+/// What the report window is about. Asking again makes a new report, even about the same thing.
+struct ReportRequest: Equatable {
+    var kind = ProblemReport.Kind.problem
+    var number = 0
+}
 
 /// The app's state: readings coming in, fan requests going out.
 @MainActor @Observable
@@ -39,7 +45,7 @@ final class AppModel {
     static let interval: Duration = .seconds(2)
 
     let preferences: Preferences
-    let helper = HelperInstaller()
+    let helper: HelperInstaller
     let details = ComponentDetails()
     let updates = UpdateChecker()
     @ObservationIgnored let events = EventLog()
@@ -50,6 +56,8 @@ final class AppModel {
     private(set) var sensors: [Sensor] = []
     private(set) var temperatures: [FourCC: Double] = [:]
     private(set) var highs: [FourCC: Double] = [:]
+    /// Sensors that have read something since Waft opened. The rest belong to parts that are switched off.
+    private(set) var awake: Set<FourCC> = []
     private(set) var fans: [Fan] = []
     private(set) var watts: Double?
     private(set) var history = History()
@@ -74,14 +82,13 @@ final class AppModel {
     private(set) var isResting = false
     private(set) var problem: FanProblem?
     private(set) var invitation: Invitation?
-    /// What the report window is about.
-    var reportKind = ProblemReport.Kind.problem
+    private(set) var reportRequest = ReportRequest()
     var isShowingFanPrompt = false
     /// Manual speed per fan, from 0 (slowest) to 1 (fastest).
     private(set) var manualLevels: [Double] = []
 
-    @ObservationIgnored private let reader = SensorReader()
-    @ObservationIgnored private let client = FanClient()
+    @ObservationIgnored private let reader: any HardwareReader
+    @ObservationIgnored private let client: any FanHelper
     @ObservationIgnored private let alerts = TemperatureAlert()
     @ObservationIgnored private var smoother = FanSmoother()
     @ObservationIgnored private var modeAfterPrompt: FanMode?
@@ -92,21 +99,30 @@ final class AppModel {
     @ObservationIgnored private var dragUpdate: Task<Void, Never>?
     @ObservationIgnored private var followUntil = ContinuousClock.now
     @ObservationIgnored private var pursuingSince = ContinuousClock.now
+    /// How fast the fans were before that.
+    @ObservationIgnored private var pursuingFrom: [Double] = []
+    @ObservationIgnored private var missedFans = 0
+    /// True while the fans have to go back at once, without slowing down first.
+    @ObservationIgnored private var isStopping = false
     /// How many of Waft's own windows are open.
     @ObservationIgnored private var viewers = 0
     @ObservationIgnored private var activity: (any NSObjectProtocol)?
     @ObservationIgnored private var lastTick = ContinuousClock.now
     @ObservationIgnored private var coolSince: ContinuousClock.Instant?
 
-    init(preferences: Preferences = Preferences(), mac: MacIdentity? = nil, body: MacBody? = nil, sensors: [Sensor] = []) {
+    init(preferences: Preferences = Preferences(), mac: MacIdentity? = nil, body: MacBody? = nil, sensors: [Sensor] = [],
+         reader: any HardwareReader = SensorReader(), client: any FanHelper = FanClient(), helper: HelperInstaller = HelperInstaller()) {
         self.preferences = preferences
+        self.reader = reader
+        self.client = client
+        self.helper = helper
         self.mac = mac
         self.body = body
         self.sensors = sensors
     }
 
     var hasFans: Bool { (mac?.fanCount ?? 0) > 0 }
-    var hasBattery: Bool { sensors.contains { $0.group == .battery } }
+    var hasBattery: Bool { visibleSensors.contains { $0.group == .battery } }
     /// True until someone has confirmed that Waft works on this model.
     var isUnconfirmed: Bool {
         guard let mac else { return false }
@@ -114,7 +130,9 @@ final class AppModel {
     }
     /// Whether to say so before touching the fans. Once per model is enough.
     var needsNotice: Bool { isUnconfirmed && preferences.acceptedModel != mac?.modelIdentifier }
-    var visibleSensors: [Sensor] { sensors.filter { $0.isNamed || $0.group != .other || preferences.showsAllSensors } }
+    var visibleSensors: [Sensor] { watchedSensors.filter { awake.contains($0.key) } }
+    /// Everything with a name or a say in the fans. The rest only when someone wants to see it.
+    private var watchedSensors: [Sensor] { sensors.filter { $0.isNamed || $0.group != .other || preferences.showsAllSensors } }
 
     func start() {
         guard loop == nil else { return }
@@ -138,7 +156,7 @@ final class AppModel {
             if let shown = FanMode.allCases.first(where: { DebugState.shows($0.rawValue) }) { mode = shown }
             if DebugState.shows("prompt") { isShowingFanPrompt = true }
             if DebugState.shows("crashed") { invitation = .crashed }
-            if DebugState.shows("works") { invitation = .macWorks; reportKind = .macWorks }
+            if DebugState.shows("works") { invitation = .macWorks; askForReport(.macWorks) }
             if DebugState.shows("problem") { problem = .refused }
             while !Task.isCancelled {
                 await tick()
@@ -164,9 +182,11 @@ final class AppModel {
 
     /// One round of readings.
     func tick() async {
-        let snapshot = await reader.read(visibleSensors.map(\.key))
+        let snapshot = await reader.read(watchedSensors.map(\.key))
         temperatures = snapshot.temperatures
-        fans = DebugState.shown(snapshot.fans)
+        let found = Set(snapshot.temperatures.keys)
+        if !found.isSubset(of: awake) { awake.formUnion(found) }
+        update(DebugState.shown(snapshot.fans))
         watts = snapshot.watts
         for (key, value) in snapshot.temperatures where value > highs[key] ?? 0 { highs[key] = value }
         history.append(Sample(date: .now, cpu: hottest(.cpu), gpu: hottest(.gpu), fanRPM: fans.map(\.rpm), watts: watts))
@@ -175,6 +195,13 @@ final class AppModel {
         updateMenuBar()
         alerts.update(temperature: hottestCore, preferences: preferences)
         await sendFanRequest()
+    }
+
+    /// A fan can't just disappear, so a reading without one doesn't count. After ten seconds
+    /// of those it really can't be read, and then macOS should have it.
+    private func update(_ latest: [Fan]) {
+        missedFans = latest.count < fans.count ? missedFans + 1 : 0
+        if missedFans == 0 || missedFans >= 5 { fans = latest }
     }
 
     func updateMenuBar() {
@@ -204,13 +231,17 @@ final class AppModel {
     func select(_ newMode: FanMode) {
         guard newMode != mode else { return }
         problem = nil
+        helper.forgetFailure()
         guard newMode == .system || (helper.state == .installed && !needsNotice) else {
             modeAfterPrompt = newMode
             isShowingFanPrompt = true
             return
         }
         events.note(.chose(newMode))
-        if newMode == .manual { manualLevels = fans.map(\.level) }
+        if newMode == .manual {
+            manualLevels = fans.map(\.level)
+            if preferences.fansLinked { shareLevel() }
+        }
         smoother.reset()
         coolSince = nil
         isResting = false
@@ -221,6 +252,7 @@ final class AppModel {
 
     /// Sends the current choice straight away and watches the fans until they get there.
     private func applyNow() {
+        if pursuing == nil { pursuingFrom = fans.map(\.rpm) }
         if mode == .max { pursuing = fans.map(\.maximum) }
         if mode == .manual { pursuing = zip(fans, manualLevels).map { $0.rpm(atLevel: $1) } }
         if mode == .smart || mode == .system { pursuing = nil }
@@ -239,7 +271,7 @@ final class AppModel {
             while !Task.isCancelled, windDown != nil || ContinuousClock.now < followUntil {
                 try? await Task.sleep(for: .milliseconds(250), tolerance: .milliseconds(25))
                 let latest = await reader.readFans()
-                if !latest.isEmpty { fans = latest }
+                if latest.count >= fans.count { fans = latest }
                 if let wanted = pursuing, wanted.count == fans.count,
                    zip(fans, wanted).allSatisfy({ abs($0.rpm - $1) < max($1 * 0.05, 100) }) {
                     arrived()
@@ -253,7 +285,10 @@ final class AppModel {
     }
 
     private func arrived() {
+        // Fans that were nearly there already would look the same if nothing had happened.
+        let hasChanged = zip(pursuingFrom, pursuing ?? []).contains { abs($0 - $1) > 500 }
         pursuing = nil
+        guard hasChanged, control == .waft else { return }
         events.note(.arrived(seconds: (ContinuousClock.now - pursuingSince) / .seconds(1)))
         guard isUnconfirmed, invitation == nil, preferences.invitedModel != mac?.modelIdentifier else { return }
         preferences.invitedModel = mac?.modelIdentifier
@@ -271,12 +306,25 @@ final class AppModel {
     func viewerDisappeared() {
         viewers = max(0, viewers - 1)
         if viewers == 0 { details.stop() }
-        disconnectIfIdle()
+        // Not in the middle of a request, which does this by itself if it ends without the fans.
+        Task { if control == .system, !requests.isRunning { await hangUpIfUnwatched() } }
     }
 
-    private func disconnectIfIdle() {
-        guard viewers == 0, control == .system else { return }
-        Task { await client.disconnect() }
+    /// Without fans to hold, or anyone about to click, the helper can go.
+    private func hangUpIfUnwatched() async {
+        if viewers == 0 { await client.disconnect() }
+    }
+
+    func linkFans(_ isLinked: Bool) {
+        preferences.fansLinked = isLinked
+        guard isLinked else { return }
+        shareLevel()
+        applyManualLevels()
+    }
+
+    /// The fastest fan decides, so one speed for all never leaves the Mac with less air.
+    private func shareLevel() {
+        if let fastest = manualLevels.max() { manualLevels = manualLevels.map { _ in fastest } }
     }
 
     func setManualLevel(_ level: Double, fan: Int) {
@@ -309,14 +357,16 @@ final class AppModel {
 
     func installHelper() async {
         await helper.install()
+        if helper.state == .installed, problem == .unreachable { problem = nil }
         noteHelper()
     }
 
     func removeHelper() async {
         select(.system)
-        await letGo()
-        await client.disconnect()
-        await helper.remove()
+        await helper.remove {
+            await stopControlling()
+            await client.disconnect()
+        }
         noteHelper()
     }
 
@@ -325,12 +375,27 @@ final class AppModel {
         events.note(.helper(helper.state))
     }
 
-    /// Hands the fans back before quitting. The helper would notice anyway.
+    /// Hands the fans back before quitting. The helper also does that by itself when Waft hangs
+    /// up, so if it takes its time, nobody has to wait for it.
     func shutDown() async {
         loop?.cancel()
         follower?.cancel()
-        await client.release()
+        let limit = Task {
+            try await Task.sleep(for: .seconds(2))
+            await client.disconnect()
+        }
+        await stopControlling()
+        limit.cancel()
         await client.disconnect()
+    }
+
+    /// Gives the fans back without slowing them down first, and comes back once that's done.
+    func stopControlling() async {
+        mode = .system
+        isStopping = true
+        await sendFanRequest()
+        await requests.finish()
+        isStopping = false
     }
 
     private func levels() -> [Double]? {
@@ -383,18 +448,18 @@ final class AppModel {
         case .waft, .protecting, .asleep:
             control = reply ?? .system
         case .otherApp:
-            fallBack(.otherApp)
+            await fallBack(.otherApp)
         case .refused:
-            fallBack(.refused)
+            await fallBack(.refused)
         case .system, nil:
-            fallBack(.unreachable)
+            await fallBack(.unreachable)
         }
     }
 
     /// Slows the fans before giving them back, so they don't stop dead.
     private func slowDown() async {
         // Smart has already had them at their slowest for a while.
-        guard !isResting, control != .asleep else { return await letGo() }
+        guard !isResting, !isStopping, control != .asleep else { return await letGo() }
         let current = windDown ?? (WindDown(from: fans.map(\.level)), .now)
         if windDown == nil {
             windDown = current
@@ -411,7 +476,7 @@ final class AppModel {
         await client.release()
         windDown = nil
         control = .system
-        disconnectIfIdle()
+        await hangUpIfUnwatched()
     }
 
     /// App Nap would slow the regular messages that tell the helper Waft is still running.
@@ -424,23 +489,27 @@ final class AppModel {
         }
     }
 
-    private func fallBack(_ reason: FanProblem) {
+    private func fallBack(_ reason: FanProblem) async {
         events.note(.problem(reason))
         mode = .system
         control = .system
         pursuing = nil
         windDown = nil
         problem = reason
+        await hangUpIfUnwatched()
     }
 
     // MARK: - Reports and updates
+
+    func askForReport(_ kind: ProblemReport.Kind) { reportRequest = ReportRequest(kind: kind, number: reportRequest.number + 1) }
 
     /// What there is to share at this moment. Nil until the first reading, which would
     /// otherwise look like a Mac whose fans and sensors can't be read.
     func report() async -> ProblemReport? {
         guard let mac, !history.samples.isEmpty else { return nil }
-        let crash = reportKind == .problem ? await Task.detached { CrashSummary.latest() }.value : nil
-        return ProblemReport(kind: reportKind, mac: mac, mode: mode, control: control, helper: helper.state, fans: fans,
+        let kind = reportRequest.kind
+        let crash = kind == .problem ? await Task.detached { CrashSummary.latest() }.value : nil
+        return ProblemReport(kind: kind, mac: mac, mode: mode, control: control, helper: helper.state, fans: fans,
                              sensors: sensors, temperatures: temperatures, events: events.entries, crash: crash)
     }
 
@@ -452,7 +521,7 @@ final class AppModel {
         let last = preferences.lastCrash
         guard !DebugState.isOn, let crash = await Task.detached(operation: { CrashSummary.latest() }).value, crash.date > last else { return }
         preferences.lastCrash = crash.date
-        invitation = .crashed
+        invitation = crash.process == HelperInfo.label ? .helperCrashed : .crashed
     }
 
     func checkForUpdates() async {

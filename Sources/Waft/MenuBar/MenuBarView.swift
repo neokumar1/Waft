@@ -14,6 +14,12 @@ struct MenuBarLabel: View {
             if model.menuBar.isEmpty { Image(systemName: "fan") } else { Image(nsImage: model.menuBar.image) }
         }
         .accessibilityLabel(spoken)
+        // The sheet that asks for permission belongs to the main window, which may be closed.
+        .onChange(of: model.isShowingFanPrompt) { _, isShowing in
+            guard isShowing else { return }
+            openWindow(id: "main")
+            if !DebugState.isOn { NSApp.activate() }
+        }
         .task {
             // The menu bar item is always there, so it's what starts the app.
             delegate.model = model
@@ -111,10 +117,7 @@ struct MenuBarView: View {
         .animation(.smooth(duration: 0.25), value: model.mode)
         .onAppear { model.viewerAppeared() }
         .onDisappear { model.viewerDisappeared(); hover.close() }
-        // The permission sheet belongs to the main window.
-        .onChange(of: model.isShowingFanPrompt) { _, isShowing in
-            if isShowing { open { openWindow(id: "main") } }
-        }
+        .onChange(of: model.isShowingFanPrompt) { _, isShowing in if isShowing { dismiss() } }
     }
 
     private func open(_ action: () -> Void) {

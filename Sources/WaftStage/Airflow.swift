@@ -124,7 +124,8 @@ final class Airflow {
     let bounds: BoundingBox
     private let strands: [Strand]
     private let points: [Point]
-    private var travelled: Float = 0
+    /// Precise enough to stay smooth after weeks.
+    private var travelled = 0.0
     private var level: Float = 0, warmth: Float = 0, opacity: Float = 1
 
     var strandCount: Int { strands.count }
@@ -195,7 +196,7 @@ final class Airflow {
         self.warmth = warmth
         self.opacity = opacity
         // Metres per second on the model. Slow enough to follow by eye, even at full speed.
-        if isVisible { travelled += dt * (0.02 + (flow.role == .exhaust ? 0.20 : 0.13) * level) }
+        if isVisible { travelled += Double(dt * (0.02 + (flow.role == .exhaust ? 0.20 : 0.13) * level)) }
     }
 
     /// Turns the ribbons towards the camera. Each point is three vertices, side by side.
@@ -221,7 +222,7 @@ final class Airflow {
             for (index, strand) in strands.enumerated() {
                 let present = Self.smooth((level + 0.12 - strand.joins) / 0.2) * arriving * force
                 let first = index * count
-                let shift = strand.offset - travelled * strand.pace / wavelength
+                let shift = strand.offset - Float((travelled * Double(strand.pace / wavelength)).truncatingRemainder(dividingBy: 1))
                 let step = strand.length / wavelength / Float(count - 1)
                 for sample in 0..<count {
                     let point = points[first + sample]

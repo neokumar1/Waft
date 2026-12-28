@@ -59,8 +59,8 @@ import WaftStage
         while !isDone { turnRunLoop() }
     }
 
-    /// Without a running app, the system has nobody to ask.
-    private func startApp() {
+    /// Without a running app, the system has nobody to ask, and windows have nowhere to be.
+    static func startApp() {
         guard NSApp == nil else { return }
         NSApplication.shared.setActivationPolicy(.prohibited)
         NSApp.finishLaunching()
@@ -68,7 +68,7 @@ import WaftStage
 
     /// Shows a view in a window behind everything else for as long as `use` runs.
     private func show(_ view: some View, size: CGSize = CGSize(width: 900, height: 900), use: @MainActor (AXUIElement) async throws -> Void) async throws {
-        startApp()
+        Self.startApp()
         let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         let id = UUID().uuidString
@@ -141,7 +141,7 @@ import WaftStage
     }
 
     @Test func partsInsideAreSpoken() async throws {
-        startApp()
+        Self.startApp()
         let model = await model(), stage = StageModel(), size = CGSize(width: 1080, height: 740)
         defer { UserDefaults.standard.removePersistentDomain(forName: "dev.waft.tests.accessibility") }
         await stage.load(body: try #require(model.body), finish: .matching(artwork: nil), mac: try #require(model.mac))

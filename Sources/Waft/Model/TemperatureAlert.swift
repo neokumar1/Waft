@@ -7,8 +7,11 @@ final class TemperatureAlert {
     private var hotSince: Date?
     private var hasNotified = false
 
+    /// Nil without an app bundle, as with `swift run`, where merely asking for it would crash.
+    static var center: UNUserNotificationCenter? { Bundle.main.bundleIdentifier == nil ? nil : .current() }
+
     static func requestPermission() async -> Bool {
-        (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
+        (try? await center?.requestAuthorization(options: [.alert, .sound])) ?? false
     }
 
     func update(temperature: Double?, preferences: Preferences) {
@@ -26,6 +29,6 @@ final class TemperatureAlert {
         content.title = "Your Mac is running hot"
         content.body = "The chip has been above \(preferences.format(preferences.alertTemperature)) for \(preferences.alertSeconds) seconds. It’s now \(preferences.format(temperature))."
         content.sound = .default
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "hot", content: content, trigger: nil))
+        Self.center?.add(UNNotificationRequest(identifier: "hot", content: content, trigger: nil))
     }
 }

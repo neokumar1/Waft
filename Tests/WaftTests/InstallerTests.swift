@@ -119,6 +119,14 @@ import WaftCore
         #expect(try await install() == 0)
         #expect(FileManager.default.fileExists(atPath: file("run/dev.waft.helper.active").path))
         #expect(try FileManager.default.contentsOfDirectory(atPath: file("home").path).isEmpty, "nothing should be left behind")
+
+        // If macOS refuses to start it, its files would only make Waft think that all is well.
+        try Data("#!/bin/sh\n[ \"$1\" = bootout ]\n".utf8).write(to: file("launchctl"))
+        #expect(try await install() == Int32(HelperInstaller.didNotStart))
+        for path in ["Library/PrivilegedHelperTools/dev.waft.helper", "Library/LaunchDaemons/dev.waft.helper.plist"] {
+            #expect(!FileManager.default.fileExists(atPath: file(path).path))
+        }
+        #expect(FileManager.default.fileExists(atPath: file("run/dev.waft.helper.active").path), "the next helper still has fans to give back")
     }
 
     /// Bash turns some variables into functions. This one would make every comparison in a script succeed.

@@ -83,7 +83,7 @@ final class StageNSView: NSView {
                      NSWindow.didChangeScreenNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(windowChanged), name: name, object: window)
         }
-        NotificationCenter.default.addObserver(self, selector: #selector(windowChanged), name: .NSProcessInfoPowerStateDidChange, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(powerChanged), name: .NSProcessInfoPowerStateDidChange, object: nil)
         updateBackground()
         windowChanged()
     }
@@ -120,6 +120,9 @@ final class StageNSView: NSView {
         updateWallpaper()
         if isVisible || !hasDrawn { wake() } else { link.isPaused = true }
     }
+
+    /// Unlike the others, macOS sends this one from a thread of its own.
+    @objc private nonisolated func powerChanged() { Task { @MainActor in windowChanged() } }
 
     override func setFrameSize(_ size: NSSize) {
         super.setFrameSize(size)

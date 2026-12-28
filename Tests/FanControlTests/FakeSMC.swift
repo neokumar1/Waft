@@ -19,6 +19,8 @@ final class FakeSMC: SMCPort {
     var rejectsTargets = false
     /// How many times the firmware ignores being told to go back to automatic.
     var ignoredReleases = 0
+    /// Another app that takes a fan again as soon as someone gives it back.
+    var rival: (fan: Int, target: Double)?
 
     var mode: (Int) -> FourCC { { [generation] in FanKeys(index: $0).modes[generation == .m5 ? 1 : 0] } }
 
@@ -58,6 +60,10 @@ final class FakeSMC: SMCPort {
             return
         }
         pending.append((clock + latency, key, number))
+        if let rival, key == mode(rival.fan), number == 0 {
+            pending.append((clock + latency, key, 1))
+            pending.append((clock + latency, FanKeys(index: rival.fan).target, rival.target))
+        }
         elapse(0)
     }
 
@@ -80,14 +86,14 @@ final class Rig {
     let smc: FakeSMC
     let marker = FakeMarker()
     var temperature: Double? = 60
-    var now = Date(timeIntervalSinceReferenceDate: 0)
+    var now: TimeInterval = 0
     var waited: TimeInterval = 0
     private(set) lazy var controller = FanController(
         smc: smc, marker: marker,
         hottest: { [unowned self] in temperature },
         pause: { [unowned self] in
             waited += $0
-            now.addTimeInterval($0)
+            now += $0
             smc.elapse($0)
         }
     )
@@ -103,7 +109,7 @@ final class Rig {
 
     func advance(_ seconds: Int, keepingContact speeds: [Double]? = nil) {
         for _ in 0..<seconds {
-            now.addTimeInterval(1)
+            now += 1
             smc.elapse(1)
             if let speeds { controller.setSpeeds(speeds, now: now) }
             controller.tick(now: now)

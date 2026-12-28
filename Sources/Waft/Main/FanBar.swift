@@ -111,15 +111,14 @@ struct ManualSliders: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        @Bindable var preferences = model.preferences
         VStack(spacing: 10) {
-            if preferences.fansLinked || model.fans.count < 2 {
+            if model.preferences.fansLinked || model.fans.count < 2 {
                 slider(0, name: model.fans.count > 1 ? "All fans" : "Fan")
             } else {
                 ForEach(model.fans) { slider($0.id, name: FanNames.name($0.id, of: model.fans.count)) }
             }
             if model.fans.count > 1 {
-                Toggle("Same speed for all fans", isOn: $preferences.fansLinked)
+                Toggle("Same speed for all fans", isOn: Binding(get: { model.preferences.fansLinked }, set: model.linkFans))
                     .toggleStyle(.checkbox)
                     .font(.callout)
                     .frame(maxWidth: .infinity, alignment: .leading)

@@ -26,7 +26,7 @@ final class HelperService: NSObject, NSXPCListenerDelegate, FanHelperProtocol, @
     private let listener = NSXPCListener(machServiceName: HelperInfo.label)
     private let controller: FanController
     private var clients = 0
-    private var idleSince = Date()
+    private var idleSince: TimeInterval = 0
     private var timer: DispatchSourceTimer?
     private var signalSource: DispatchSourceSignal?
     private var powerPort: io_connect_t = 0
@@ -35,6 +35,9 @@ final class HelperService: NSObject, NSXPCListenerDelegate, FanHelperProtocol, @
     /// /usr/bin/log show --last 1h --predicate 'subsystem == "dev.waft.helper"'
     private let log = Logger(subsystem: HelperInfo.label, category: "fans")
     private var noted = FanControlState.system
+
+    /// Seconds since the Mac started, not counting sleep. Unlike the time of day, nobody can change it.
+    private var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
 
     init(clientRequirement: String) throws {
         let smc = try SMCConnection()
@@ -52,6 +55,7 @@ final class HelperService: NSObject, NSXPCListenerDelegate, FanHelperProtocol, @
 
     func run() {
         log.notice("Started")
+        idleSince = now
         queue.sync { controller.recover() }
         watchTermination()
         watchPower()
@@ -64,11 +68,11 @@ final class HelperService: NSObject, NSXPCListenerDelegate, FanHelperProtocol, @
     }
 
     private func tick() {
-        controller.tick(now: Date())
+        controller.tick(now: now)
         note("found while checking")
         if clients > 0 || controller.isControlling || controller.isReleasePending {
-            idleSince = Date()
-        } else if Date().timeIntervalSince(idleSince) > Self.idleExit {
+            idleSince = now
+        } else if now - idleSince > Self.idleExit {
             log.notice("Nothing to do, stopping")
             exit(EXIT_SUCCESS)
         }
@@ -105,7 +109,7 @@ final class HelperService: NSObject, NSXPCListenerDelegate, FanHelperProtocol, @
 
     func setSpeeds(_ rpm: [Double], reply: @escaping @Sendable (Data) -> Void) {
         queue.async { [self] in
-            reply(HelperReply(state: controller.setSpeeds(rpm, now: Date())).data)
+            reply(HelperReply(state: controller.setSpeeds(rpm, now: now)).data)
             note("Waft asked for speeds")
         }
     }

@@ -216,6 +216,30 @@ private extension NotebookBase {
     }
 }
 
+@MainActor @Suite struct Air {
+    /// Some Macs never sleep, and their window may stay open for weeks.
+    @Test func keepsFlowingSmoothly() throws {
+        let flow = try #require(MacBodies.all.flatMap(\.flows).first { $0.role == .exhaust })
+        func movement(after seconds: Float) throws -> Float {
+            let air = try #require(Airflow(flow: flow, seed: 1))
+            let looks = UnsafeMutableBufferPointer<SIMD2<Float>>.allocate(capacity: air.strandCount * Airflow.samples * 3)
+            defer { looks.deallocate() }
+            air.update(level: 0.5, warmth: 0.5, dt: seconds)
+            air.light(in: looks, from: 0)
+            var least = Float.infinity
+            for _ in 0..<30 {
+                let before = Array(looks)
+                air.update(level: 0.5, warmth: 0.5, dt: 1 / 60)
+                air.light(in: looks, from: 0)
+                least = min(least, zip(before, looks).map { abs($0.x - $1.x) }.max() ?? 0)
+            }
+            return least
+        }
+        let fresh = try movement(after: 1), weeks = try movement(after: 21 * 86_400)
+        #expect(fresh > 0.01 && weeks > fresh * 0.7, "it moves by \(weeks) a frame instead of \(fresh)")
+    }
+}
+
 @MainActor @Suite struct Stages {
     @Test(arguments: MacBodies.all.map(\.name)) func buildsAndCanBeExplored(_ name: String) async throws {
         let body = try #require(MacBodies.all.first { $0.name == name })

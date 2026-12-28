@@ -103,6 +103,20 @@ import WaftCore
         #expect(!rig.smc.isManual(0))
     }
 
+    /// Readings fail now and then, for example just after waking.
+    @Test func aMissedTemperatureIsNoReasonToLetGo() {
+        let rig = Rig()
+        rig.set(3000, 3000)
+        rig.temperature = nil
+        #expect(rig.set(3000, 3000) == .waft)
+        rig.advance(5, keepingContact: [3000, 3000])
+        #expect(rig.controller.state == .waft && rig.smc.isManual(0))
+        // But not for longer than it takes to notice that they've stopped.
+        rig.advance(8, keepingContact: [3000, 3000])
+        #expect(!rig.controller.isControlling && !rig.smc.isManual(0) && !rig.smc.isManual(1))
+        #expect(rig.set(3000, 3000) == .refused)
+    }
+
     @Test func releasesIfTemperaturesStop() {
         let rig = Rig()
         rig.set(3000, 3000)
@@ -170,16 +184,51 @@ import WaftCore
         #expect(smc.writes.isEmpty)
     }
 
-    @Test func yieldsToAnAppThatKeepsChangingTheSpeed() {
-        let rig = Rig()
-        rig.set(2000, 2000)
+    /// The other app only cares about one fan. The rest mustn't stay behind at Waft's speed, with
+    /// nobody watching the temperature.
+    @Test(arguments: [FakeSMC.Generation.m1, .m4, .m5])
+    func leavesNothingBehindWhenItYields(generation: FakeSMC.Generation) {
+        let rig = Rig(FakeSMC(generation))
+        #expect(rig.set(2000, 2000) == .waft)
         for _ in 0..<3 {
             rig.smc.values["F0Tg"] = 4000
             rig.advance(1)
         }
         #expect(rig.controller.state == .otherApp)
-        #expect(rig.smc.target(0) == 4000)
         #expect(rig.set(2000, 2000) == .otherApp)
+        #expect(!rig.smc.isManual(0) && !rig.smc.isManual(1))
+        #expect(rig.smc.values["Ftst"] ?? 0 == 0)
+        #expect(!rig.controller.isControlling && !rig.controller.isReleasePending && !rig.marker.isSet)
+    }
+
+    @Test func doesNotFightTheAppItYieldsTo() {
+        let rig = Rig()
+        rig.set(2000, 2000)
+        rig.smc.rival = (fan: 0, target: 4000)
+        for _ in 0..<3 {
+            rig.smc.values["F0Tg"] = 4000
+            rig.advance(1)
+        }
+        #expect(rig.controller.state == .otherApp)
+        rig.advance(1)
+        #expect(rig.smc.isManual(0) && rig.smc.target(0) == 4000, "the other app has it now")
+        #expect(!rig.smc.isManual(1) && !rig.marker.isSet)
+        let writes = rig.smc.writes.count
+        rig.advance(60)
+        #expect(rig.smc.writes.count == writes)
+    }
+
+    @Test func aStubbornFanGoesBackEvenWhileYielding() {
+        let rig = Rig()
+        rig.set(2000, 2000)
+        rig.smc.ignoredReleases = 12
+        for _ in 0..<3 {
+            rig.smc.values["F0Tg"] = 4000
+            rig.advance(1)
+        }
+        rig.advance(10)
+        #expect(!rig.smc.isManual(1), "still at Waft's own speed, so it's Waft's to give back")
+        #expect(!rig.controller.isReleasePending && !rig.marker.isSet)
     }
 
     @Test func takesTheFansBackAfterOneInterruption() {

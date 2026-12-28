@@ -99,9 +99,8 @@ public actor ComponentReader {
     private struct Ticks { var busy: UInt32, total: UInt32 }
     private var coreTicks: [Ticks] = []
     private var apps: [CPUStats.App] = []
-    private var appTimes: [Int32: UInt64] = [:]
-    private var appsReadAt: UInt64 = 0
-    private var names: [Int32: String] = [:]
+    private var programs: [Int32: Program] = [:]
+    private var programsReadAt: UInt64 = 0
     private var space: (free: Int64, total: Int64)?
     private var diskBytes: (read: Int64, written: Int64, at: UInt64)?
     private lazy var kinds = Self.coreKinds()
@@ -112,8 +111,7 @@ public actor ComponentReader {
     public func reset() {
         coreTicks = []
         apps = []
-        appTimes = [:]
-        names = [:]
+        programs = [:]
         space = nil
         diskBytes = nil
     }
@@ -138,7 +136,7 @@ public actor ComponentReader {
         let now = Self.ticks()
         let before = coreTicks
         coreTicks = now
-        if findApps || appTimes.isEmpty { apps = readApps(cores: now.count) }
+        if findApps || programs.isEmpty { apps = readApps(cores: now.count) }
         guard !now.isEmpty, before.count == now.count else { return nil }
         let cores = zip(before, now).enumerated().map { index, pair in
             let total = pair.1.total &- pair.0.total
@@ -196,29 +194,45 @@ public actor ComponentReader {
         }
     }
 
+    /// Something that's running, and the processor time it has used so far.
+    struct Program {
+        /// The number of a program that has quit goes to another one later. Two programs never have both in common.
+        var started: UInt64
+        var time: UInt64
+        var name: String?
+    }
+
     private func readApps(cores: Int) -> [CPUStats.App] {
         let now = mach_absolute_time()
-        var times: [Int32: UInt64] = [:]
+        var current: [Int32: Program] = [:]
         var pids = [Int32](repeating: 0, count: 4096)
         let found = Int(proc_listallpids(&pids, Int32(pids.count * MemoryLayout<Int32>.size)))
-        var loads: [String: Double] = [:]
         for pid in pids.prefix(max(found, 0)) where pid > 0 {
             var usage = rusage_info_v2()
             let result = withUnsafeMutablePointer(to: &usage) { pointer in
                 pointer.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_V2, $0) }
             }
-            guard result == 0 else { continue }
-            let time = usage.ri_user_time &+ usage.ri_system_time
-            times[pid] = time
-            guard let before = appTimes[pid], time > before, now > appsReadAt else { continue }
-            if names[pid] == nil { names[pid] = Self.appName(pid) }
-            guard let name = names[pid] else { continue }
-            loads[name, default: 0] += Double(time - before) / Double(now - appsReadAt) / Double(max(cores, 1))
+            if result == 0 { current[pid] = Program(started: usage.ri_proc_start_abstime, time: usage.ri_user_time &+ usage.ri_system_time) }
         }
-        appTimes = times
-        appsReadAt = now
-        return loads.map { CPUStats.App(name: $0.key, load: $0.value) }.filter { $0.load >= 0.001 }
+        let available = Double(max(now - programsReadAt, 1)) * Double(max(cores, 1))
+        let used = Self.timeUsed(by: &current, since: programs, name: Self.appName)
+        programs = current
+        programsReadAt = now
+        return used.map { CPUStats.App(name: $0.key, load: Double($0.value) / available) }.filter { $0.load >= 0.001 }
             .sorted { ($0.load, $1.name) > ($1.load, $0.name) }.prefix(3).map { $0 }
+    }
+
+    /// The time each app has used since the last reading. Finding out a name takes a while, so
+    /// that only happens for programs that did something, and once for each.
+    static func timeUsed(by programs: inout [Int32: Program], since before: [Int32: Program], name: (Int32) -> String?) -> [String: UInt64] {
+        var used: [String: UInt64] = [:]
+        for (pid, old) in before {
+            guard var program = programs[pid], program.started == old.started else { continue }
+            program.name = old.name ?? (program.time > old.time ? name(pid) : nil)
+            programs[pid] = program
+            if let name = program.name, program.time > old.time { used[name, default: 0] += program.time - old.time }
+        }
+        return used
     }
 
     private static func appName(_ pid: Int32) -> String? {

@@ -106,6 +106,17 @@ import Testing
         let sensors = SensorCatalog.resolve(present: ["Tp01", "Tg05", "Tp02"], chip: "M1 Max")
         #expect(sensors.last == Sensor(key: "Tp02", name: "Tp02", group: .other, isNamed: false))
     }
+
+    /// A part that was off when Waft opened can still overheat later.
+    @Test func sleepingSensorsAreNotForgotten() {
+        let sensors = SensorCatalog.resolve(present: ["Tp01", "Tp05", "Tg05", "Tg99", "TB0T"], asleep: ["Tp05", "Tg05", "Tg99", "TB0T"], chip: "M1 Max")
+        #expect(sensors.map(\.key) == ["Tp01", "Tp05", "Tg05", "TB0T", "Tg99"])
+        // All of the graphics are asleep, which says nothing about their names.
+        #expect(sensors.map(\.group) == [.cpu, .cpu, .gpu, .battery, .other])
+        // Here only sensors without a name are awake, so the names must belong to another chip.
+        let unknown = SensorCatalog.resolve(present: ["Tp01", "Tp99"], asleep: ["Tp01"], chip: "M1 Max")
+        #expect(unknown.map(\.group) == [.cpu, .cpu])
+    }
 }
 
 @Suite struct HistoryTests {

@@ -4,17 +4,21 @@ import WaftCore
 
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
-    @State private var opensAtLogin = SMAppService.mainApp.status == .enabled
-    @State private var loginError: String?
+    @Environment(\.openURL) private var openURL
+    @State private var login = SMAppService.mainApp.status
+    @State private var loginFailed = false
     @State private var notificationsBlocked = false
 
     var body: some View {
         @Bindable var preferences = model.preferences
         Form {
             Section {
-                Toggle("Open at login", isOn: $opensAtLogin)
-                    .onChange(of: opensAtLogin) { _, isOn in setLogin(isOn) }
-                if let loginError { Text(loginError).foregroundStyle(.secondary) }
+                Toggle("Open at login", isOn: Binding(get: { login == .enabled || login == .requiresApproval }, set: setLogin))
+                if login == .requiresApproval {
+                    LabeledContent { Button("Open System Settings…") { SMAppService.openSystemSettingsLoginItems() } } label: { note("Turn on Waft under Login Items first.") }
+                } else if loginFailed {
+                    note("macOS didn’t allow this. Move Waft to the Applications folder and try again.")
+                }
                 Picker("Appearance", selection: $preferences.appearance) {
                     ForEach(Appearance.allCases) { Text($0.title).tag($0) }
                 }
@@ -28,7 +32,7 @@ struct SettingsView: View {
             }
             Section {
                 Toggle("Notify me when this Mac runs hot", isOn: $preferences.alertEnabled)
-                    .onChange(of: preferences.alertEnabled) { _, isOn in if isOn { requestNotifications() } }
+                    .onChange(of: preferences.alertEnabled) { Task { await checkNotifications() } }
                 if preferences.alertEnabled {
                     LabeledContent("Above") {
                         Stepper(preferences.format(preferences.alertTemperature), value: $preferences.alertTemperature, in: 60...105, step: 5).monospacedDigit()
@@ -39,12 +43,15 @@ struct SettingsView: View {
                         }
                     }
                 }
-                if notificationsBlocked { Text("Allow notifications for Waft in System Settings.").foregroundStyle(.secondary) }
+                if notificationsBlocked {
+                    LabeledContent { Button("Open System Settings…") { openURL(Self.notificationSettings) } } label: { note("Allow notifications for Waft first.") }
+                }
             }
             if model.hasFans {
                 Section {
                     LabeledContent("Fan helper") {
                         switch model.helper.state {
+                        case .installed where model.problem == .unreachable: Button("Reinstall…") { Task { await model.installHelper() } }
                         case .installed: Button("Remove…") { Task { await model.removeHelper() } }
                         case .outdated: Button("Update…") { Task { await model.installHelper() } }
                         case .missing, .unknown: Button("Install…") { Task { await model.installHelper() } }
@@ -78,7 +85,15 @@ struct SettingsView: View {
         .onChange(of: preferences.menuBar) { model.updateMenuBar() }
         .onChange(of: preferences.usesFahrenheit) { model.updateMenuBar() }
         .task { await model.helper.refresh() }
+        .task { await checkNotifications() }
+        // Someone may just have changed something in System Settings.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            login = SMAppService.mainApp.status
+            Task { await checkNotifications() }
+        }
     }
+
+    private func note(_ text: LocalizedStringKey) -> some View { Text(text).foregroundStyle(.secondary) }
 
     private var updateNote: String {
         switch model.updates.state {
@@ -100,17 +115,18 @@ struct SettingsView: View {
     private func setLogin(_ isOn: Bool) {
         do {
             if isOn { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
-            loginError = nil
+            loginFailed = false
         } catch {
-            loginError = "macOS didn’t allow this. Move Waft to the Applications folder and try again."
+            loginFailed = true
         }
-        opensAtLogin = SMAppService.mainApp.status == .enabled
+        login = SMAppService.mainApp.status
     }
 
-    private func requestNotifications() {
-        Task {
-            let isAllowed = await TemperatureAlert.requestPermission()
-            notificationsBlocked = !isAllowed
-        }
+    /// Asks the first time. After that, macOS answers by itself.
+    private func checkNotifications() async {
+        let isWanted = model.preferences.alertEnabled
+        notificationsBlocked = isWanted ? await !TemperatureAlert.requestPermission() : false
     }
+
+    private static let notificationSettings = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")!
 }

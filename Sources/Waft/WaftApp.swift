@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 import WaftCore
 
 @main
@@ -70,7 +71,7 @@ struct WaftApp: App {
 }
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     var model: AppModel?
     var openMain: (() -> Void)?
     private(set) var launchedAtLogin = false
@@ -81,6 +82,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             && event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
         // At login Waft starts quietly, as a menu bar item only.
         if launchedAtLogin { NSApp.setActivationPolicy(.accessory) }
+        TemperatureAlert.center?.delegate = self
+    }
+
+    /// Without this, macOS keeps quiet about a hot Mac while Waft is in front.
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        [.banner, .list, .sound]
+    }
+
+    /// Someone clicked it, so they want to see more.
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        await MainActor.run { openMain?() }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {

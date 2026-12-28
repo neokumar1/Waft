@@ -7,8 +7,16 @@ struct Snapshot: Sendable {
     var watts: Double?
 }
 
+/// Where readings come from. Tests use a pretend Mac.
+protocol HardwareReader: Sendable {
+    func identify() async -> (mac: MacIdentity, sensors: [Sensor])
+    /// Fan speeds alone, for following a change closely.
+    func readFans() async -> [Fan]
+    func read(_ keys: [FourCC]) async -> Snapshot
+}
+
 /// Reads the hardware away from the main thread.
-actor SensorReader {
+actor SensorReader: HardwareReader {
     private let smc = try? SMCConnection()
 
     func identify() -> (mac: MacIdentity, sensors: [Sensor]) {
@@ -16,7 +24,6 @@ actor SensorReader {
         return (mac, smc.map { SensorCatalog.scan($0, chip: mac.chip) } ?? [])
     }
 
-    /// Fan speeds alone, for following a change closely.
     func readFans() -> [Fan] { smc.map(Fan.readAll) ?? [] }
 
     func read(_ keys: [FourCC]) -> Snapshot {

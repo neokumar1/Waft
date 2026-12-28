@@ -1,15 +1,29 @@
 import Foundation
 import WaftCore
 
-/// Talks to the root helper. launchd starts the helper on the first message.
-actor FanClient {
-    private var connection: NSXPCConnection?
-
+/// What Waft can ask of its helper. Tests use a pretend one.
+protocol FanHelper: Sendable {
     /// Nil means the helper couldn't be reached.
+    func setSpeeds(_ rpm: [Double]) async -> FanControlState?
+    func release() async
+    /// Starts the helper ahead of the first click, which would otherwise wait for it to launch.
+    func wake() async
+    /// With no connection and no fans to hold, the helper exits by itself.
+    func disconnect() async
+}
+
+/// Talks to the root helper. launchd starts the helper on the first message.
+actor FanClient: FanHelper {
+    private var connection: NSXPCConnection?
+    /// How often Waft hung up by itself.
+    private var goodbyes = 0
+
     func setSpeeds(_ rpm: [Double]) async -> FanControlState? {
+        let before = goodbyes
         if let state = await send({ $0.setSpeeds(rpm, reply: $1) }) { return state }
-        // The helper may have been on its way out. launchd starts a new one for the second try.
-        return await send { $0.setSpeeds(rpm, reply: $1) }
+        // The helper may have been on its way out, and launchd starts a new one for the second
+        // try. Unless Waft hung up in the meantime, because then nobody is waiting for this.
+        return goodbyes == before ? await send { $0.setSpeeds(rpm, reply: $1) } : nil
     }
 
     func release() async {
@@ -17,11 +31,10 @@ actor FanClient {
         _ = await send { $0.returnToSystem(reply: $1) }
     }
 
-    /// Starts the helper ahead of the first click, which would otherwise wait for it to launch.
     func wake() async { _ = await send { $0.status(reply: $1) } }
 
-    /// With no connection and no fans to hold, the helper exits by itself.
     func disconnect() {
+        goodbyes += 1
         connection?.invalidate()
         connection = nil
     }
@@ -37,7 +50,8 @@ actor FanClient {
         }
         if state == nil {
             connection.invalidate()
-            self.connection = nil
+            // By now there may be a newer one, which works.
+            if self.connection === connection { self.connection = nil }
         }
         return state
     }

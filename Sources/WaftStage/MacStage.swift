@@ -428,6 +428,8 @@ public final class MacStage {
     }
 
     /// The part that shows a group of sensors, if this Mac's model has one.
+    public var partIDs: [String] { builder.parts.map(\.id) }
+
     public func partID(for group: SensorGroup) -> String? {
         builder.parts.first { $0.group == group && !$0.label.isEmpty }?.id
     }

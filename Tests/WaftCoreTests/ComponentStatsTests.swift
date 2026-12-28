@@ -44,6 +44,26 @@ struct ComponentStatsTests {
         #expect(ComponentReader.appName(path: "/usr/local/bin/python3.14") == "python3.14")
     }
 
+    /// macOS gives the number of a program that has quit to another one later.
+    @Test func aReusedNumberIsAnotherProgram() {
+        typealias Program = ComponentReader.Program
+        var asked: [Int32] = []
+        func use(_ now: inout [Int32: Program], since before: [Int32: Program], _ name: String) -> [String: UInt64] {
+            ComponentReader.timeUsed(by: &now, since: before) { asked.append($0); return name }
+        }
+        let first = [Int32(7): Program(started: 100, time: 1000)]
+        var second = [Int32(7): Program(started: 100, time: 1500), 8: Program(started: 300, time: 50)]
+        #expect(use(&second, since: first, "Music") == ["Music": 500])
+        // Known by now, so nobody has to ask again.
+        var third = [Int32(7): Program(started: 100, time: 1600)]
+        #expect(use(&third, since: second, "Wrong") == ["Music": 100])
+        #expect(asked == [7])
+        var fourth = [Int32(7): Program(started: 900, time: 5000)]
+        #expect(use(&fourth, since: third, "Notes").isEmpty, "what another program did before says nothing about this one")
+        var fifth = [Int32(7): Program(started: 900, time: 5400)]
+        #expect(use(&fifth, since: fourth, "Notes") == ["Notes": 400])
+    }
+
     @Test func everyPartReadsOnThisMac() async throws {
         let reader = ComponentReader()
         #expect(await reader.read(.cpu) == nil)

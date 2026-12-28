@@ -55,7 +55,7 @@ guard arguments.count > 1 else {
       --finish space-gray  The colour of the case.
       --wallpaper <file>   The picture on the screen.
       --dark               A dark background, with --view.
-      --select chip        Selects a part by its name in the body file, with --view.
+      --select gpu         Selects a part, with --view. A wrong name lists the right ones.
       --size 900           The height of each picture.
       --stopping           The moments after the fans stop, to check that nothing jumps.
     """)
@@ -86,7 +86,13 @@ Task { @MainActor in
             if let views, views.count == 3 {
                 stage.background = arguments.contains("--dark") ? dark : light
                 stage.look(yaw: views[0], pitch: views[1], distance: views[2])
-                stage.selection = option("select")
+                if let part = option("select") {
+                    guard stage.partIDs.contains(part) else {
+                        print("The \(body.name) has no part called \(part). Try one of these: \(stage.partIDs.joined(separator: ", "))")
+                        exit(EXIT_FAILURE)
+                    }
+                    stage.selection = part
+                }
                 for _ in 0..<40 { stage.step(1.0 / 30) }
                 try await snapshot(stage, size: size, to: folder.appending(path: "\(name)-view.png"))
                 continue

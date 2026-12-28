@@ -10,6 +10,9 @@ public protocol ControlMarker: AnyObject {
 ///
 /// Every path that isn't a fresh, valid request from the app ends in `release()`.
 /// Not thread safe: the helper keeps it on one queue.
+///
+/// `now` is in seconds, from a clock that nobody can set. With the time of day, changing the
+/// Mac's clock would stretch or skip the limits below.
 public final class FanController {
     /// At this temperature the fans go to maximum, whatever was asked for.
     public static let ceiling = 95.0
@@ -29,6 +32,8 @@ public final class FanController {
     static let releaseTimeout: TimeInterval = 1.5
     /// How long after a write to wait before a different value means another app.
     static let conflictGrace: TimeInterval = 0.9
+    /// Differences in rpm up to this are rounding.
+    static let tolerance = 25.0
 
     private struct Control {
         var keys: FanKeys
@@ -45,15 +50,15 @@ public final class FanController {
     private let pause: (TimeInterval) -> Void
 
     private var controls: [Control] = []
-    private var lastContact = Date.distantPast
-    private var lastTemperature = Date.distantPast
+    private var lastContact = -TimeInterval.infinity
+    private var lastTemperature = -TimeInterval.infinity
     /// Every key set to 1 on the way to manual control. All of them have to go back to 0.
     private var touched: [FourCC] = []
-    private var settled = Date.distantPast
+    private var settled = -TimeInterval.infinity
     private var isProtecting = false
     private var isAsleep = false
-    private var conflicts: [Date] = []
-    private var conflictUntil = Date.distantPast
+    private var conflicts: [TimeInterval] = []
+    private var conflictUntil = -TimeInterval.infinity
 
     public private(set) var state: FanControlState = .system
     public var isControlling: Bool { !controls.isEmpty }
@@ -86,7 +91,7 @@ public final class FanController {
     }
 
     @discardableResult
-    public func setSpeeds(_ speeds: [Double], now: Date) -> FanControlState {
+    public func setSpeeds(_ speeds: [Double], now: TimeInterval) -> FanControlState {
         guard !isAsleep else { return .asleep }
         guard now >= conflictUntil else { return .otherApp }
         if isReleasePending { release() }
@@ -94,19 +99,21 @@ public final class FanController {
             releaseIfControlling()
             return .refused
         }
-        guard let temperature = hottest() else {
-            // Without a temperature there is no way to protect the Mac, so don't start.
+        let temperature = hottest()
+        if temperature != nil { lastTemperature = now }
+        // Without a temperature there is no way to protect the Mac, so don't start. Once started,
+        // a missed reading is no reason to stop, but several seconds of them are.
+        guard temperature != nil || isControlling && now - lastTemperature <= HelperInfo.contactTimeout else {
             releaseIfControlling()
             return .refused
         }
-        lastTemperature = now
         lastContact = now
         waited = 0
 
         if !isControlling {
             switch acquire(speeds, now: now) {
             case .waft:
-                lastContact = now.addingTimeInterval(waited)
+                lastContact = now + waited
                 lastTemperature = lastContact
             case let failure:
                 state = failure == .otherApp ? .otherApp : .system
@@ -120,34 +127,32 @@ public final class FanController {
         for index in controls.indices {
             controls[index].requested = speeds[index].clamped(to: controls[index].range)
         }
-        updateProtection(temperature)
+        if let temperature { updateProtection(temperature) }
         return applyTargets(now: now)
     }
 
     /// Call about once a second while controlling.
-    public func tick(now: Date) {
+    public func tick(now: TimeInterval) {
         waited = 0
         if isReleasePending { release() }
         guard isControlling else { return }
-        if now.timeIntervalSince(lastContact) > HelperInfo.contactTimeout {
+        if now - lastContact > HelperInfo.contactTimeout {
             release()
             return
         }
         if let temperature = hottest() {
             lastTemperature = now
             updateProtection(temperature)
-        } else if now.timeIntervalSince(lastTemperature) > HelperInfo.contactTimeout {
+        } else if now - lastTemperature > HelperInfo.contactTimeout {
             release()
             return
         }
         if now >= settled, somethingElseChangedTheFans() {
-            conflicts = conflicts.filter { now.timeIntervalSince($0) < Self.conflictWindow } + [now]
+            conflicts = conflicts.filter { now - $0 < Self.conflictWindow } + [now]
             if conflicts.count >= Self.conflictLimit {
                 conflicts = []
-                conflictUntil = now.addingTimeInterval(Self.conflictPause)
-                // The other app owns the fans now, so leave its settings alone.
-                forget()
-                state = .otherApp
+                conflictUntil = now + Self.conflictPause
+                giveWay()
                 return
             }
             for control in controls { try? smc.write(control.mode, number: 1) }
@@ -185,6 +190,31 @@ public final class FanController {
         }
     }
 
+    /// Steps aside for an app that keeps changing the fans.
+    ///
+    /// Everything goes back to macOS once, including fans the other app never touched. They would
+    /// otherwise stay at Waft's speed with nobody watching the temperature. If the other app takes
+    /// a fan again, that one is its own.
+    private func giveWay() {
+        let ours = Dictionary(uniqueKeysWithValues: controls.map { control in
+            (control.mode, (target: control.keys.target, speed: isProtecting ? control.range.upperBound : control.requested))
+        })
+        release()
+        if isReleasePending {
+            let taken = touched.filter { mode in
+                guard let own = ours[mode], smc.number(mode) == 1, let target = smc.number(own.target) else { return false }
+                return abs(target - own.speed) > Self.tolerance
+            }
+            // Whoever holds a fan may need the unlock for it too.
+            touched.removeAll { taken.contains($0) || ($0 == "Ftst" && !taken.isEmpty) }
+            if !touched.contains(where: { smc.number($0) == 1 }) {
+                (isReleasePending, releaseAttempts) = (false, 0)
+                forget()
+            }
+        }
+        state = .otherApp
+    }
+
     /// Fans that Waft isn't holding may belong to another app, so leave those alone.
     private func releaseIfControlling() {
         if isControlling { release() }
@@ -203,7 +233,7 @@ public final class FanController {
 
     // MARK: - Taking the fans
 
-    private func acquire(_ speeds: [Double], now: Date) -> FanControlState {
+    private func acquire(_ speeds: [Double], now: TimeInterval) -> FanControlState {
         let count = speeds.count
         guard Int(smc.number("FNum") ?? 0) == count, count > 0 else { return .refused }
         var pending: [Control] = []
@@ -217,7 +247,7 @@ public final class FanController {
         }
         // Manual mode that Waft didn't set belongs to another app.
         if pending.contains(where: { smc.number($0.mode) == 1 }) {
-            conflictUntil = now.addingTimeInterval(Self.conflictPause)
+            conflictUntil = now + Self.conflictPause
             return .otherApp
         }
         marker.isSet = true
@@ -280,7 +310,7 @@ public final class FanController {
     }
 
     @discardableResult
-    private func applyTargets(now: Date) -> FanControlState {
+    private func applyTargets(now: TimeInterval) -> FanControlState {
         for index in controls.indices {
             let control = controls[index]
             let target = isProtecting ? control.range.upperBound : control.requested
@@ -288,7 +318,7 @@ public final class FanController {
             do {
                 try smc.write(control.keys.target, number: target)
                 controls[index].written = target
-                settled = now.addingTimeInterval(waited + Self.conflictGrace)
+                settled = now + waited + Self.conflictGrace
             } catch {
                 release()
                 return .refused
@@ -303,7 +333,7 @@ public final class FanController {
         for index in controls.indices {
             if smc.number(controls[index].mode) != 1 { changed = true }
             if let written = controls[index].written, let target = smc.number(controls[index].keys.target),
-               abs(target - written) > 25 {
+               abs(target - written) > Self.tolerance {
                 changed = true
                 controls[index].written = nil
             }

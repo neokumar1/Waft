@@ -29,8 +29,9 @@ public struct WindDown: Equatable, Sendable {
 /// more afterwards, so the newest request always gets through and none pile up.
 @MainActor
 public final class LatestOnly {
-    private var isRunning = false
+    public private(set) var isRunning = false
     private var isWanted = false
+    private var waiting: [CheckedContinuation<Void, Never>] = []
 
     public init() {}
 
@@ -38,11 +39,18 @@ public final class LatestOnly {
         isWanted = true
         guard !isRunning else { return }
         isRunning = true
-        defer { isRunning = false }
         while isWanted {
             isWanted = false
             await work()
         }
+        isRunning = false
+        waiting.forEach { $0.resume() }
+        waiting = []
+    }
+
+    /// Comes back once nothing is running any more.
+    public func finish() async {
+        if isRunning { await withCheckedContinuation { waiting.append($0) } }
     }
 }
 

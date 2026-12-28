@@ -14,8 +14,8 @@ struct ReportView: View {
     var body: some View {
         VStack(spacing: 0) {
             Form {
-                Section(model.reportKind == .problem ? "What went wrong?" : "Anything to add?") {
-                    TextField(text: $what, prompt: Text(hint), axis: .vertical) { Text(model.reportKind.title) }
+                Section(kind == .problem ? "What went wrong?" : "Anything to add?") {
+                    TextField(text: $what, prompt: Text(hint), axis: .vertical) { Text(kind.title) }
                         .labelsHidden()
                         .lineLimit(4...6)
                 }
@@ -52,19 +52,24 @@ struct ReportView: View {
         }
         .frame(width: 520)
         .fixedSize(horizontal: false, vertical: true)
-        .navigationTitle(model.reportKind.title)
-        .task(id: model.reportKind) {
+        .navigationTitle(kind.title)
+        .task(id: model.reportRequest) {
+            needsPaste = false
+            report = await model.report()
             // The Mac may still be introducing itself if this is the first window.
-            while report == nil || report?.kind != model.reportKind {
+            while report == nil, !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(200))
                 report = await model.report()
-                if report == nil { try? await Task.sleep(for: .milliseconds(200)) }
-                if Task.isCancelled { return }
             }
         }
+        // The next report is about something else.
+        .onDisappear { what = "" }
     }
 
+    private var kind: ProblemReport.Kind { model.reportRequest.kind }
+
     private var hint: String {
-        switch model.reportKind {
+        switch kind {
         case .problem: "What did you do, and what happened?"
         case .macWorks: "For example, which side got louder when you raised only the left fan"
         }
@@ -112,7 +117,7 @@ struct ReportButton: View {
 
     var body: some View {
         Button(title) {
-            model.reportKind = kind
+            model.askForReport(kind)
             openWindow(id: ReportView.window)
             NSApp.activate()
             action()
@@ -130,6 +135,9 @@ struct InvitationBar: View {
                 switch invitation {
                 case .crashed:
                     Text("Waft quit unexpectedly last time.")
+                    ReportButton(title: "Report…") { model.dismissInvitation() }
+                case .helperCrashed:
+                    Text("The fan helper stopped unexpectedly.")
                     ReportButton(title: "Report…") { model.dismissInvitation() }
                 case .macWorks:
                     Text("The fans responded. You’re one of the first with this Mac.")

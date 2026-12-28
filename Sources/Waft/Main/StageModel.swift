@@ -23,8 +23,11 @@ final class StageModel {
     func load(body: MacBody, finish: Finish, mac: MacIdentity) async {
         guard stage == nil else { return }
         wallpaper = Wallpaper(on: NSApp.keyWindow?.screen, isDark: NSApp.effectiveAppearance.isDark)
-        stage = try? await MacStage(body: body, finish: finish, chip: mac.chip, fanCount: mac.fanCount, wallpaper: wallpaper?.load())
-        hasFailed = stage == nil
+        let new = try? await MacStage(body: body, finish: finish, chip: mac.chip, fanCount: mac.fanCount, wallpaper: wallpaper?.load())
+        // If the window has closed in the meantime, nobody would ever free the scene again.
+        guard !Task.isCancelled else { return }
+        stage = new
+        hasFailed = new == nil
     }
 
     /// macOS doesn't say when the wallpaper changes, so this is called whenever it might have.

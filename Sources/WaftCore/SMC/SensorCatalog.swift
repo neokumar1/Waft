@@ -121,30 +121,32 @@ public enum SensorCatalog {
         return sensors
     }
 
-    /// Sensors present on this Mac. Named sensors come first, in catalogue order.
+    /// Sensors this Mac has. Named sensors come first, in catalogue order.
+    ///
+    /// Parts that are switched off read 0 until they wake up, so this includes sensors without
+    /// a believable temperature. Without them, nobody would notice those parts getting hot later.
     public static func scan(_ smc: SMCConnection, chip: String) -> [Sensor] {
-        let present = smc.keys(startingWith: ["T"]).filter { key in
-            smc.number(key).map(plausible.contains) ?? false
-        }
-        return resolve(present: present, chip: chip)
+        let readings = smc.keys(startingWith: ["T"]).compactMap { key in smc.number(key).map { (key, $0) } }
+        return resolve(present: readings.map(\.0), asleep: Set(readings.filter { !plausible.contains($0.1) }.map(\.0)), chip: chip)
     }
 
-    static func resolve(present: [FourCC], chip: String) -> [Sensor] {
+    static func resolve(present: [FourCC], asleep: Set<FourCC> = [], chip: String) -> [Sensor] {
         let available = Set(present)
-        var sensors = named(chip: chip).filter { available.contains($0.key) }
-        let known = Set(sensors.map(\.key))
-        let hasCPU = sensors.contains { $0.group == .cpu }
-        let hasGPU = sensors.contains { $0.group == .gpu }
-        for key in present where !known.contains(key) {
-            let text = key.description
-            // On a chip newer than this table, core sensors still start with Tp, Te and Tg.
-            // They drive fan safety, so group them even though their exact names are unknown.
-            let group: SensorGroup =
-                if !hasCPU, text.hasPrefix("Tp") || text.hasPrefix("Te") { .cpu }
-                else if !hasGPU, text.hasPrefix("Tg") { .gpu }
-                else { .other }
-            sensors.append(Sensor(key: key, name: text, group: group, isNamed: false))
+        let sensors = named(chip: chip).filter { available.contains($0.key) }
+        let known = Set(sensors.map(\.key)), unnamed = present.filter { !known.contains($0) }
+        func starts(_ key: FourCC, with prefixes: [String]) -> Bool { prefixes.contains { key.description.hasPrefix($0) } }
+        /// Whether the names for a part suit this chip. If only sensors without a name are awake, they don't.
+        func isNamed(_ group: SensorGroup, _ prefixes: [String]) -> Bool {
+            let keys = sensors.filter { $0.group == group }.map(\.key)
+            return keys.contains { !asleep.contains($0) }
+                || !keys.isEmpty && !unnamed.contains { !asleep.contains($0) && starts($0, with: prefixes) }
         }
-        return sensors
+        // On a chip newer than this table, core sensors still start with Tp, Te and Tg.
+        // They drive fan safety, so group them even though their exact names are unknown.
+        let cpu = isNamed(.cpu, ["Tp", "Te"]) ? [] : ["Tp", "Te"], gpu = isNamed(.gpu, ["Tg"]) ? [] : ["Tg"]
+        return sensors + unnamed.map { key in
+            let group: SensorGroup = starts(key, with: cpu) ? .cpu : starts(key, with: gpu) ? .gpu : .other
+            return Sensor(key: key, name: key.description, group: group, isNamed: false)
+        }
     }
 }

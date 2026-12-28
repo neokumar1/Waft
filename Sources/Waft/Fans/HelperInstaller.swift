@@ -25,9 +25,11 @@ final class HelperInstaller {
         changedDuringInstall: "it changed while being installed", didNotStart: "macOS didn’t start it", incompleteCopy: "incomplete or replaced copy of Waft",
     ]
 
-    private(set) var state = State.unknown
+    private(set) var state: State
     private(set) var isWorking = false
     private(set) var failure: Failure?
+
+    init(state: State = .unknown) { self.state = state }
 
     private static let helperPath = "Contents/Library/Helpers/WaftHelper"
     private var bundledHelper: URL { Bundle.main.bundleURL.appending(path: Self.helperPath) }
@@ -60,14 +62,22 @@ final class HelperInstaller {
         }
     }
 
-    func remove() async {
-        await perform {
+    /// - Parameter goodbye: Finishes whatever the helper is doing, while nobody can ask it for more.
+    func remove(after goodbye: () async -> Void) async {
+        await perform(after: goodbye) {
             Self.runAsAdministrator(Self.removeScript, prompt: "Waft needs an administrator’s permission to remove its fan helper.")
         }
     }
 
-    private func perform(_ action: () -> Failure?) async {
+    func forgetFailure() { failure = nil }
+
+    private func perform(after preparation: () async -> Void = {}, _ action: () -> Failure?) async {
+        guard !isWorking else { return }
         isWorking = true
+        failure = nil
+        await preparation()
+        // Waft stands still while macOS asks for the password, so let the sheet close and the buttons turn grey first.
+        try? await Task.sleep(for: .milliseconds(350))
         failure = action()
         await refresh()
         isWorking = false
@@ -157,7 +167,9 @@ final class HelperInstaller {
           /bin/launchctl bootstrap system \(quote(HelperInfo.plistPath)) 2>/dev/null && exit 0
           /bin/sleep 0.5
         done
-        echo 'macOS did not start the helper.' >&2
+        # Files without a running helper would look like a finished installation.
+        /bin/rm -f \(quote(HelperInfo.binaryPath)) \(quote(HelperInfo.plistPath))
+        echo 'macOS did not start the helper. Make sure it’s allowed in System Settings > General > Login Items & Extensions, then try again.' >&2
         exit \(didNotStart)
         """
     }
