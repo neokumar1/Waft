@@ -18,7 +18,7 @@ GitHub then runs the tests, builds `Waft.dmg` with its checksum, and makes a **d
 
 The order matters, because some links and promises only work once the project is public:
 
-1. Back up Waft's certificate and add it to the repository, as described [below](#wafts-certificate). Without it, the download doesn't match the fingerprint in `SECURITY.md`, and people type their password after every update.
+1. Back up Waft's certificate and store it as a secret in the repository's settings, as described [below](#wafts-certificate). Never commit it as a file: everyone could read it as soon as the project is public. Without it, the download doesn't match the fingerprint in `SECURITY.md`, and people type their password after every update.
 2. Merge everything into `main`.
 3. Make the repository public. GitHub can only prove where a download was built if everyone can see the source, and `SECURITY.md` tells people to check that.
 4. Turn on **Private vulnerability reporting** in the repository's security settings. `SECURITY.md` links to it.

@@ -26,7 +26,8 @@ func chip(for body: MacBody) -> String {
 }
 
 let arguments = CommandLine.arguments
-if arguments.count > 3, arguments[1] == "--film" {
+// An option at the end is missing its value.
+if arguments.count > 3, arguments[1] == "--film", !arguments[arguments.count - 1].hasPrefix("--") {
     Task { @MainActor in
         do {
             try await Camera.shoot(Array(arguments.dropFirst(2)))
@@ -38,7 +39,7 @@ if arguments.count > 3, arguments[1] == "--film" {
     }
     RunLoop.main.run()
 }
-guard arguments.count > 1, arguments[1] != "--help" else {
+guard arguments.count > 1, !arguments[1].hasPrefix("--") else {
     print("""
     Usage: WaftRender <folder> [name] [options]
       name                 Only Macs whose name contains this.
@@ -55,6 +56,7 @@ guard arguments.count > 1, arguments[1] != "--help" else {
       --stopping           The moments after the fans stop, to check that nothing jumps.
     Or: WaftRender --film <shots.json> <film.mp4> [--shot name]
         WaftRender --film <shots.json> <picture.png> --at 3.5
+      Filming needs ffmpeg from Homebrew, and the Geist font for words.
     """)
     exit(EXIT_FAILURE)
 }

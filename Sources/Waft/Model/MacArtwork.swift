@@ -16,18 +16,28 @@ struct MacArtwork {
         finish = .matching(artwork: type.identifier)
     }
 
-    /// The colour of a Mac that macOS has no picture of yet. Apple keeps a colour's number from one
-    /// year to the next, so the newest relative that macOS does know tells which colour it is.
+    /// The colour of a Mac that macOS has no picture of yet. Apple mostly keeps a colour's number from one year
+    /// to the next, but some iMac numbers changed in 2024. So the newest relative that macOS does know decides.
     static func finish(of mac: MacIdentity) -> Finish {
-        let family = MacBodies.body(model: mac.modelIdentifier, marketingName: mac.marketingName)?.name.prefix { $0 != "," && !$0.isNumber }
-        // Every design lists its Macs from the oldest to the newest.
-        for model in MacBodies.all.filter({ family.map($0.name.hasPrefix) ?? false }).flatMap({ $0.models.reversed() }) {
+        for model in relatives(of: mac) {
             var relative = mac
             relative.modelIdentifier = model
             guard let code = relative.deviceModelCodes.first, model != code, let type = type(code) else { continue }
             return .matching(artwork: type.identifier)
         }
         return .silver
+    }
+
+    /// Every Mac of the same family, such as all MacBook Pros, from the newest to the oldest.
+    static func relatives(of mac: MacIdentity) -> [String] {
+        guard let family = MacBodies.body(model: mac.modelIdentifier, marketingName: mac.marketingName)?.name.prefix(while: { $0 != "," && !$0.isNumber }) else { return [] }
+        return MacBodies.all.filter { $0.name.hasPrefix(family) }.flatMap(\.models).sorted { generation($0) > generation($1) }
+    }
+
+    /// Names such as Mac14,2 came after names such as MacBookPro18,1, and their numbers started lower.
+    private static func generation(_ model: String) -> Int {
+        let name = model.prefix { $0 != "," }, number = Int(name.drop { !$0.isNumber }) ?? 0
+        return name.dropFirst(3).first?.isNumber == true ? number + 100 : number
     }
 
     /// Unknown codes produce placeholder types that have no artwork.

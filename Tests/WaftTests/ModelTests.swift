@@ -427,6 +427,14 @@ private actor PretendMac: HardwareReader, FanHelper {
         #expect(finish("Mac17,10", "MacBook Pro (16-inch)", code: 9) == "space-black")
     }
 
+    @Test func askTheNewestRelativesFirst() throws {
+        let pros = MacArtwork.relatives(of: MacIdentity(computerName: "", marketingName: "MacBook Pro (16-inch, M9)", modelIdentifier: "Mac99,1", chip: "M9", cpuCores: 8, gpuCores: 8, memoryGB: 16, fanCount: 2, colorCode: 1))
+        // Across the 13-, 14- and 16-inch, and from Apple's new names to its old ones.
+        let places = try ["Mac17,10", "Mac16,1", "Mac14,7", "MacBookPro18,2", "MacBookPro17,1"].map { try #require(pros.firstIndex(of: $0)) }
+        #expect(places == places.sorted())
+        #expect(!pros.contains { $0.contains("Air") || $0 == "Mac16,12" })
+    }
+
     @Test func areSilverWhenNothingTellsThem() {
         #expect(finish("Mac99,1", "MacBook Pro (16-inch, M9)", code: nil) == "silver")
         #expect(finish("Mac99,1", "MacBook Pro (16-inch, M9)", code: 63) == "silver")
