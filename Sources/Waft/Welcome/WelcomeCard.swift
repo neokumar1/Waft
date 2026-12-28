@@ -78,12 +78,13 @@ struct WelcomeCard: View {
             .modifier(Words())
         case .choices:
             VStack(spacing: 14) {
-                text("Make it yours", "Waft stays in the menu bar when you close this window. There’s more in Settings.")
+                text("Make it yours", "You can change all of this later in Settings.")
                 VStack(alignment: .leading, spacing: 10) {
                     Picker("Show in menu bar", selection: Bindable(model.preferences).menuBar) {
                         ForEach(MenuBarContent.allCases.filter { model.hasFans || $0 == .temperature || $0 == .icon }) { Text($0.title).tag($0) }
                     }
                     .onChange(of: model.preferences.menuBar) { model.updateMenuBar() }
+                    MenuBarToggle()
                     LoginToggle()
                 }
                 .fixedSize()

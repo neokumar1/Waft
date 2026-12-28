@@ -4,7 +4,7 @@ import AppKit
 /// the widest reading, so nothing in the menu bar moves when the numbers change.
 struct MenuBarReading: Equatable {
     var temperature: String?
-    /// One line per fan, for example "L" and "5,350".
+    /// One line per fan, for example "L" and "5,350 rpm".
     var fans: [Line] = []
 
     struct Line: Equatable {
@@ -20,7 +20,7 @@ struct MenuBarReading: Equatable {
     private static var small: NSFont { NSFont.monospacedDigitSystemFont(ofSize: 9.5, weight: .medium) }
     // No reading is wider than these.
     private static let widestTemperature = "000°"
-    private static let widestSpeed = "0,000"
+    private static let widestSpeed = "0,000 rpm"
 
     private static func size(_ text: String, _ font: NSFont) -> CGSize { (text as NSString).size(withAttributes: [.font: font]) }
 

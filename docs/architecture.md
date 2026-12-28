@@ -74,7 +74,7 @@ Measured on a 16-inch MacBook Pro with M1 Max:
 | Window as large as the screen | 635 MB | 15% |
 | The same in light mode | 380 MB | 8% |
 
-About 200 MB of that is RealityKit itself: a scene with nothing but a grey box needs as much. It also keeps most of it after the window closes, until Waft quits.
+About 200 MB of that is RealityKit itself: a scene with nothing but a grey box needs as much. It keeps most of it until Waft quits, even after the window closes. So a minute later Waft opens a fresh copy of itself and hands over the last hour, the highest temperatures and the events for a report, in a file only you can read. The fresh copy reads that file, deletes it and asks the old one to quit. This happens only while **Keep Waft in the menu bar** is on, macOS has the fans, and no window, menu or question is open (`QuietRestart`, `AppModel.isQuiet`). If the fresh copy doesn't start, the old one stays.
 
 ## The installer
 

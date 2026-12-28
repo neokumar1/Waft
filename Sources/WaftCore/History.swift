@@ -1,6 +1,6 @@
 import Foundation
 
-public struct Sample: Equatable, Sendable {
+public struct Sample: Codable, Equatable, Sendable {
     public var date: Date
     public var cpu: Double?
     public var gpu: Double?

@@ -51,6 +51,8 @@ final class Preferences {
         }
     }
     var usesFahrenheit: Bool { didSet { defaults.set(usesFahrenheit, forKey: "usesFahrenheit") } }
+    /// Whether opening Waft shows only the menu bar item. Otherwise it opens its window and stays in the Dock.
+    var staysInMenuBar: Bool { didSet { defaults.set(staysInMenuBar, forKey: "staysInMenuBar") } }
     var menuBar: MenuBarContent { didSet { defaults.set(menuBar.rawValue, forKey: "menuBar") } }
     var alertEnabled: Bool { didSet { defaults.set(alertEnabled, forKey: "alertEnabled") } }
     /// Always stored in Celsius.
@@ -88,10 +90,11 @@ final class Preferences {
         cleanedUpAfter = defaults.string(forKey: "cleanedUpAfter")
         defaults.register(defaults: [
             "usesFahrenheit": Locale.current.measurementSystem == .us,
-            "alertTemperature": 95.0, "alertSeconds": 30, "fansLinked": true,
+            "alertTemperature": 95.0, "alertSeconds": 30, "fansLinked": true, "staysInMenuBar": true,
         ])
         appearance = defaults.string(forKey: "appearance").flatMap(Appearance.init) ?? .automatic
         usesFahrenheit = defaults.bool(forKey: "usesFahrenheit")
+        staysInMenuBar = defaults.bool(forKey: "staysInMenuBar")
         menuBar = defaults.string(forKey: "menuBar").flatMap(MenuBarContent.init) ?? .temperature
         alertEnabled = defaults.bool(forKey: "alertEnabled")
         alertTemperature = defaults.double(forKey: "alertTemperature")

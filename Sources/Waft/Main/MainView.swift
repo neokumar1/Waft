@@ -108,6 +108,7 @@ struct MainView: View {
             stage.prepare(with: model.takePoster())
             stage.isAsOpened = { model.mode == (model.preferences.smartWasOn ? .smart : .system) && model.invitation == nil && !model.isWelcoming }
             model.viewerAppeared()
+            model.windowOpened()
         }
         .onDisappear {
             model.viewerDisappeared()

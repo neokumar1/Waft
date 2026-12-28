@@ -6,7 +6,7 @@ import WaftCore
 ///
 /// An event carries only Waft's own words and numbers, never free text, so nothing
 /// personal can reach a problem report this way.
-enum Event: Equatable, Sendable {
+enum Event: Codable, Equatable, Sendable {
     case opened
     case chose(FanMode)
     case fans(FanControlState)
@@ -63,13 +63,16 @@ extension HelperInstaller.State {
 ///     /usr/bin/log show --last 1h --predicate 'subsystem BEGINSWITH "dev.waft"'
 @MainActor
 final class EventLog {
-    struct Entry: Equatable, Sendable {
+    struct Entry: Codable, Equatable, Sendable {
         var date: Date
         var event: Event
     }
 
     private(set) var entries: [Entry] = []
     private let logger = Logger(subsystem: "dev.waft.Waft", category: "events")
+
+    /// Goes on from where another copy of Waft was. macOS's own log already has these.
+    func resume(_ earlier: [Entry]) { entries = earlier + entries }
 
     func note(_ event: Event) {
         logger.notice("\(event.text, privacy: .public)")

@@ -109,6 +109,35 @@ private actor PretendMac: HardwareReader, FanHelper {
         await until({ model.invitation == .macWorks }, "nobody was asked how it went")
     }
 
+    /// A fresh copy of Waft would give the fans back for a moment, so it mustn't come while Waft has them.
+    @Test func waftNeverRestartsWhileItIsNeeded() async {
+        model.preferences.isWelcomed = true
+        model.finishWelcome()
+        #expect(model.isQuiet)
+        for mode in [FanMode.smart, .manual, .max] {
+            model.select(mode)
+            #expect(!model.isQuiet, "\(mode)")
+        }
+        await until { model.control == .waft }
+        model.select(.system)
+        #expect(!model.isQuiet, "the fans are still winding down")
+        await until({ model.control == .system && !model.isWindingDown && !model.isTakingOver }, "the fans never went back", limit: .seconds(20))
+        model.dismissInvitation()
+        await until { model.isQuiet }
+        model.viewerAppeared()
+        #expect(!model.isQuiet)
+        model.viewerDisappeared()
+        model.preferences.staysInMenuBar = false
+        #expect(!model.isQuiet)
+    }
+
+    @Test func aFreshCopyGoesOnWhereTheLastOneStopped() {
+        let next = AppModel(preferences: model.preferences, sensors: model.sensors, reader: device, client: device, helper: HelperInstaller(state: .installed))
+        next.resume(model.handover)
+        #expect(!model.history.samples.isEmpty && next.history.samples == model.history.samples)
+        #expect(next.highs == model.highs && next.events.entries == model.events.entries)
+    }
+
     /// The window waits for this before it shows the Mac.
     @Test func aSlowHelperDoesNotHoldUpTheWindow() async {
         let model = AppModel(preferences: model.preferences, sensors: model.sensors, reader: device, client: device, helper: HelperInstaller(state: .installed))

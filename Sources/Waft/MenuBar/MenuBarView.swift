@@ -20,12 +20,18 @@ struct MenuBarLabel: View {
             openWindow(id: "main")
             if !DebugState.isOn { NSApp.activate() }
         }
+        // The Dock icon comes and goes with the choice in Settings, unless the main window is keeping it.
+        .onChange(of: model.preferences.staysInMenuBar) { _, stays in
+            guard !DebugState.isOn, !NSApp.windows.contains(where: { $0.identifier?.rawValue == "main" && ($0.isVisible || $0.isMiniaturized) }) else { return }
+            NSApp.setActivationPolicy(stays ? .accessory : .regular)
+            NSApp.activate()
+        }
         .task {
             // The menu bar item is always there, so it's what starts the app.
             delegate.model = model
             delegate.openMain = { openWindow(id: "main") }
             (Appearance.allCases.first { DebugState.shows($0.rawValue) } ?? model.preferences.appearance).apply()
-            let opensWindow = !delegate.launchedAtLogin && !DebugState.shows("menubar")
+            let opensWindow = DebugState.isOn ? !DebugState.shows("menubar") : delegate.opensWindow(model.preferences)
             model.start(opensWindow: opensWindow)
             if opensWindow { openWindow(id: "main") }
             if DebugState.shows("menu") { openWindow(id: "menu") }

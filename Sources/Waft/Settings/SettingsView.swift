@@ -11,6 +11,10 @@ struct SettingsView: View {
         @Bindable var preferences = model.preferences
         Form {
             Section {
+                MenuBarToggle()
+                Picker("Show in menu bar", selection: $preferences.menuBar) {
+                    ForEach(MenuBarContent.allCases) { Text($0.title).tag($0) }
+                }
                 LoginToggle()
                 Picker("Appearance", selection: $preferences.appearance) {
                     ForEach(Appearance.allCases) { Text($0.title).tag($0) }
@@ -18,9 +22,6 @@ struct SettingsView: View {
                 Picker("Temperature", selection: $preferences.usesFahrenheit) {
                     Text("Celsius").tag(false)
                     Text("Fahrenheit").tag(true)
-                }
-                Picker("Show in menu bar", selection: $preferences.menuBar) {
-                    ForEach(MenuBarContent.allCases) { Text($0.title).tag($0) }
                 }
             }
             Section {
@@ -111,6 +112,19 @@ struct SettingsView: View {
     }
 
     private static let notificationSettings = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")!
+}
+
+struct MenuBarToggle: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Toggle(isOn: Bindable(model.preferences).staysInMenuBar) {
+            Text("Keep Waft in the menu bar")
+            Text(model.preferences.staysInMenuBar
+                 ? "Opening Waft shows only the menu bar item. The window opens from there."
+                 : "Opening Waft shows your Mac in 3D, and Waft stays in the Dock.")
+        }
+    }
 }
 
 struct LoginToggle: View {

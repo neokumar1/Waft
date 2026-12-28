@@ -4,7 +4,7 @@ import Observation
 import WaftCore
 import WaftStage
 
-enum FanMode: String, CaseIterable, Identifiable {
+enum FanMode: String, CaseIterable, Codable, Identifiable {
     case system, smart, manual, max
     var id: Self { self }
     var title: String {
@@ -18,7 +18,7 @@ enum FanMode: String, CaseIterable, Identifiable {
 }
 
 /// Why the fans went back to macOS without being asked to.
-enum FanProblem: Equatable, Sendable {
+enum FanProblem: String, Codable, Sendable {
     case otherApp, refused, unreachable
 
     var message: String {
@@ -115,6 +115,7 @@ final class AppModel {
     @ObservationIgnored private var isStopping = false
     /// How many of Waft's own windows are open.
     @ObservationIgnored private var viewers = 0
+    @ObservationIgnored private var restart = QuietRestart()
     @ObservationIgnored private var activity: (any NSObjectProtocol)?
     @ObservationIgnored private var lastTick = ContinuousClock.now
     @ObservationIgnored private var coolSince: ContinuousClock.Instant?
@@ -147,7 +148,7 @@ final class AppModel {
 
     func start(opensWindow: Bool = true) {
         guard loop == nil else { return }
-        events.note(.opened)
+        if Handover.isExpected, let handover = Handover.take() { resume(handover) } else { events.note(.opened) }
         if opensWindow { poster = Poster(file: Poster.file(isDark: NSApp.effectiveAppearance.isDark)) }
         if let mac = poster?.scene.mac { show(mac) }
         Opening.mark("started")
@@ -174,6 +175,7 @@ final class AppModel {
             if DebugState.shows("problem") { problem = .refused }
             while !Task.isCancelled {
                 await tick()
+                await restartIfQuiet()
                 try? await Task.sleep(for: Self.interval, tolerance: .milliseconds(400))
             }
         }
@@ -249,7 +251,7 @@ final class AppModel {
         // Only two lines fit. Macs with more fans show the fastest.
         let shown = shownFans.count <= 2 ? shownFans : shownFans.max { $0.rpm < $1.rpm }.map { [$0] } ?? []
         let lines = shown.map { fan in
-            MenuBarReading.Line(name: shown.count == 2 ? (fan.id == 0 ? "L" : "R") : "", speed: FanNames.number(fan.rpm))
+            MenuBarReading.Line(name: shown.count == 2 ? (fan.id == 0 ? "L" : "R") : "", speed: FanNames.speed(fan.rpm))
         }
         let next = switch preferences.menuBar {
         case .icon: MenuBarReading()
@@ -537,6 +539,35 @@ final class AppModel {
         windDown = nil
         problem = reason
         await hangUpIfUnwatched()
+    }
+
+    // MARK: - Giving back memory
+
+    func windowOpened() { restart.windowOpened() }
+
+    /// Whether nobody would notice if a fresh copy of Waft took over now.
+    var isQuiet: Bool {
+        preferences.staysInMenuBar && mode == .system && control == .system && !isTakingOver && !isWindingDown && !requests.isRunning
+            && viewers == 0 && !isShowingFanPrompt && !isWelcoming && !helper.isWorking && problem == nil && invitation == nil && !alerts.isWatching
+    }
+
+    var handover: Handover {
+        Handover(samples: history.samples, highs: Dictionary(uniqueKeysWithValues: highs.map { ($0.key.raw, $0.value) }),
+                 events: events.entries, newer: updates.newer?.description)
+    }
+
+    func resume(_ handover: Handover) {
+        handover.samples.forEach { history.append($0) }
+        highs = Dictionary(uniqueKeysWithValues: handover.highs.map { (FourCC(raw: $0.key), $0.value) })
+        awake = Set(highs.keys)
+        events.resume(handover.events)
+        updates.resume(handover.newer)
+    }
+
+    private func restartIfQuiet() async {
+        guard !DebugState.isOn, !InstallerCleanup.isRunningFromInstaller, restart.isDue(isQuiet: isQuiet && !AppDelegate.hasWindows, after: DebugState.shows("soon") ? .seconds(5) : QuietRestart.wait) else { return }
+        restart.tried()
+        await handover.start()
     }
 
     // MARK: - First steps

@@ -42,6 +42,11 @@ final class UpdateChecker {
         self.fetch = fetch
     }
 
+    /// What another copy of Waft found.
+    func resume(_ version: String?) {
+        if let version = version.flatMap(Version.init), let installed, version > installed { state = .available(version) }
+    }
+
     func check() async {
         guard state != .checking else { return }
         let before = state

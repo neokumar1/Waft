@@ -12,14 +12,14 @@ struct WaftApp: App {
             MainView()
                 .environment(model)
                 .frame(minWidth: 820, minHeight: 600)
-                // Waft lives in the menu bar and joins the Dock only while its window is open.
+                // Unless someone wants it otherwise, Waft is in the Dock only while this window is open.
                 .onAppear {
                     if DebugState.shows("behind") { NSApp.windows.forEach { $0.level = .init(rawValue: NSWindow.Level.normal.rawValue - 1) } }
                     guard !DebugState.isOn else { return }
                     NSApp.setActivationPolicy(.regular)
                     NSApp.activate()
                 }
-                .onDisappear { NSApp.setActivationPolicy(.accessory) }
+                .onDisappear { if model.preferences.staysInMenuBar { NSApp.setActivationPolicy(.accessory) } }
         }
         .defaultSize(DebugState.shows("small") ? CGSize(width: 820, height: 600) : DebugState.shows("large") ? CGSize(width: 1728, height: 1050) : CGSize(width: 1080, height: 740))
         .windowToolbarStyle(.unified(showsTitle: false))
@@ -53,9 +53,9 @@ struct WaftApp: App {
         Window("Cards", id: "cards") {
             VStack(alignment: .leading) {
                 Image(nsImage: model.menuBar.image)
-                Image(nsImage: MenuBarReading(temperature: "121°", fans: [.init(name: "L", speed: "5,350"), .init(name: "R", speed: "5,780")]).image)
+                Image(nsImage: MenuBarReading(temperature: "121°", fans: [.init(name: "L", speed: "5,350 rpm"), .init(name: "R", speed: "5,780 rpm")]).image)
                 Image(nsImage: MenuBarReading(temperature: "38°", fans: [.init(name: "L", speed: "Off"), .init(name: "R", speed: "Off")]).image)
-                Image(nsImage: MenuBarReading(temperature: "38°", fans: [.init(name: "", speed: "4,900")]).image)
+                Image(nsImage: MenuBarReading(temperature: "38°", fans: [.init(name: "", speed: "4,900 rpm")]).image)
                 HStack(alignment: .top) { ForEach(SensorGroup.detailed) { ComponentCard(group: $0) } }
             }
             .environment(model)
@@ -76,14 +76,27 @@ struct WaftApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     var model: AppModel?
     var openMain: (() -> Void)?
-    private(set) var launchedAtLogin = false
+    private var launchedAtLogin = false
+
+    /// Whether opening Waft brings up its window. Waft in the menu bar never does so by itself, except to say hello.
+    nonisolated static func opensWindow(atLogin: Bool, staysInMenuBar: Bool, isWelcomed: Bool, isContinued: Bool = false) -> Bool {
+        !atLogin && !isContinued && (!staysInMenuBar || !isWelcomed)
+    }
+
+    func opensWindow(_ preferences: Preferences) -> Bool {
+        InstallerCleanup.isRunningFromInstaller || Self.opensWindow(
+            atLogin: launchedAtLogin, staysInMenuBar: preferences.staysInMenuBar, isWelcomed: preferences.isWelcomed, isContinued: Handover.isExpected)
+    }
+
+    /// Any window or question, also one in the Dock. The item in the menu bar has a window of its own, which doesn't count.
+    static var hasWindows: Bool { NSApp.isHidden || NSApp.windows.contains { ($0.isVisible || $0.isMiniaturized) && $0.level != .statusBar } }
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         let event = NSAppleEventManager.shared().currentAppleEvent
         launchedAtLogin = event?.eventID == kAEOpenApplication
             && event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
-        // At login Waft starts quietly, as a menu bar item only.
-        if launchedAtLogin { NSApp.setActivationPolicy(.accessory) }
+        // Info.plist starts Waft without a Dock icon, so none flashes by when only the menu bar item is wanted.
+        if !DebugState.isOn, UserDefaults.standard.object(forKey: "staysInMenuBar") as? Bool == false { NSApp.setActivationPolicy(.regular) }
         TemperatureAlert.center?.delegate = self
     }
 

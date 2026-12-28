@@ -6,6 +6,8 @@ import UserNotifications
 final class TemperatureAlert {
     private var hotSince: Date?
     private var hasNotified = false
+    /// True from the first hot reading until the Mac has cooled.
+    var isWatching: Bool { hotSince != nil || hasNotified }
 
     /// Nil without an app bundle, as with `swift run`, where merely asking for it would crash.
     static var center: UNUserNotificationCenter? { Bundle.main.bundleIdentifier == nil ? nil : .current() }

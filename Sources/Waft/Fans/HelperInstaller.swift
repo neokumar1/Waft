@@ -11,7 +11,7 @@ import WaftCore
 /// daemon only accepts connections from this exact build, identified by code hash.
 @MainActor @Observable
 final class HelperInstaller {
-    enum State: Sendable { case unknown, missing, outdated, installed }
+    enum State: String, Codable, Sendable { case unknown, missing, outdated, installed }
 
     struct Failure: Equatable {
         var message: String

@@ -8,17 +8,17 @@ struct MenuBarTests {
     }
 
     @Test func widthNeverChanges() {
-        let widths = [pair("45°", "Off", "Off"), pair("121°", "1,500", "1,500"), pair("212°", "5,350", "5,780"), pair("–", "Off", "9,990")].map(\.width)
+        let widths = [pair("45°", "Off", "Off"), pair("121°", "1,500 rpm", "1,500 rpm"), pair("212°", "5,350 rpm", "5,780 rpm"), pair("–", "Off", "9,990 rpm")].map(\.width)
         #expect(Set(widths).count == 1)
         #expect(MenuBarReading(temperature: "9°").width == MenuBarReading(temperature: "121°").width)
-        #expect(MenuBarReading(fans: [.init(name: "", speed: "Off")]).width == MenuBarReading(fans: [.init(name: "", speed: "4,900")]).width)
+        #expect(MenuBarReading(fans: [.init(name: "", speed: "Off")]).width == MenuBarReading(fans: [.init(name: "", speed: "4,900 rpm")]).width)
     }
 
     @Test func pictureFollowsTheMenuBarColour() {
-        let image = pair("121°", "5,350", "5,780").image
+        let image = pair("121°", "5,350 rpm", "5,780 rpm").image
         #expect(image.isTemplate)
         #expect(image.size.height <= 22)
-        #expect(image.size.width < 80)
+        #expect(image.size.width < 100)
     }
 
     @Test func speedsAreShort() {
