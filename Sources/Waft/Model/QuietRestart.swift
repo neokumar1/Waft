@@ -5,7 +5,8 @@ import WaftCore
 ///
 /// Apple's 3D engine keeps about 300 MB until its app quits, which is a lot for a menu bar item.
 /// So a minute after the last window closes, Waft opens a fresh copy of itself and hands over what it
-/// knows. The fresh copy then asks this one to quit, as whichever was opened last always does.
+/// knows. The fresh copy takes hold of the fans, if Waft was running them, and only then asks this one to
+/// quit. The helper keeps the fans as they are for as long as one of the two is there, so nobody hears it.
 struct QuietRestart {
     static let wait = Duration.seconds(60)
 
@@ -37,6 +38,16 @@ struct Handover: Codable, Equatable {
     var events: [EventLog.Entry]
     /// A newer version of Waft, if one was found.
     var newer: String?
+    /// Missing from versions that only handed over while macOS had the fans.
+    var fans: Fans?
+
+    struct Fans: Codable, Equatable {
+        var mode: FanMode
+        /// Manual speed per fan, from 0 to 1.
+        var levels: [Double]
+        /// Where Smart has them right now, from 0 to 1.
+        var smart: Double?
+    }
 
     private static let flag = "--continued"
     @MainActor static let isExpected = CommandLine.arguments.contains(flag)
@@ -57,14 +68,20 @@ struct Handover: Codable, Equatable {
     }
 
     /// Opens the fresh copy in the background. This one keeps running until it's asked to quit.
-    @MainActor func start() async {
-        guard save() else { return }
+    /// Returns whether there is one.
+    @MainActor func start() async -> Bool {
+        guard save() else { return false }
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.createsNewApplicationInstance = true
         configuration.activates = false
         configuration.addsToRecentItems = false
         configuration.arguments = [Self.flag]
-        do { _ = try await NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration) }
-        catch { try? FileManager.default.removeItem(at: Self.file) }
+        do {
+            _ = try await NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration)
+            return true
+        } catch {
+            try? FileManager.default.removeItem(at: Self.file)
+            return false
+        }
     }
 }

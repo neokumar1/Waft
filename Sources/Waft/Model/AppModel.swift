@@ -43,7 +43,10 @@ struct ReportRequest: Equatable {
 /// The app's state: readings coming in, fan requests going out.
 @MainActor @Observable
 final class AppModel {
-    static let interval: Duration = .seconds(2)
+    /// The time between two readings, and the longer one while nobody is looking and macOS has the fans.
+    static let interval: Duration = .seconds(2), idleInterval: Duration = .seconds(5)
+    /// How often to read what only the window and the menu show, while neither is open.
+    private static let fullInterval: Duration = .seconds(30)
 
     let preferences: Preferences
     let helper: HelperInstaller
@@ -104,6 +107,9 @@ final class AppModel {
     @ObservationIgnored private var smoother = FanSmoother()
     @ObservationIgnored private var modeAfterPrompt: FanMode?
     @ObservationIgnored private var loop: Task<Void, Never>?
+    /// The wait for the next reading.
+    @ObservationIgnored private var nap: Task<Void, Never>?
+    @ObservationIgnored private var lastFullReading: ContinuousClock.Instant?
     @ObservationIgnored private let requests = LatestOnly()
     private var windDown: (plan: WindDown, since: ContinuousClock.Instant)?
     @ObservationIgnored private var follower: Task<Void, Never>?
@@ -119,6 +125,10 @@ final class AppModel {
     /// How many of Waft's own windows are open.
     @ObservationIgnored private var viewers = 0
     @ObservationIgnored private var restart = QuietRestart()
+    /// How the copy of Waft before this one was running the fans.
+    @ObservationIgnored private var inherited: Handover.Fans?
+    /// Whether a fresh copy is carrying on from here.
+    @ObservationIgnored private var hasSuccessor = false
     @ObservationIgnored private var activity: (any NSObjectProtocol)?
     @ObservationIgnored private var lastTick = ContinuousClock.now
     @ObservationIgnored private var coolSince: ContinuousClock.Instant?
@@ -154,6 +164,9 @@ final class AppModel {
     func start(opensWindow: Bool = true) {
         guard loop == nil else { return }
         if Handover.isExpected, let handover = Handover.take() { resume(handover) } else { events.note(.opened) }
+        // Waft in the menu bar twice looks odd, so the other one only stays if it has the fans.
+        let hasPredecessor = Handover.isExpected, isHolding = ![nil, .system].contains(inherited?.mode)
+        if hasPredecessor, !isHolding { AppDelegate.quitOthers() }
         if opensWindow { poster = Poster(file: Poster.file(isDark: NSApp.effectiveAppearance.isDark)) }
         if let mac = poster?.scene.mac { show(mac) }
         Task { await checkForUpdatesDaily() }
@@ -167,19 +180,27 @@ final class AppModel {
             if mac.fanCount > 0 { events.note(.helper(helper.state)) }
             // It may be busy with the fans for half a minute, and nothing here needs its answer.
             if viewers > 0, helper.state == .installed { Task { await client.wake() } }
-            if preferences.smartWasOn, mac.fanCount > 0, helper.state == .installed, !needsNotice {
-                mode = .smart
-                events.note(.chose(.smart))
+            if mac.fanCount > 0, helper.state == .installed, !needsNotice {
+                if let inherited {
+                    mode = inherited.mode
+                    manualLevels = inherited.levels
+                    smoother = FanSmoother(level: inherited.smart)
+                } else if preferences.smartWasOn {
+                    mode = .smart
+                    events.note(.chose(.smart))
+                }
             }
             if let shown = FanMode.allCases.first(where: { DebugState.shows($0.rawValue) }) { mode = shown }
             if DebugState.shows("prompt") { isShowingFanPrompt = true }
             if DebugState.shows("crashed") { invitation = .crashed }
             if DebugState.shows("works") { invitation = .macWorks; askForReport(.macWorks) }
             if DebugState.shows("problem") { problem = .refused }
+            await tick()
+            if hasPredecessor, isHolding { AppDelegate.quitOthers() }
             while !Task.isCancelled {
+                await pause()
                 await tick()
                 await restartIfQuiet()
-                try? await Task.sleep(for: Self.interval, tolerance: .milliseconds(400))
             }
         }
     }
@@ -218,17 +239,31 @@ final class AppModel {
             fans: fans, watts: watts)
     }
 
-    /// One round of readings.
+    /// Whether Waft can take it easy: nobody is looking, and nothing depends on the next reading.
+    var isIdle: Bool { viewers == 0 && mode == .system && control == .system && !preferences.alertEnabled }
+
+    /// Until the next reading is due, or someone opens a window.
+    private func pause() async {
+        let sleep = Task { [isIdle] in
+            _ = try? await Task.sleep(for: isIdle ? Self.idleInterval : Self.interval, tolerance: isIdle ? .seconds(1) : .milliseconds(400))
+        }
+        nap = sleep
+        await withTaskCancellationHandler { await sleep.value } onCancel: { sleep.cancel() }
+    }
+
+    /// One round of readings. While nobody is looking, mostly of what the menu bar, the fans and the alert need.
     func tick() async {
-        let snapshot = await reader.read(watchedSensors.map(\.key))
-        temperatures = snapshot.temperatures
+        let now = ContinuousClock.now, isFull = viewers > 0 || lastFullReading.map { now - $0 >= Self.fullInterval } ?? true
+        if isFull { lastFullReading = now }
+        let wanted = watchedSensors.filter { isFull || $0.group == .cpu || $0.group == .gpu }.map(\.key)
+        let snapshot = await reader.read(wanted)
+        temperatures = isFull ? snapshot.temperatures : temperatures.filter { !wanted.contains($0.key) }.merging(snapshot.temperatures) { $1 }
         let found = Set(snapshot.temperatures.keys)
         if !found.isSubset(of: awake) { awake.formUnion(found) }
         update(DebugState.shown(snapshot.fans))
         watts = snapshot.watts
         for (key, value) in snapshot.temperatures where value > highs[key] ?? 0 { highs[key] = value }
         history.append(Sample(date: .now, cpu: hottest(.cpu), gpu: hottest(.gpu), fanRPM: fans.map(\.rpm), watts: watts))
-        isOnBattery = Self.readIsOnBattery()
         if manualLevels.count != fans.count { manualLevels = fans.map(\.level) }
         updateMenuBar()
         alerts.update(temperature: hottestCore, preferences: preferences)
@@ -347,6 +382,7 @@ final class AppModel {
     /// Waft's window or menu opened, so a click may be coming.
     func viewerAppeared() {
         viewers += 1
+        nap?.cancel()
         details.start()
         guard helper.state == .installed, !DebugState.isOn else { return }
         Task { await client.wake() }
@@ -429,6 +465,9 @@ final class AppModel {
     func shutDown() async {
         loop?.cancel()
         follower?.cancel()
+        // The fresh copy has the fans by now. If something went wrong with it, this was the last connection,
+        // and then the helper gives them back to macOS.
+        guard !hasSuccessor else { return await client.disconnect() }
         let limit = Task {
             try await Task.sleep(for: .seconds(2))
             await client.disconnect()
@@ -454,7 +493,8 @@ final class AppModel {
         case .max: return fans.map { _ in 1 }
         case .manual: return manualLevels
         case .smart:
-            if preferences.systemOnBattery, isOnBattery { return nil }
+            isOnBattery = preferences.systemOnBattery && Self.readIsOnBattery()
+            if isOnBattery { return nil }
             guard let hottestCore else { return nil }
             let now = ContinuousClock.now
             let elapsed = Double((now - lastTick).components.seconds) + Double((now - lastTick).components.attoseconds) / 1e18
@@ -554,14 +594,14 @@ final class AppModel {
 
     /// Whether nobody would notice if a fresh copy of Waft took over now.
     var isQuiet: Bool {
-        // With a new helper, Smart waits to be chosen again. A fresh copy would start it by itself.
-        preferences.staysInMenuBar && mode == .system && !preferences.smartWasOn && control == .system && !isTakingOver && !isWindingDown && !requests.isRunning
-            && viewers == 0 && !isShowingFanPrompt && !isWelcoming && !helper.isWorking && problem == nil && invitation == nil && !alerts.isWatching
+        // The fans have to be where they should be: with macOS, or held steady by Waft.
+        let isSteady = control == .system ? mode == .system || mode == .smart && (isResting || isOnBattery) : control == .waft && mode != .system
+        return preferences.staysInMenuBar && isSteady && pursuing == nil && !isTakingOver && !isWindingDown && !requests.isRunning && viewers == 0 && !isShowingFanPrompt && !isWelcoming && !helper.isWorking && problem == nil && invitation == nil && !alerts.isWatching
     }
 
     var handover: Handover {
         Handover(samples: history.samples, highs: Dictionary(uniqueKeysWithValues: highs.map { ($0.key.raw, $0.value) }),
-                 events: events.entries, newer: updates.newer?.description)
+                 events: events.entries, newer: updates.newer?.description, fans: .init(mode: mode, levels: manualLevels, smart: smoother.level))
     }
 
     func resume(_ handover: Handover) {
@@ -570,13 +610,17 @@ final class AppModel {
         awake = Set(highs.keys)
         events.resume(handover.events)
         updates.resume(handover.newer)
+        inherited = handover.fans
     }
 
     private func restartIfQuiet() async {
         guard !DebugState.isOn, !InstallerCleanup.isRunningFromInstaller, restart.isDue(isQuiet: isQuiet && !AppDelegate.hasWindows, after: DebugState.shows("soon") ? .seconds(5) : QuietRestart.wait) else { return }
         restart.tried()
-        await handover.start()
+        if await handover.start() { succeeded() }
     }
+
+    /// A fresh copy is carrying on, so this one leaves the fans to it.
+    func succeeded() { hasSuccessor = true }
 
     // MARK: - First steps
 

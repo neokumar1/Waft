@@ -29,7 +29,12 @@ private actor PretendMac: HardwareReader, FanHelper {
 
     func identify() -> (mac: MacIdentity, sensors: [Sensor]) { (Self.mac, SensorCatalog.named(chip: "M4")) }
     func readFans() -> [Fan] { fans.dropLast(missing) }
-    func read(_ keys: [FourCC]) -> Snapshot { Snapshot(temperatures: Dictionary(uniqueKeysWithValues: keys.prefix(8).map { ($0, 60) }), fans: readFans()) }
+    /// How many sensors each reading asked for.
+    private(set) var asked: [Int] = []
+    func read(_ keys: [FourCC]) -> Snapshot {
+        asked.append(keys.count)
+        return Snapshot(temperatures: Dictionary(uniqueKeysWithValues: keys.prefix(8).map { ($0, 60) }), fans: readFans())
+    }
 
     func setSpeeds(_ rpm: [Double]) async -> FanControlState? {
         log.append("set \(rpm.map { String(Int($0)) }.joined(separator: " "))")
@@ -109,30 +114,93 @@ private actor PretendMac: HardwareReader, FanHelper {
         await until({ model.invitation == .macWorks }, "nobody was asked how it went")
     }
 
-    /// A fresh copy of Waft would give the fans back for a moment, so it mustn't come while Waft has them.
-    @Test func waftNeverRestartsWhileItIsNeeded() async {
+    /// A fresh copy of Waft may come while the fans are steady, whoever has them, but not while anything is going on.
+    @Test func waftOnlyRestartsWhileNothingHappens() async {
         model.preferences.isWelcomed = true
         model.finishWelcome()
         #expect(model.isQuiet)
         for mode in [FanMode.smart, .manual, .max] {
             model.select(mode)
-            #expect(!model.isQuiet, "\(mode)")
+            #expect(!model.isQuiet, "\(mode) has only just been chosen")
+            await until({ model.control == .waft && model.pursuing == nil }, "\(mode) never settled")
+            model.dismissInvitation()
+            await until({ model.isQuiet }, "\(mode) holds the fans steady")
         }
-        await until { model.control == .waft }
         model.select(.system)
         #expect(!model.isQuiet, "the fans are still winding down")
         await until({ model.control == .system && !model.isWindingDown && !model.isTakingOver }, "the fans never went back", limit: .seconds(20))
-        model.dismissInvitation()
         await until { model.isQuiet }
         model.viewerAppeared()
         #expect(!model.isQuiet)
         model.viewerDisappeared()
         #expect(model.isQuiet)
-        model.preferences.smartWasOn = true
-        #expect(!model.isQuiet, "a fresh copy would start Smart by itself")
-        model.preferences.smartWasOn = false
         model.preferences.staysInMenuBar = false
         #expect(!model.isQuiet)
+    }
+
+    /// The helper gives the fans back when nobody holds them, or when it's told to. Neither may happen in between.
+    @Test(arguments: [FanMode.smart, .manual, .max]) func theFansNeverNoticeAFreshCopy(_ mode: FanMode) async throws {
+        model.linkFans(false)
+        model.select(mode)
+        await until { model.control == .waft }
+        if mode == .manual { model.setManualLevel(0.5, fan: 1) }
+        await until {
+            let log = await device.log
+            return mode == .manual ? log.contains("set 1500 3600") : log.contains { $0.hasPrefix("set") }
+        }
+        await until { model.pursuing == nil }
+        let speeds = await device.fans, before = await device.log.count
+        // Written down and read again, as it is between two copies.
+        let handover = try JSONDecoder().decode(Handover.self, from: JSONEncoder().encode(model.handover))
+        let next = AppModel(preferences: model.preferences, sensors: model.sensors, reader: device, client: device, helper: HelperInstaller(state: .installed))
+        next.resume(handover)
+        next.start(opensWindow: false)
+        await until({ next.control == .waft }, "the fresh copy never took hold")
+        #expect(next.mode == mode && next.manualLevels == model.manualLevels)
+        model.succeeded()
+        await model.shutDown()
+        let log = await device.log.dropFirst(before)
+        #expect(!log.contains("release") && log.contains("disconnect") && log.contains { $0.hasPrefix("set") }, "\(log)")
+        for (old, new) in zip(speeds, await device.fans) { #expect(abs(old.rpm - new.rpm) < 60, "a fan went from \(old.rpm) to \(new.rpm)") }
+        // Without a fresh copy, quitting gives them back.
+        await next.shutDown()
+        #expect(await device.log.contains("release"))
+    }
+
+    /// With a new helper, Smart waits to be chosen again, and what was chosen last is what counts.
+    @Test func aFreshCopyDoesNotStartSmartByItself() async {
+        model.preferences.smartWasOn = true
+        let next = AppModel(preferences: model.preferences, sensors: model.sensors, reader: device, client: device, helper: HelperInstaller(state: .installed))
+        next.resume(model.handover)
+        next.start(opensWindow: false)
+        await until { next.isReady }
+        #expect(next.mode == .system)
+        await next.shutDown()
+    }
+
+    @Test func waftReadsLessWhileNobodyIsLooking() async {
+        let all = await device.asked.last ?? 0, some = model.sensors.count { $0.group == .cpu || $0.group == .gpu }
+        #expect(all == model.sensors.count && some < all && model.isIdle, "the first reading is a full one")
+        let temperatures = model.temperatures
+        await model.tick()
+        #expect(await device.asked.last == some && model.temperatures.keys == temperatures.keys, "what isn't read again is kept")
+        // The menu and the window show everything, and at once.
+        model.start(opensWindow: false)
+        await until { model.isReady }
+        let before = await device.asked.count
+        try? await Task.sleep(for: .milliseconds(200))
+        model.viewerAppeared()
+        #expect(!model.isIdle)
+        await until({ await device.asked.dropFirst(before).contains(all) }, "it waited for the next reading", limit: .seconds(1))
+        model.viewerDisappeared()
+        #expect(model.isIdle)
+        // An alert mustn't come late, and the helper has to hear from Waft every few seconds.
+        model.preferences.alertEnabled = true
+        #expect(!model.isIdle)
+        model.preferences.alertEnabled = false
+        model.select(.max)
+        #expect(!model.isIdle)
+        await model.shutDown()
     }
 
     /// While the alert is watching, Waft doesn't give its memory back.

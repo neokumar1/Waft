@@ -29,12 +29,16 @@ final class HelperInstaller {
     private(set) var isWorking = false
     private(set) var failure: Failure?
 
-    init(state: State = .unknown) { self.state = state }
+    /// Tests say how it is, instead of looking at the Mac they run on.
+    private let isPretend: Bool
+
+    init(state: State? = nil) { (self.state, isPretend) = (state ?? .unknown, state != nil) }
 
     private static let helperPath = "Contents/Library/Helpers/WaftHelper"
     private var bundledHelper: URL { Bundle.main.bundleURL.appending(path: Self.helperPath) }
 
     func refresh() async {
+        guard !isPretend else { return }
         let bundled = bundledHelper
         // Pictures of the welcome show it as it is on a new Mac.
         state = DebugState.shows("welcome") ? .missing : await Task.detached { Self.check(bundled: bundled) }.value

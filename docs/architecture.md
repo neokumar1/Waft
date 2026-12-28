@@ -69,6 +69,7 @@ The insides of the MacBook Pros were measured on Apple's own films of them, on t
 - **RealityKit draws into a plain Metal view** through `RealityRenderer`, so the app and `make renders` share the same code.
 - **All the air is one mesh.** RealityKit does some bookkeeping for each mesh that changes, and that cost far more than working out the air.
 - **One spring moves the camera**, from wherever it is and at the speed it has, so you can change your mind halfway. The sidebar uses the same spring and moves with it.
+- **It reads less while nobody is looking.** With no window or menu open, no alert set and macOS in charge of the fans, Waft reads the chip, the fans and the power every five seconds instead of two, and everything else every half a minute. Opening the menu reads all of it at once.
 - **It draws only as often as something moves**: not at all when nothing does or when other windows cover it, and at a low rate for a slow fan.
 - **Large windows are drawn a little smaller and enlarged.** RealityKit takes memory for drawing in blocks of 132 MB, and a full screen would need four of them. `Enlarger` keeps it to two, or one on a Mac with 8 GB and while memory is short.
 - **It gets by with less when it has to.** In Low Power Mode, and when the Mac is so hot that macOS slows it down, Waft draws half as many frames. `LightMode` decides, so there's no setting for it.
@@ -78,13 +79,15 @@ Measured on a 16-inch MacBook Pro with M1 Max:
 
 | | Memory | One CPU core |
 |---|---|---|
-| Only the menu bar item | 22 MB | 1% |
+| Only the menu bar item | 21 MB | 0.3% |
 | Window open | 380 to 410 MB | 5 to 6% |
 | Window covered by others | 360 MB | 2% |
 | Window as large as the screen | 640 MB | 5% |
 | Inside the open case, fans at full speed | 375 MB | 17% |
 
-About 200 MB of that is RealityKit itself: a scene with nothing but a grey box needs as much. It keeps most of it until Waft quits, even after the window closes. So a minute later Waft opens a fresh copy of itself and hands over the last hour, the highest temperatures and the events for a report, in a file only you can read. The fresh copy reads that file, deletes it and asks the old one to quit. This happens only while **Keep Waft in the menu bar** is on, macOS has the fans, and no window, menu or question is open (`QuietRestart`, `AppModel.isQuiet`). If the fresh copy doesn't start, the old one stays.
+About 200 MB of that is RealityKit itself: a scene with nothing but a grey box needs as much. It keeps most of it until Waft quits, even after the window closes. So a minute later Waft opens a fresh copy of itself and hands over the last hour, the highest temperatures and the events for a report, in a file only you can read. The fresh copy reads that file, deletes it and asks the old one to quit. This happens only while **Keep Waft in the menu bar** is on, no window, menu or question is open, and the fans are steady (`QuietRestart`, `AppModel.isQuiet`).
+
+If Waft is running the fans, the order matters. The file also says how fast they turn. The fresh copy asks the helper for the same speeds first, and only then asks the old one to quit, which hangs up without giving the fans back. The helper returns them to macOS when its last connection ends, so if anything goes wrong in between, that's where they go. If the fresh copy doesn't start, the old one stays.
 
 ## The installer
 
