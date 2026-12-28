@@ -42,10 +42,15 @@ struct MainView: View {
         }
         .overlay(alignment: .bottom) {
             VStack(spacing: 12) {
-                InvitationBar()
-                if model.hasFans, model.isReady { FanBar().transition(.opacity) }
+                if model.isWelcoming {
+                    if model.mac != nil { WelcomeCard(stage: stage).transition(.inTurn) }
+                } else {
+                    InvitationBar()
+                    if model.hasFans, model.isReady { FanBar().transition(.inTurn) }
+                }
             }
             .animation(.smooth(duration: 0.3), value: model.invitation)
+            .motion(.smooth(duration: 0.35), value: model.isWelcoming)
             .animation(.easeOut(duration: 0.2), value: model.isReady)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barHeight = $0 > 0 ? $0 + 24 : 0 }
             .padding(.bottom, 24)
@@ -101,12 +106,14 @@ struct MainView: View {
         .onAppear {
             Opening.mark("window")
             stage.prepare(with: model.takePoster())
-            stage.isAsOpened = { model.mode == (model.preferences.smartWasOn ? .smart : .system) && model.invitation == nil }
+            stage.isAsOpened = { model.mode == (model.preferences.smartWasOn ? .smart : .system) && model.invitation == nil && !model.isWelcoming }
             model.viewerAppeared()
         }
         .onDisappear {
             model.viewerDisappeared()
             stage.unload()
+            // Closing the window is one way to be done with the first steps, or with an update.
+            model.finishWelcome()
         }
     }
 }

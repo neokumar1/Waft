@@ -36,7 +36,8 @@ final class HelperInstaller {
 
     func refresh() async {
         let bundled = bundledHelper
-        state = await Task.detached { Self.check(bundled: bundled) }.value
+        // Pictures of the welcome show it as it is on a new Mac.
+        state = DebugState.shows("welcome") ? .missing : await Task.detached { Self.check(bundled: bundled) }.value
     }
 
     private nonisolated static func check(bundled: URL) -> State {
@@ -53,7 +54,7 @@ final class HelperInstaller {
     func install() async {
         await perform {
             // The script checks again, but this way nobody types a password for nothing.
-            guard let requirement = Self.clientRequirement(), Self.isIntact(requirement: requirement) else {
+            guard let requirement = Self.clientRequirement(), Self.isIntact(Bundle.main.bundleURL, requirement: requirement) else {
                 return Failure(message: "This copy of Waft is incomplete, or was replaced while it was open. Quit Waft and open it again. If that doesn’t help, download it again.", code: Self.incompleteCopy)
             }
             return Self.runAsAdministrator(
@@ -104,12 +105,12 @@ final class HelperInstaller {
         return text
     }
 
-    /// Whether the files on disk, helper included, are still the ones this running app was signed with.
-    private nonisolated static func isIntact(requirement text: String) -> Bool {
+    /// Whether a copy of Waft on disk, helper included, is the build that's described.
+    nonisolated static func isIntact(_ app: URL, requirement text: String) -> Bool {
         var code: SecStaticCode?
         var requirement: SecRequirement?
         let flags = SecCSFlags(rawValue: kSecCSStrictValidate | kSecCSCheckNestedCode | kSecCSCheckAllArchitectures)
-        guard SecStaticCodeCreateWithPath(Bundle.main.bundleURL as CFURL, [], &code) == errSecSuccess, let code,
+        guard SecStaticCodeCreateWithPath(app as CFURL, [], &code) == errSecSuccess, let code,
               SecRequirementCreateWithString(text as CFString, [], &requirement) == errSecSuccess
         else { return false }
         return SecStaticCodeCheckValidity(code, flags, requirement) == errSecSuccess

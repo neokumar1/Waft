@@ -87,6 +87,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         TemperatureAlert.center?.delegate = self
     }
 
+    /// The one that was opened last takes over. Waft in its installer and Waft in Applications
+    /// would otherwise both sit in the menu bar and argue about the fans.
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        guard !DebugState.isOn, let id = Bundle.main.bundleIdentifier else { return }
+        for other in NSRunningApplication.runningApplications(withBundleIdentifier: id) where other != .current { other.terminate() }
+    }
+
     /// Without this, macOS keeps quiet about a hot Mac while Waft is in front.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
         [.banner, .list, .sound]
@@ -117,6 +124,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 struct WaftCommands: Commands {
     let model: AppModel
     @Environment(\.openSettings) private var openSettings
+    @Environment(\.openWindow) private var openWindow
     @Environment(\.openURL) private var openURL
 
     var body: some Commands {
@@ -146,6 +154,10 @@ struct WaftCommands: Commands {
         }
         // Everything is explained where it's used, so there's no separate help book.
         CommandGroup(replacing: .help) {
+            Button("Welcome to Waft") {
+                model.welcome()
+                openWindow(id: "main")
+            }
             ReportButton().environment(model)
             Button("Waft on GitHub") { openURL(Project.page) }
         }

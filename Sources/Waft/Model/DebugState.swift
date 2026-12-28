@@ -18,7 +18,7 @@ import WaftStage
 /// small (the smallest window), large (as big as a 16-inch screen), behind (keeps out of your way, under other windows), covered (draws only while it can be seen),
 /// saving (as in Low Power Mode on a Mac with 8 GB),
 /// still (as with Reduce Motion on), switch (changes the fan mode over and over, sometimes in mid-animation),
-/// closes (shuts the window after six seconds) and tour (plays the scene in the README, over and over).
+/// welcome (the first steps; step2, step3 or installer picks one), closes (shuts the window after six seconds) and tour (plays the scene in the README, over and over).
 @MainActor enum DebugState {
     #if DEBUG
     private static let words = Set((ProcessInfo.processInfo.environment["WAFT_SHOW"] ?? "").split(separator: ",").map(String.init))

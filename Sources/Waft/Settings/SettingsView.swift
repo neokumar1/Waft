@@ -5,20 +5,13 @@ import WaftCore
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openURL) private var openURL
-    @State private var login = SMAppService.mainApp.status
-    @State private var loginFailed = false
     @State private var notificationsBlocked = false
 
     var body: some View {
         @Bindable var preferences = model.preferences
         Form {
             Section {
-                Toggle("Open at login", isOn: Binding(get: { login == .enabled || login == .requiresApproval }, set: { setLogin($0) }))
-                if login == .requiresApproval {
-                    LabeledContent { Button("Open System Settings…") { SMAppService.openSystemSettingsLoginItems() } } label: { note("Turn on Waft under Login Items first.") }
-                } else if loginFailed {
-                    note("macOS didn’t allow this. Move Waft to the Applications folder and try again.")
-                }
+                LoginToggle()
                 Picker("Appearance", selection: $preferences.appearance) {
                     ForEach(Appearance.allCases) { Text($0.title).tag($0) }
                 }
@@ -88,7 +81,6 @@ struct SettingsView: View {
         .task { await checkNotifications() }
         // Someone may just have changed something in System Settings.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            login = SMAppService.mainApp.status
             Task { await checkNotifications() }
         }
     }
@@ -112,16 +104,6 @@ struct SettingsView: View {
         }
     }
 
-    private func setLogin(_ isOn: Bool) {
-        do {
-            if isOn { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
-            loginFailed = false
-        } catch {
-            loginFailed = true
-        }
-        login = SMAppService.mainApp.status
-    }
-
     /// Asks the first time. After that, macOS answers by itself.
     private func checkNotifications() async {
         let isWanted = model.preferences.alertEnabled
@@ -129,4 +111,34 @@ struct SettingsView: View {
     }
 
     private static let notificationSettings = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")!
+}
+
+struct LoginToggle: View {
+    @State private var login = SMAppService.mainApp.status
+    @State private var hasFailed = false
+
+    var body: some View {
+        Toggle("Open at login", isOn: Binding(get: { login == .enabled || login == .requiresApproval }, set: { set($0) }))
+            // Someone may just have changed it in System Settings.
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in login = SMAppService.mainApp.status }
+        if login == .requiresApproval {
+            LabeledContent {
+                Button("Open System Settings…") { SMAppService.openSystemSettingsLoginItems() }
+            } label: {
+                Text("Turn on Waft under Login Items first.").foregroundStyle(.secondary)
+            }
+        } else if hasFailed {
+            Text("macOS didn’t allow this. Move Waft to the Applications folder and try again.").foregroundStyle(.secondary)
+        }
+    }
+
+    private func set(_ isOn: Bool) {
+        do {
+            if isOn { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+            hasFailed = false
+        } catch {
+            hasFailed = true
+        }
+        login = SMAppService.mainApp.status
+    }
 }

@@ -90,6 +90,8 @@ final class AppModel {
     private(set) var invitation: Invitation?
     private(set) var reportRequest = ReportRequest()
     var isShowingFanPrompt = false
+    /// Whether the first steps are showing, in the place of the fan control.
+    private(set) var isWelcoming: Bool
     /// Manual speed per fan, from 0 (slowest) to 1 (fastest).
     private(set) var manualLevels: [Double] = []
 
@@ -127,6 +129,7 @@ final class AppModel {
         self.body = body
         self.sensors = sensors
         isReady = mac != nil
+        isWelcoming = DebugState.isOn ? DebugState.shows("welcome") : !preferences.isWelcomed
     }
 
     var hasFans: Bool { (mac?.fanCount ?? 0) > 0 }
@@ -533,6 +536,18 @@ final class AppModel {
         windDown = nil
         problem = reason
         await hangUpIfUnwatched()
+    }
+
+    // MARK: - First steps
+
+    func welcome() { isWelcoming = true }
+
+    /// Done, skipped, or the window was closed.
+    func finishWelcome() {
+        isWelcoming = false
+        // The copy that's in Applications will be the first to be really used.
+        if !InstallerCleanup.isRunningFromInstaller { preferences.isWelcomed = true }
+        Task { await InstallerCleanup.offer(preferences) }
     }
 
     // MARK: - Reports and updates

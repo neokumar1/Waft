@@ -1,0 +1,77 @@
+import AppKit
+
+/// Offers to throw away the disk image Waft came in, once Waft is in the Applications folder.
+///
+/// macOS can't run anything when an installer's window closes, so Waft asks when its own window
+/// closes, or when the welcome is done. Once for each version, and only about an image that's
+/// open and holds this very copy of Waft.
+enum InstallerCleanup {
+    struct Installer: Equatable, Sendable {
+        /// The file someone downloaded.
+        var image: URL
+        /// Where macOS shows what's in it.
+        var disk: URL
+    }
+
+    /// Whether this copy is still in its installer. macOS may run it from a hidden place then.
+    @MainActor static let isRunningFromInstaller = DebugState.shows("installer") || isInstaller(Bundle.main.bundleURL)
+
+    static func isInstaller(_ app: URL) -> Bool { app.path.hasPrefix("/Volumes/") || app.path.contains("/AppTranslocation/") }
+
+    static func isInstalled(_ app: URL, home: URL = .homeDirectory) -> Bool {
+        ["/Applications/", home.appending(path: "Applications").path + "/"].contains { app.path.hasPrefix($0) }
+    }
+
+    @MainActor static func offer(_ preferences: Preferences) async {
+        guard !DebugState.isOn, preferences.cleanedUpAfter != Project.version, isInstalled(Bundle.main.bundleURL) else { return }
+        preferences.cleanedUpAfter = Project.version
+        guard let installer = await find(), ask(about: installer), await !remove(installer) else { return }
+        // Then at least show where it is.
+        NSWorkspace.shared.activateFileViewerSelecting([installer.image])
+    }
+
+    @MainActor private static func ask(about installer: Installer) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = "Move the Waft installer to the Trash?"
+        alert.informativeText = "Waft is in your Applications folder now, so you don’t need “\(installer.image.lastPathComponent)” anymore."
+        alert.addButton(withTitle: "Move to Trash")
+        alert.addButton(withTitle: "Keep")
+        NSApp.activate()
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    @concurrent private static func find() async -> Installer? {
+        let list = Process(), output = Pipe()
+        list.executableURL = URL(filePath: "/usr/bin/hdiutil")
+        list.arguments = ["info", "-plist"]
+        list.standardOutput = output
+        list.standardError = FileHandle.nullDevice
+        guard (try? list.run()) != nil, let found = try? output.fileHandleForReading.readToEnd() else { return nil }
+        list.waitUntilExit()
+        guard let requirement = HelperInstaller.clientRequirement() else { return nil }
+        return installers(in: found).first { HelperInstaller.isIntact($0.disk.appending(path: "Waft.app"), requirement: requirement) }
+    }
+
+    /// The open disk images in what `hdiutil info -plist` says.
+    static func installers(in list: Data) -> [Installer] {
+        let list = try? PropertyListSerialization.propertyList(from: list, format: nil) as? [String: Any]
+        return (list?["images"] as? [[String: Any]] ?? []).compactMap { image in
+            let disks = image["system-entities"] as? [[String: Any]] ?? []
+            guard let path = image["image-path"] as? String, path.hasPrefix("/"), path.lowercased().hasSuffix(".dmg"),
+                  let disk = disks.lazy.compactMap({ $0["mount-point"] as? String }).first else { return nil }
+            return Installer(image: URL(filePath: path), disk: URL(filePath: disk))
+        }
+    }
+
+    /// Closes the image and puts it in the Trash, from where it can be put back.
+    /// - Returns: False if macOS or the person didn't allow it.
+    @concurrent static func remove(_ installer: Installer) async -> Bool {
+        do {
+            try NSWorkspace.shared.unmountAndEjectDevice(at: installer.disk)
+            try FileManager.default.trashItem(at: installer.image, resultingItemURL: nil)
+            return true
+        } catch {
+            return false
+        }
+    }
+}

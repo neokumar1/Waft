@@ -120,6 +120,25 @@ private struct WithFans: HardwareReader {
         }
     }
 
+    @Test func theFirstStepsWorkWithVoiceOver() async throws {
+        let settings = try TemporarySettings(), model = await model(settings)
+        defer { settings.remove() }
+        #expect(model.isWelcoming)
+        try await show(WelcomeCard(stage: StageModel()).environment(model)) { window in
+            for (step, next) in [("Step 1 of 3", ["Continue"]), ("Step 2 of 3", ["Later", "Continue"]), ("Step 3 of 3", ["Done"])] {
+                let stops = stops(window)
+                #expect(stops.contains { $0.name == step }, "\(step) isn't announced")
+                for stop in stops where Self.controls.contains(stop.role) { #expect(!stop.name.isEmpty, "\(step): \(stop.role) \(stop.value) has no name") }
+                // Only the step that shows can be reached.
+                #expect(stops.contains { $0.name == "Look Inside" } == (step == "Step 1 of 3"))
+                perform("AXPress", on: try #require(stops.first { $0.role == "AXButton" && next.contains($0.name) }))
+                try await wait(.milliseconds(700))
+            }
+        }
+        #expect(!model.isWelcoming)
+        #expect(model.preferences.isWelcomed)
+    }
+
     @Test func theCurveCanBeChangedWithVoiceOver() async throws {
         let settings = try TemporarySettings(), model = await model(settings)
         defer { settings.remove() }
@@ -138,6 +157,7 @@ private struct WithFans: HardwareReader {
     @Test func theCaseOpensWithVoiceOver() async throws {
         let settings = try TemporarySettings(), model = await model(settings)
         defer { settings.remove() }
+        model.finishWelcome()
         try await show(MainView().environment(model), size: CGSize(width: 1080, height: 740)) { window in
             var button: Stop?
             // The 3D Mac takes a while to build when a slow machine runs every test at once.

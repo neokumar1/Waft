@@ -306,24 +306,9 @@ struct FanPrompt: View {
             Text(model.helper.state == .outdated ? "Update the fan helper" : "Allow Waft to change fan speeds?")
                 .font(.title3.weight(.semibold))
                 .accessibilityAddTraits(.isHeader)
-            Group {
-                if needsHelper {
-                    Text("""
-                    macOS only lets an administrator do this, so Waft installs a small helper. \
-                    It can set fan speeds and nothing else, and it gives the fans back to macOS whenever Waft quits.
-                    """)
-                }
-                if model.needsNotice, let mac = model.mac {
-                    Text("""
-                    Nobody has confirmed yet that this works on a \(mac.marketingName). \
-                    If the fans don’t do what you expect, choose System and macOS takes over again.
-                    """)
-                    .foregroundStyle(.primary)
-                }
-            }
-            .multilineTextAlignment(.center)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
+            FanPermission()
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
             HStack {
                 Button("Not Now", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
                 Button(needsHelper ? (model.helper.state == .outdated ? "Update Helper…" : "Install Helper…") : "Continue") { Task { await model.allowFanControl() } }
@@ -334,5 +319,26 @@ struct FanPrompt: View {
         }
         .padding(28)
         .frame(width: 380)
+    }
+}
+
+/// What someone should know before Waft touches the fans.
+struct FanPermission: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if model.helper.state != .installed {
+            Text("""
+            macOS only lets an administrator do this, so Waft installs a small helper. \
+            It can set fan speeds and nothing else, and it gives the fans back to macOS whenever Waft quits.
+            """)
+            .foregroundStyle(.secondary)
+        }
+        if model.needsNotice, let mac = model.mac {
+            Text("""
+            Nobody has confirmed yet that this works on a \(mac.marketingName). \
+            If the fans don’t do what you expect, choose System and macOS takes over again.
+            """)
+        }
     }
 }

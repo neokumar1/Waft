@@ -61,6 +61,10 @@ final class Preferences {
     /// Whether the main window has its sidebar open.
     var showsTemperatures: Bool { didSet { defaults.set(showsTemperatures, forKey: "showsTemperatures") } }
     var showsAllSensors: Bool { didSet { defaults.set(showsAllSensors, forKey: "showsAllSensors") } }
+    /// Whether the first steps have been shown.
+    var isWelcomed: Bool { didSet { defaults.set(isWelcomed, forKey: "isWelcomed") } }
+    /// The version of Waft whose installer has been dealt with.
+    @ObservationIgnored var cleanedUpAfter: String? { didSet { defaults.set(cleanedUpAfter, forKey: "cleanedUpAfter") } }
     var smartWasOn: Bool { didSet { defaults.set(smartWasOn, forKey: "smartWasOn") } }
     /// Off unless someone turns it on, because it's the only time Waft would use the internet by itself.
     var checksForUpdates: Bool { didSet { defaults.set(checksForUpdates, forKey: "checksForUpdates") } }
@@ -75,6 +79,10 @@ final class Preferences {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        // Someone who has already chosen something knows their way around.
+        let isInUse = ["acceptedModel", "menuBar", "smartWasOn", "showsTemperatures", "appearance", "curve"].contains { defaults.object(forKey: $0) != nil }
+        isWelcomed = defaults.object(forKey: "isWelcomed") as? Bool ?? isInUse
+        cleanedUpAfter = defaults.string(forKey: "cleanedUpAfter")
         defaults.register(defaults: [
             "usesFahrenheit": Locale.current.measurementSystem == .us,
             "alertTemperature": 95.0, "alertSeconds": 30, "fansLinked": true,
