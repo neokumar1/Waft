@@ -14,6 +14,7 @@ struct NotchedSlider: View {
     /// Half the slider's knob. The first and last stop sit this far in from the ends.
     private static let inset: CGFloat = 10
     @State private var isDragging = false
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         VStack(spacing: 2) {
@@ -22,12 +23,24 @@ struct NotchedSlider: View {
                 if !isEditing { commit() }
             }
             .labelsHidden()
+            .overlay { if contrast == .increased, !isDragging { knobEdge } }
             .accessibilityValue(spokenValue)
             .accessibilityAdjustableAction { step(up: $0 == .increment) }
             .onKeyPress(.leftArrow) { step(up: false); return .handled }
             .onKeyPress(.rightArrow) { step(up: true); return .handled }
             stops
         }
+    }
+
+    /// The knob is white with a faint shadow, which is hard to see on a light background.
+    private var knobEdge: some View {
+        GeometryReader { geometry in
+            Capsule().strokeBorder(.primary, lineWidth: 1)
+                .frame(width: Self.inset * 2, height: 16)
+                .position(x: Self.inset + (geometry.size.width - Self.inset * 2) * level, y: geometry.size.height / 2)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     private var stops: some View {
