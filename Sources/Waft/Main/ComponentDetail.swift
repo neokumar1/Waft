@@ -150,7 +150,7 @@ private struct DetailBar: View {
             }
             .clipShape(.capsule)
             .frame(height: 6)
-            .animation(.smooth(duration: 0.4), value: amount)
+            .motion(.smooth(duration: 0.4), value: amount)
             .accessibilityHidden(true)
     }
 }
@@ -195,7 +195,7 @@ private struct CoreBars: View {
                 .accessibilityValue((kind.cores.map(\.load).reduce(0, +) / Double(kind.cores.count)).formatted(.percent.precision(.fractionLength(0))))
             }
         }
-        .animation(.smooth(duration: 0.4), value: cores)
+        .motion(.smooth(duration: 0.4), value: cores)
     }
 }
 

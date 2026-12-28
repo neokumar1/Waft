@@ -8,8 +8,8 @@ struct FanBar: View {
     var body: some View {
         VStack(spacing: 14) {
             switch model.mode {
-            case .smart: CurveEditor()
-            case .manual: ManualSliders()
+            case .smart: CurveEditor().transition(.inTurn)
+            case .manual: ManualSliders().transition(.inTurn)
             case .system, .max: EmptyView()
             }
             FanModePicker()
@@ -18,7 +18,8 @@ struct FanBar: View {
         .padding(18)
         .frame(width: 400)
         .glassEffect(.regular, in: .rect(cornerRadius: 28))
-        .animation(.smooth(duration: 0.3), value: model.mode)
+        // Waits a moment for the old controls to fade. See inTurn.
+        .motion(.smooth(duration: 0.3).delay(0.07), value: model.mode)
     }
 
     private var status: some View {
@@ -27,7 +28,8 @@ struct FanBar: View {
             let isCrowded = model.fans.count > 2
             HStack(spacing: isCrowded ? 12 : 16) {
                 ForEach(model.fans) { fan in
-                    Label(isCrowded && fan.id != model.fans.last?.id ? FanNames.number(fan.rpm) : FanNames.speed(fan.rpm), systemImage: "fan")
+                    let speed = isCrowded && fan.id != model.fans.last?.id ? FanNames.number(fan.rpm) : FanNames.speed(fan.rpm)
+                    Label { Text(speed).rolling(fan.rpm, text: speed) } icon: { Image(systemName: "fan") }
                         .monospacedDigit()
                         .fixedSize()
                         .accessibilityLabel("\(FanNames.name(fan.id, of: model.fans.count)), \(FanNames.speed(fan.rpm))")
@@ -79,9 +81,15 @@ struct FanStatusText: View {
                 .foregroundStyle(isTrouble ? .primary : .secondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
+                // One sentence fades into the next.
+                .id(text)
+                .transition(.opacity)
             // Another app holding the fans is nothing Waft could fix.
             if isTrouble, model.problem != .otherApp { ReportButton().controlSize(.small) }
         }
+        .animation(.smooth(duration: 0.2), value: text)
+        // Moves with what's around it as one piece, also while one sentence fades into the next.
+        .geometryGroup()
     }
 
     private var isTrouble: Bool { model.problem != nil || model.helper.failure != nil }
@@ -151,6 +159,7 @@ struct ManualSliders: View {
 /// Temperature along the bottom, fan speed up the side. Drag the points.
 struct CurveEditor: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.isStill) private var isStill
     @State private var dragging: Int?
 
     var body: some View {
@@ -189,7 +198,7 @@ struct CurveEditor: View {
                 }
                 Spacer()
                 if preferences.curve != .standard {
-                    Button("Reset") { withAnimation(.smooth) { preferences.curve = .standard } }.controlSize(.small)
+                    Button("Reset") { withAnimation(isStill ? nil : .smooth(duration: 0.3)) { preferences.curve = .standard } }.controlSize(.small)
                 }
             }
             .font(.callout)
@@ -270,7 +279,7 @@ struct CurveEditor: View {
                     temperature: (range.lowerBound + (range.upperBound - range.lowerBound) * value.location.x / size.width).rounded(),
                     speed: 1 - value.location.y / size.height)
             }.onEnded { _ in dragging = nil })
-            .animation(.snappy(duration: 0.15), value: dragging)
+            .motion(.snappy(duration: 0.15), value: dragging)
             .focusable()
             .onMoveCommand { move(point, $0) }
     }

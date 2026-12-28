@@ -127,6 +127,7 @@ struct ReportButton: View {
 
 /// One sentence, one thing to do about it, and a way to be left alone.
 struct InvitationBar: View {
+    @Environment(\.isStill) private var isStill
     @Environment(AppModel.self) private var model
 
     var body: some View {
@@ -154,7 +155,7 @@ struct InvitationBar: View {
             .padding(.trailing, 14)
             .padding(.vertical, 9)
             .glassEffect(.regular, in: .capsule)
-            .transition(.opacity.combined(with: .offset(y: 8)))
+            .transition(isStill ? .opacity : .opacity.combined(with: .offset(y: 8)))
         }
     }
 }

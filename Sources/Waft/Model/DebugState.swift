@@ -16,6 +16,7 @@ import WaftStage
 /// untested (as on a Mac nobody has confirmed), problem, crashed, works (the messages for those),
 /// menubar (no window), menu (the menu's contents in a window), cards (every part's details),
 /// small (the smallest window), behind (keeps out of your way, under other windows),
+/// still (as with Reduce Motion on), switch (changes the fan mode over and over, sometimes in mid-animation),
 /// closes (shuts the window after six seconds) and tour (plays the scene in the README, over and over).
 @MainActor enum DebugState {
     #if DEBUG
@@ -76,6 +77,15 @@ import WaftStage
         }
     }
 
+    static func switchModes(_ model: AppModel) async {
+        while !Task.isCancelled {
+            for (mode, pause) in [(FanMode.smart, 700), (.manual, 700), (.max, 700), (.system, 700), (.smart, 120), (.system, 120), (.manual, 120), (.smart, 700), (.system, 700)] {
+                model.select(mode)
+                try? await Task.sleep(for: .milliseconds(pause))
+            }
+        }
+    }
+
     static func shown(_ fans: [Fan]) -> [Fan] {
         if let level { return fans.map { Fan(id: $0.id, rpm: $0.rpm(atLevel: level), minimum: $0.minimum, maximum: $0.maximum) } }
         var fans = fans
@@ -90,5 +100,6 @@ import WaftStage
     static func shown(_ mac: MacIdentity, _ sensors: [Sensor]) -> (MacIdentity, [Sensor]) { (mac, sensors) }
     static func shown(_ fans: [Fan]) -> [Fan] { fans }
     static func tour(_ model: AppModel, _ stage: StageModel) async {}
+    static func switchModes(_ model: AppModel) async {}
     #endif
 }

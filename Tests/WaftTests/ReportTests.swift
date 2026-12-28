@@ -145,12 +145,27 @@ private let crashFile = Data("""
     /// Changing the address in Project.swift isn't enough: people follow the ones on GitHub too.
     @Test func everyAddressIsWaftsOwn() throws {
         let files = ["README.md", "CONTRIBUTING.md", "SECURITY.md", "CODE_OF_CONDUCT.md", "CHANGELOG.md", ".github/ISSUE_TEMPLATE/config.yml"]
+        #expect(Project.owner != "OWNER")
         for name in files {
             let text = try String(contentsOf: Self.project.appending(path: name), encoding: .utf8)
+            #expect(!text.contains("OWNER"), "\(name)")
             for address in text.matches(of: /github\.com\/([\w.-]+\/waft)\b/) {
                 #expect(address.1 == "\(Project.owner)/\(Project.repository)", "\(name)")
             }
         }
+    }
+
+    /// Without these, the icon stays bright blue when the rest of the Dock is dark, clear or tinted.
+    @Test func theIconHasEveryLook() throws {
+        let tool = Process(), output = Pipe()
+        tool.executableURL = URL(filePath: "/usr/bin/assetutil")
+        tool.arguments = ["-I", Self.project.appending(path: "Support/Assets.car").path]
+        tool.standardOutput = output
+        try tool.run()
+        let data = try output.fileHandleForReading.readToEnd() ?? Data()
+        let items = try #require(try JSONSerialization.jsonObject(with: data) as? [[String: Any]])
+        let looks = items.filter { $0["AssetType"] as? String == "IconImageStack" && $0["Name"] as? String == "AppIcon" }.compactMap { $0["Appearance"] as? String }
+        #expect(Set(looks) == ["NSAppearanceNameAqua", "NSAppearanceNameDarkAqua", "ISAppearanceTintable"])
     }
 
     @Test func untestedMacsSaySoOnce() throws {

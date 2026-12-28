@@ -44,7 +44,9 @@ struct WaftApp: App {
 
         #if DEBUG
         // The menu's contents in a plain window, because menus can't be captured in the background.
-        Window("Menu", id: "menu") { MenuBarView().environment(model) }
+        Window("Menu", id: "menu") {
+            MenuBarView().environment(model).task { if DebugState.shows("switch") { await DebugState.switchModes(model) } }
+        }
             .windowResizability(.contentSize)
             .defaultLaunchBehavior(.suppressed)
             .restorationBehavior(.disabled)

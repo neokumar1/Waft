@@ -2,7 +2,7 @@
 
 Waft includes a small helper that runs as root, because macOS lets nobody else change fan speeds. If you find a way to misuse it, please tell us before anyone else knows.
 
-**[Report it privately](https://github.com/OWNER/waft/security/advisories/new).** Only the maintainer sees it and will answer you there. If you'd like credit in the release notes, say so.
+**[Report it privately](https://github.com/neokumar1/waft/security/advisories/new).** Only the maintainer sees it and will answer you there. If you'd like credit in the release notes, say so.
 
 Only the newest version gets fixes.
 
@@ -22,7 +22,7 @@ The rules are in [`Sources/FanControl`](Sources/FanControl) and [`HelperInstalle
 - **Waft has no paid Apple signature.** macOS can't tell you who made your copy, so get it from this page or build it yourself. For a download, you can check that GitHub built it from this source:
 
   ```
-  gh attestation verify Waft.zip --repo OWNER/waft
+  gh attestation verify Waft.zip --repo neokumar1/waft
   ```
 
 - **An app you approve is trusted.** If someone could already replace Waft on your Mac before you typed your password, the replacement would be what you approve.

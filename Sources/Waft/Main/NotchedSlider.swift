@@ -14,6 +14,7 @@ struct NotchedSlider: View {
     /// Half the slider's knob. The first and last stop sit this far in from the ends.
     private static let inset: CGFloat = 10
     @State private var isDragging = false
+    @Environment(\.isStill) private var isStill
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
@@ -87,7 +88,7 @@ struct NotchedSlider: View {
     }
 
     private func pick(_ stop: Double) {
-        withAnimation(.snappy(duration: 0.2)) { level = stop }
+        withAnimation(isStill ? nil : .snappy(duration: 0.2)) { level = stop }
         commit()
     }
 

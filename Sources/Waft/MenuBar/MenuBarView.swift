@@ -62,7 +62,8 @@ struct MenuBarView: View {
                     FanStatusText().font(.callout)
                 }
                 .frame(maxWidth: .infinity)
-                if model.mode == .manual { ManualSliders() }
+                // The menu itself changes size at once, so only the sliders fade.
+                if model.mode == .manual { ManualSliders().transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.2)), removal: .identity)) }
                 VStack(spacing: 7) {
                     ForEach(model.fans) { fan in
                         MeterRow(name: FanNames.name(fan.id, of: model.fans.count), value: FanNames.speed(fan.rpm),
@@ -114,7 +115,6 @@ struct MenuBarView: View {
         .frame(width: 320)
         // Enough backing that whatever is behind the menu never competes with the numbers.
         .background(Color(nsColor: .windowBackgroundColor).opacity(0.72))
-        .animation(.smooth(duration: 0.25), value: model.mode)
         .onAppear { model.viewerAppeared() }
         .onDisappear { model.viewerDisappeared(); hover.close() }
         .onChange(of: model.isShowingFanPrompt) { _, isShowing in if isShowing { dismiss() } }
@@ -148,7 +148,7 @@ struct MeterRow: View {
                 .frame(height: 5)
             Text(value).monospacedDigit().frame(width: 74, alignment: .trailing)
         }
-        .animation(.smooth(duration: 0.4), value: amount)
+        .motion(.smooth(duration: 0.4), value: amount)
         .accessibilityElement()
         .accessibilityLabel(name)
         .accessibilityValue(value)

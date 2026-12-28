@@ -10,13 +10,13 @@ struct StageView: NSViewRepresentable {
     let stage: MacStage
     let reading: StageReading
     let name: String
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isStill) private var isStill
 
     func makeNSView(context: Context) -> StageNSView { StageNSView(model: model, stage: stage) }
 
     func updateNSView(_ view: StageNSView, context: Context) {
         stage.reading = reading
-        stage.reduceMotion = reduceMotion
+        stage.reduceMotion = isStill
         view.setAccessibilityLabel("3D model of \(name)")
         view.wake()
     }

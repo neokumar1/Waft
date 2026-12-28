@@ -3,7 +3,7 @@ import Foundation
 /// Where Waft lives. If you publish your own version, change the address here, so that
 /// problem reports and update checks go to you.
 enum Project {
-    static let owner = "OWNER", repository = "waft"
+    static let owner = "neokumar1", repository = "waft"
     static let page = URL(string: "https://github.com/\(owner)/\(repository)")!
     static let downloads = page.appending(path: "releases/latest")
     static let newestRelease = URL(string: "https://api.github.com/repos/\(owner)/\(repository)/releases/latest")!

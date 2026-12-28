@@ -71,6 +71,7 @@ struct MainView: View {
             if stage.hasFailed { model.events.note(.noStage) }
             if DebugState.shows("inside") { stage.toggleInside() }
             if DebugState.shows("tour") { await DebugState.tour(model, stage) }
+            if DebugState.shows("switch") { await DebugState.switchModes(model) }
         }
         .animation(.smooth(duration: 0.6), value: stage.stage == nil)
         .onChange(of: room) { stage.fit(room) }
@@ -191,8 +192,12 @@ struct StageLabels: View {
         .font(.callout)
         .padding(.horizontal, 10)
         .padding(.vertical, 4)
-        .background(.regularMaterial, in: .capsule)
-        .overlay { if stage.selection == label.id { Capsule().strokeBorder(.tint, lineWidth: 1.5) } }
+        // Nearly solid, because a dark Mac would turn glass grey and hide the words.
+        .background(Color(nsColor: .windowBackgroundColor).opacity(0.9), in: .capsule)
+        .overlay {
+            let isSelected = stage.selection == label.id
+            Capsule().strokeBorder(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary.opacity(0.18)), lineWidth: isSelected ? 1.5 : 1)
+        }
         .fixedSize()
     }
 
