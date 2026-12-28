@@ -62,7 +62,9 @@ final class AppModel {
     private(set) var highs: [FourCC: Double] = [:]
     /// Sensors that have read something since Waft opened. The rest belong to parts that are switched off.
     private(set) var awake: Set<FourCC> = []
-    private(set) var fans: [Fan] = []
+    private(set) var fans: [Fan] = [] { didSet { updateShownFans() } }
+    /// The same, at the speeds to show. See `SteadySpeed`.
+    private(set) var shownFans: [Fan] = []
     private(set) var watts: Double?
     private(set) var history = History()
     private(set) var isOnBattery = false
@@ -106,6 +108,7 @@ final class AppModel {
     /// How fast the fans were before that.
     @ObservationIgnored private var pursuingFrom: [Double] = []
     @ObservationIgnored private var missedFans = 0
+    @ObservationIgnored private var speeds: [SteadySpeed] = []
     /// True while the fans have to go back at once, without slowing down first.
     @ObservationIgnored private var isStopping = false
     /// How many of Waft's own windows are open.
@@ -139,10 +142,10 @@ final class AppModel {
     /// Everything with a name or a say in the fans. The rest only when someone wants to see it.
     private var watchedSensors: [Sensor] { sensors.filter { $0.isNamed || $0.group != .other || preferences.showsAllSensors } }
 
-    func start() {
+    func start(opensWindow: Bool = true) {
         guard loop == nil else { return }
         events.note(.opened)
-        poster = Poster(file: Poster.file(isDark: NSApp.effectiveAppearance.isDark))
+        if opensWindow { poster = Poster(file: Poster.file(isDark: NSApp.effectiveAppearance.isDark)) }
         if let mac = poster?.scene.mac { show(mac) }
         Opening.mark("started")
         Task { await checkForUpdatesDaily() }
@@ -227,12 +230,22 @@ final class AppModel {
         if missedFans == 0 || missedFans >= 5 { fans = latest }
     }
 
+    private func updateShownFans() {
+        if speeds.count != fans.count { speeds = fans.map { _ in SteadySpeed() } }
+        var shown = fans
+        for index in fans.indices {
+            speeds[index].update(fans[index].rpm)
+            shown[index].rpm = speeds[index].rpm
+        }
+        if shown != shownFans { shownFans = shown }
+    }
+
     func updateMenuBar() {
         let temperature = preferences.format(hottestCore)
         // Only two lines fit. Macs with more fans show the fastest.
-        let shown = fans.count <= 2 ? fans : fans.max { $0.rpm < $1.rpm }.map { [$0] } ?? []
+        let shown = shownFans.count <= 2 ? shownFans : shownFans.max { $0.rpm < $1.rpm }.map { [$0] } ?? []
         let lines = shown.map { fan in
-            MenuBarReading.Line(name: shown.count == 2 ? (fan.id == 0 ? "L" : "R") : "", speed: FanNames.short(fan.rpm))
+            MenuBarReading.Line(name: shown.count == 2 ? (fan.id == 0 ? "L" : "R") : "", speed: FanNames.number(fan.rpm))
         }
         let next = switch preferences.menuBar {
         case .icon: MenuBarReading()

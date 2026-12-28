@@ -1,8 +1,16 @@
 import SwiftUI
 
 extension EnvironmentValues {
-    /// Whether things should change without moving. The same as Reduce Motion in System Settings.
-    @MainActor var isStill: Bool { accessibilityReduceMotion || DebugState.shows("still") }
+    /// Whether things should change without moving: with Reduce Motion on in System Settings, or
+    /// while nobody can see the window.
+    @MainActor var isStill: Bool { accessibilityReduceMotion || isCovered || DebugState.shows("still") }
+
+    /// Whether other windows hide all of this one.
+    var isCovered: Bool {
+        get { self[IsCovered.self] }
+        set { self[IsCovered.self] = newValue }
+    }
+    private struct IsCovered: EnvironmentKey { static let defaultValue = false }
 }
 
 /// Animates changes to a value, unless the Mac is set to reduce motion.

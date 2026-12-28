@@ -44,17 +44,17 @@ public final class MacStage {
     public var reading = StageReading()
     public var selection: String?
     public var reduceMotion = false
-    /// Opaque, because translucent wisps don't blend correctly onto a clear background.
-    public var background = CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1) {
-        didSet {
-            renderer.cameraSettings.colorBackground = .color(background)
-            adaptToBackground()
-        }
-    }
+    /// Draws large windows less sharply.
+    public var savesMemory = false
+    public var background = CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1) { didSet { adaptToBackground() } }
     public internal(set) var rig: CameraRig
 
     private let renderer: RealityRenderer
+    private let enlarger: Enlarger?
     private let camera = PerspectiveCamera()
+    /// A plain wall behind everything, because translucent wisps don't blend correctly onto a clear
+    /// background. The renderer has a background colour too, but that doubles the memory for every pixel.
+    private let backdrop = ModelEntity(mesh: .generatePlane(width: 100, height: 100), materials: [])
     private let builder: MacBuilder
     private let air: Air?
     private var airOnDark: UnlitMaterial?
@@ -77,10 +77,11 @@ public final class MacStage {
     /// - Parameter wallpaper: Loads the picture for the Mac's screen. Without one, Waft paints its own.
     public init(body: MacBody, finish: Finish, chip: String, fanCount: Int, wallpaper: @escaping @Sendable () async -> CGImage? = { nil }) async throws {
         self.body = body
-        async let studio = Textures.studio()
+        async let studio = Textures.studio(), enlarging = Enlarger()
         renderer = try RealityRenderer()
         builder = MacBuilder(body: body, finish: finish, chip: chip, fanCount: fanCount)
         await builder.build(wallpaper: wallpaper)
+        enlarger = await enlarging
 
         let shell = body.shell
         let isLaptop = body.kind == .laptop
@@ -147,6 +148,8 @@ public final class MacStage {
         renderer.entities.append(builder.root)
         camera.camera.fieldOfViewInDegrees = CameraRig.fieldOfView
         camera.camera.near = 0.01
+        backdrop.position.z = -20
+        camera.addChild(backdrop)
         renderer.entities.append(camera)
         renderer.activeCamera = camera
         renderer.cameraSettings.isToneMappingEnabled = false
@@ -178,6 +181,8 @@ public final class MacStage {
 
     /// On a dark background the room gets darker too, and air has to glow to be seen.
     private func adaptToBackground() {
+        // Only with tone mapping "on" here does the colour come out as it went in.
+        backdrop.model?.materials = [UnlitMaterial(color: NSColor(cgColor: background) ?? .white, applyPostProcessToneMap: true)]
         let parts = background.converted(to: CGColorSpace(name: CGColorSpace.sRGB)!, intent: .defaultIntent, options: nil)?.components ?? [1]
         let isDark = parts[0] < 0.5
         guard isDark != isOnDark else { return }
@@ -331,9 +336,17 @@ public final class MacStage {
         heat.isEnabled = strength > 0.01
     }
 
+    /// The texture has to allow writing from a shader.
     public func render(to texture: any MTLTexture, dt: TimeInterval, completed: (@Sendable () -> Void)? = nil) throws {
-        let output = try RealityRenderer.CameraOutput(.singleProjection(colorTexture: texture))
-        try renderer.updateAndRender(deltaTime: dt, cameraOutput: output, onComplete: { _ in completed?() })
+        let size = Enlarger.size(for: (texture.width, texture.height), savesMemory: savesMemory)
+        guard let enlarger, size != (texture.width, texture.height), let canvas = enlarger.canvas(size, like: texture) else {
+            let output = try RealityRenderer.CameraOutput(.singleProjection(colorTexture: texture))
+            return try renderer.updateAndRender(deltaTime: dt, cameraOutput: output, onComplete: { _ in completed?() })
+        }
+        let output = try RealityRenderer.CameraOutput(.singleProjection(colorTexture: canvas.texture)), whole = Enlarger.Canvas(texture: texture)
+        try renderer.updateAndRender(deltaTime: dt, cameraOutput: output, onComplete: { _ in
+            enlarger.enlarge(canvas, to: whole, completed: completed)
+        })
     }
 
     /// Draws one frame into a picture.
@@ -378,7 +391,7 @@ public final class MacStage {
 
     private func start(width: Int, height: Int, dt: TimeInterval) throws -> Exposure {
         let size = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm_srgb, width: width, height: height, mipmapped: false)
-        size.usage = [.renderTarget, .shaderRead]
+        size.usage = [.renderTarget, .shaderRead, .shaderWrite]
         size.storageMode = .shared
         guard let texture = MTLCreateSystemDefaultDevice()?.makeTexture(descriptor: size) else { throw CocoaError(.featureUnsupported) }
         let (isDone, finish) = AsyncStream.makeStream(of: Void.self)

@@ -21,7 +21,7 @@ struct WaftApp: App {
                 }
                 .onDisappear { NSApp.setActivationPolicy(.accessory) }
         }
-        .defaultSize(DebugState.shows("small") ? CGSize(width: 820, height: 600) : CGSize(width: 1080, height: 740))
+        .defaultSize(DebugState.shows("small") ? CGSize(width: 820, height: 600) : DebugState.shows("large") ? CGSize(width: 1728, height: 1050) : CGSize(width: 1080, height: 740))
         .windowToolbarStyle(.unified(showsTitle: false))
         // Waft decides when to open its window, so logging in never brings it up.
         .defaultLaunchBehavior(.suppressed)

@@ -58,14 +58,26 @@ Each Mac is a JSON file of measurements: the case, ports, vents, parts and the p
 
 - **RealityKit draws into a plain Metal view** through `RealityRenderer`, so the app and `make renders` share the same code.
 - **All the air is one mesh.** RealityKit does some bookkeeping for each mesh that changes, and that cost far more than working out the air.
-- **It draws only as often as something moves**: not at all when nothing does, and at a low rate for a slow fan.
+- **It draws only as often as something moves**: not at all when nothing does or when other windows cover it, and at a low rate for a slow fan.
+- **Large windows are drawn a little smaller and enlarged.** RealityKit takes memory for drawing in blocks of 132 MB, and a full screen would need four of them. `Enlarger` keeps it to two, or one on a Mac with 8 GB and while memory is short.
+- **It gets by with less when it has to.** In Low Power Mode, and when the Mac is so hot that macOS slows it down, Waft draws half as many frames. `LightMode` decides, so there's no setting for it.
 - **Your wallpaper** is shrunk and kept in memory for the Mac's screen. Waft also saves a picture of the 3D Mac to show while its window opens, and your wallpaper is visible on the screen in it. That picture stays in `~/Library/Caches/dev.waft.Waft`, which only you can read, and uninstalling deletes it.
 
-On a 16-inch MacBook Pro with M1 Max, Waft takes about 11% of one CPU core with its window open in everyday use, up to 16% with the fans at full speed, and 0.6% with only the menu bar item.
+Measured on a 16-inch MacBook Pro with M1 Max:
+
+| | Memory | One CPU core |
+|---|---|---|
+| Only the menu bar item | 22 MB | 0.5% |
+| Window open | 350 MB | 8 to 16% |
+| Window covered by others | 320 MB | 2% |
+| Window as large as the screen | 635 MB | 15% |
+| The same in light mode | 380 MB | 8% |
+
+About 200 MB of that is RealityKit itself: a scene with nothing but a grey box needs as much. It also keeps most of it after the window closes, until Waft quits.
 
 ## Tests
 
-`make test` runs more than 120 tests, written with Swift Testing. Besides the fan rules, they check that:
+`make test` runs about 150 tests, written with Swift Testing. Besides the fan rules, they check that:
 
 - every Mac's air starts and ends at a vent, and nothing sticks out of its case
 - every control has a name that VoiceOver can speak, by using the app through macOS's accessibility interface

@@ -74,6 +74,20 @@ public struct FanSmoother: Sendable {
     public mutating func reset() { level = nil }
 }
 
+/// The speed to show for a fan. Even at a steady pace a real one reads a few turns more or less every
+/// time, and numbers that never rest are distracting and cost power.
+public struct SteadySpeed: Equatable, Sendable {
+    /// In steps of 10. Never more than 15 away from the last reading.
+    public private(set) var rpm = 0.0
+
+    public init() {}
+
+    public mutating func update(_ reading: Double) {
+        guard abs(reading - rpm) >= 15 || (reading < 1) != (rpm < 1) else { return }
+        rpm = reading < 1 ? 0 : max((reading / 10).rounded() * 10, 10)
+    }
+}
+
 extension Comparable {
     public func clamped(to range: ClosedRange<Self>) -> Self {
         min(max(self, range.lowerBound), range.upperBound)

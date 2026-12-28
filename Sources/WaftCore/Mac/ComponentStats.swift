@@ -98,10 +98,8 @@ public enum ComponentStats: Equatable, Sendable {
 public actor ComponentReader {
     private struct Ticks { var busy: UInt32, total: UInt32 }
     private var coreTicks: [Ticks] = []
-    private var apps: [CPUStats.App] = []
     private var programs: [Int32: Program] = [:]
     private var programsReadAt: UInt64 = 0
-    private var space: (free: Int64, total: Int64)?
     private var diskBytes: (read: Int64, written: Int64, at: UInt64)?
     private lazy var kinds = Self.coreKinds()
 
@@ -110,20 +108,16 @@ public actor ComponentReader {
     /// Forgets the last readings, so the next ones aren't averaged over a long gap.
     public func reset() {
         coreTicks = []
-        apps = []
         programs = [:]
-        space = nil
         diskBytes = nil
     }
 
-    /// - Parameter thoroughly: False keeps the last list of busy apps and the last free disk
-    ///   space. Those two take most of the time and change slowly.
-    public func read(_ group: SensorGroup, thoroughly: Bool = true) -> ComponentStats? {
+    public func read(_ group: SensorGroup) -> ComponentStats? {
         switch group {
-        case .cpu: readCPU(findApps: thoroughly).map(ComponentStats.cpu)
+        case .cpu: readCPU().map(ComponentStats.cpu)
         case .gpu: readGPU().map(ComponentStats.gpu)
         case .memory: readMemory().map(ComponentStats.memory)
-        case .storage: readStorage(measureSpace: thoroughly).map(ComponentStats.storage)
+        case .storage: readStorage().map(ComponentStats.storage)
         case .battery: readBattery().map(ComponentStats.battery)
         case .other: nil
         }
@@ -132,11 +126,11 @@ public actor ComponentReader {
     // MARK: - CPU
 
     /// Nil the first time, because load is the difference between two readings.
-    private func readCPU(findApps: Bool) -> CPUStats? {
+    private func readCPU() -> CPUStats? {
         let now = Self.ticks()
         let before = coreTicks
         coreTicks = now
-        if findApps || programs.isEmpty { apps = readApps(cores: now.count) }
+        let apps = readApps(cores: now.count)
         guard !now.isEmpty, before.count == now.count else { return nil }
         let cores = zip(before, now).enumerated().map { index, pair in
             let total = pair.1.total &- pair.0.total
@@ -283,14 +277,11 @@ public actor ComponentReader {
             pressure: Self.sysctlInteger("kern.memorystatus_vm_pressure_level").flatMap(MemoryStats.Pressure.init))
     }
 
-    private func readStorage(measureSpace: Bool) -> StorageStats? {
-        if measureSpace || space == nil {
-            let home = URL(filePath: NSHomeDirectory())
-            let values = try? home.resourceValues(forKeys: [.volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey])
-            if let total = values?.volumeTotalCapacity, let free = values?.volumeAvailableCapacityForImportantUsage { space = (free, Int64(total)) }
-        }
-        guard let space else { return nil }
-        var stats = StorageStats(free: space.free, total: space.total)
+    private func readStorage() -> StorageStats? {
+        let home = URL(filePath: NSHomeDirectory())
+        let values = try? home.resourceValues(forKeys: [.volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey])
+        guard let total = values?.volumeTotalCapacity, let free = values?.volumeAvailableCapacityForImportantUsage else { return nil }
+        var stats = StorageStats(free: free, total: Int64(total))
         let now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
         let bytes = Self.internalDiskBytes()
         if let bytes, let before = diskBytes, now > before.at {

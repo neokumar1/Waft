@@ -1,4 +1,5 @@
 import AppKit
+import Compression
 import WaftCore
 import WaftStage
 
@@ -41,7 +42,7 @@ struct Poster {
     init?(file: URL) {
         guard let data = try? Data(contentsOf: file), let stored = try? PropertyListDecoder().decode(Stored.self, from: data),
               (1...20_000).contains(stored.width), (1...20_000).contains(stored.height),
-              let pixels = try? (stored.pixels as NSData).decompressed(using: .lzfse) as Data,
+              let pixels = Self.unpack(stored.pixels, count: stored.width * stored.height * 4),
               let image = CGImage.stage(pixels, width: stored.width, height: stored.height) else { return nil }
         scene = stored.scene
         self.image = image
@@ -50,6 +51,18 @@ struct Poster {
     init(scene: Scene, image: CGImage) {
         self.scene = scene
         self.image = image
+    }
+
+    /// Into memory straight from the system, which gets all of it back as soon as the picture is gone.
+    /// `NSData` can unpack too, but leaves 20 MB behind.
+    private static func unpack(_ packed: Data, count: Int) -> Data? {
+        guard let memory = mmap(nil, count, PROT_READ | PROT_WRITE, MAP_ANON | MAP_PRIVATE, -1, 0), memory != MAP_FAILED else { return nil }
+        let pixels = Data(bytesNoCopy: memory, count: count, deallocator: .unmap)
+        let written = packed.withUnsafeBytes { packed -> Int in
+            guard let from = packed.bindMemory(to: UInt8.self).baseAddress else { return 0 }
+            return compression_decode_buffer(memory.assumingMemoryBound(to: UInt8.self), count, from, packed.count, nil, COMPRESSION_LZFSE)
+        }
+        return written == count ? pixels : nil
     }
 
     /// Takes a moment, so it happens away from the main thread.

@@ -5,18 +5,20 @@ import SwiftUI
 import WaftStage
 
 /// The 3D Mac, drawn with Metal. Draws only while something is moving and the window can be seen.
+/// Until there's a stage it shows the Mac as it looked last time.
 struct StageView: NSViewRepresentable {
     let model: StageModel
-    let stage: MacStage
+    let stage: MacStage?
     let reading: StageReading
     let name: String
     @Environment(\.isStill) private var isStill
 
-    func makeNSView(context: Context) -> StageNSView { StageNSView(model: model, stage: stage) }
+    func makeNSView(context: Context) -> StageNSView { StageNSView(model: model) }
 
     func updateNSView(_ view: StageNSView, context: Context) {
-        stage.reading = reading
-        stage.reduceMotion = isStill
+        stage?.reading = reading
+        stage?.reduceMotion = isStill
+        view.stage = stage
         view.setAccessibilityLabel("3D model of \(name)")
         view.wake()
     }
@@ -26,21 +28,29 @@ struct StageView: NSViewRepresentable {
 
 final class StageNSView: NSView {
     private let model: StageModel
-    private let stage: MacStage
+    var stage: MacStage? {
+        didSet {
+            guard stage !== oldValue else { return }
+            stage?.savesMemory = savesMemory
+            updateBackground()
+        }
+    }
+    private var savesMemory = false
     private let metal = CAMetalLayer()
+    private var poster: CALayer?
     private var link: CADisplayLink?
     private var lastFrame: CFTimeInterval = 0
     private var isRendering = false
     private var savesPower = false
+    private var pressure: (any DispatchSourceMemoryPressure)?
     /// The first frame is drawn even if the window is covered, so it never looks empty.
     private var hasDrawn = false
     private var velocity = SIMD2<Float>.zero
     private var lastDrag: TimeInterval = 0
     private var didDrag = false
 
-    init(model: StageModel, stage: MacStage) {
+    init(model: StageModel) {
         self.model = model
-        self.stage = stage
         super.init(frame: .zero)
         metal.device = MTLCreateSystemDefaultDevice()
         metal.pixelFormat = .bgra8Unorm_srgb
@@ -50,6 +60,13 @@ final class StageNSView: NSView {
         metal.maximumDrawableCount = 3
         wantsLayer = true
         layerContentsRedrawPolicy = .never
+        metal.masksToBounds = true
+        if let image = model.poster?.image {
+            let poster = CALayer()
+            poster.contents = image
+            metal.addSublayer(poster)
+            self.poster = poster
+        }
         model.wake = { [weak self] in self?.wake() }
         setAccessibilityElement(true)
         setAccessibilityRole(.image)
@@ -83,7 +100,13 @@ final class StageNSView: NSView {
                      NSWindow.didChangeScreenNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(windowChanged), name: name, object: window)
         }
-        NotificationCenter.default.addObserver(self, selector: #selector(powerChanged), name: .NSProcessInfoPowerStateDidChange, object: nil)
+        for name in [Notification.Name.NSProcessInfoPowerStateDidChange, ProcessInfo.thermalStateDidChangeNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(powerChanged), name: name, object: nil)
+        }
+        let pressure = DispatchSource.makeMemoryPressureSource(eventMask: [.normal, .warning, .critical], queue: .main)
+        pressure.setEventHandler { [weak self] in MainActor.assumeIsolated { self?.windowChanged() } }
+        pressure.activate()
+        self.pressure = pressure
         updateBackground()
         windowChanged()
     }
@@ -91,9 +114,11 @@ final class StageNSView: NSView {
     func stop() {
         link?.invalidate()
         link = nil
+        pressure?.cancel()
+        pressure = nil
     }
 
-    private var isVisible: Bool { DebugState.isOn || window?.occlusionState.contains(.visible) == true }
+    private var isVisible: Bool { (DebugState.isOn && !DebugState.shows("covered")) || window?.occlusionState.contains(.visible) == true }
 
     /// 60 frames a second while you're moving the Mac. For the air, only as many as its speed
     /// needs, and fewer while you're working in another app.
@@ -101,32 +126,43 @@ final class StageNSView: NSView {
         let isInFront = window?.isMainWindow == true || DebugState.shows("front")
         let rate: Float = switch motion {
         case .full: savesPower ? 30 : 60
-        case .brisk: isInFront ? 30 : 20
-        case .gentle, .still: isInFront ? 20 : 15
+        case .brisk: savesPower ? 15 : isInFront ? 30 : 20
+        case .gentle, .still: savesPower ? 10 : isInFront ? 20 : 15
         }
         guard link?.preferredFrameRateRange.preferred != rate else { return }
         link?.preferredFrameRateRange = CAFrameRateRange(minimum: rate / 2, maximum: rate, preferred: rate)
     }
 
     func wake() {
-        guard let link, link.isPaused, !hasDrawn || isVisible else { return }
+        guard let link, link.isPaused, stage != nil, !hasDrawn || isVisible else { return }
         lastFrame = 0
         link.isPaused = false
     }
 
     @objc private func windowChanged() {
         guard window != nil, let link else { return }
-        savesPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+        let light = LightMode(isMemoryShort: pressure.map { !$0.data.isDisjoint(with: [.warning, .critical]) } ?? false)
+        savesPower = light.savesPower || DebugState.shows("saving")
+        savesMemory = light.savesMemory || DebugState.shows("saving")
+        stage?.savesMemory = savesMemory
         updateWallpaper()
+        if model.isCovered == isVisible { model.isCovered = !isVisible }
         if isVisible || !hasDrawn { wake() } else { link.isPaused = true }
     }
 
-    /// Unlike the others, macOS sends this one from a thread of its own.
+    /// Unlike the others, macOS sends these from a thread of its own.
     @objc private nonisolated func powerChanged() { Task { @MainActor in windowChanged() } }
 
     override func setFrameSize(_ size: NSSize) {
         super.setFrameSize(size)
         updateDrawableSize()
+        guard let poster, let shown = model.poster?.scene.size, shown.height > 0 else { return }
+        // The camera fits the height, so a window of another shape only shows more or less at the sides.
+        let width = shown.width * size.height / shown.height
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        poster.frame = CGRect(x: (size.width - width) / 2, y: 0, width: width, height: size.height)
+        CATransaction.commit()
     }
 
     override func viewDidChangeBackingProperties() {
@@ -152,12 +188,13 @@ final class StageNSView: NSView {
 
     private func updateBackground() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            stage.background = NSColor.windowBackgroundColor.usingColorSpace(.sRGB)?.cgColor ?? .white
+            stage?.background = NSColor.windowBackgroundColor.usingColorSpace(.sRGB)?.cgColor ?? .white
         }
         wake()
     }
 
     @objc private func frame(_ link: CADisplayLink) {
+        guard let stage else { link.isPaused = true; return }
         guard !isRendering, bounds.width > 1, bounds.height > 1 else { return }
         let dt = lastFrame == 0 ? 1.0 / 60 : min(link.timestamp - lastFrame, 0.1)
         lastFrame = link.timestamp
@@ -184,6 +221,13 @@ final class StageNSView: NSView {
         hasDrawn = true
         Opening.mark("drawn")
         model.didDraw()
+        guard let poster else { return }
+        CATransaction.begin()
+        CATransaction.setAnimationDuration(0.2)
+        CATransaction.setCompletionBlock { MainActor.assumeIsolated { poster.removeFromSuperlayer() } }
+        poster.opacity = 0
+        CATransaction.commit()
+        self.poster = nil
     }
 
     // MARK: - Input
@@ -200,13 +244,13 @@ final class StageNSView: NSView {
         let elapsed = Float(max(event.timestamp - lastDrag, 0.004))
         lastDrag = event.timestamp
         velocity = velocity * 0.6 + delta / elapsed * 0.4
-        stage.orbit(dx: delta.x, dy: delta.y)
+        model.turn(delta)
         NSCursor.closedHand.set()
-        model.sync()
     }
 
     override func mouseUp(with event: NSEvent) {
         NSCursor.arrow.set()
+        guard let stage else { return }
         if didDrag {
             if event.timestamp - lastDrag < 0.06 { stage.fling(vx: velocity.x, vy: velocity.y) }
         } else if event.clickCount == 2 {
@@ -226,6 +270,7 @@ final class StageNSView: NSView {
     override func magnify(with event: NSEvent) { zoom(Float(1 / max(1 + event.magnification, 0.2))) }
 
     override func keyDown(with event: NSEvent) {
+        guard let stage else { return super.keyDown(with: event) }
         switch event.specialKey {
         case .leftArrow: stage.orbit(dx: -30, dy: 0)
         case .rightArrow: stage.orbit(dx: 30, dy: 0)
@@ -243,7 +288,7 @@ final class StageNSView: NSView {
     }
 
     private func zoom(_ factor: Float) {
-        stage.zoom(by: factor)
+        stage?.zoom(by: factor)
         model.sync()
     }
 

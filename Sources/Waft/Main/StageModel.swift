@@ -13,6 +13,8 @@ final class StageModel {
     private(set) var poster: Poster?
     /// Whether the 3D one has been drawn.
     private(set) var isLive = false
+    /// Whether other windows hide all of this one.
+    var isCovered = false
     /// Without graphics to draw with, such as in a virtual machine, the window shows a picture instead.
     private(set) var hasFailed = false
     private(set) var labels: [StageLabel] = []
@@ -27,8 +29,6 @@ final class StageModel {
     @ObservationIgnored private var wallpaper: Wallpaper?
     @ObservationIgnored private var mac: MacIdentity?
     @ObservationIgnored private var room: StageRoom?
-    /// Keeps the picture, by then invisible, until the drag that began on it ends.
-    @ObservationIgnored var isTurningPoster = false { didSet { if !isTurningPoster, isLive { poster = nil } } }
     /// How far the picture was dragged, for the 3D Mac to catch up with.
     @ObservationIgnored private var turned = SIMD2<Float>.zero
     /// What the saved pictures show, dark and light.
@@ -65,9 +65,8 @@ final class StageModel {
 
     /// The 3D Mac can be seen from now on, in the same place as the picture.
     func didDraw() {
-        withAnimation(.easeOut(duration: poster == nil ? 0.35 : 0.2)) { isLive = true } completion: { [weak self] in
-            if let self, !isTurningPoster { poster = nil }
-        }
+        withAnimation(.easeOut(duration: 0.35)) { isLive = true }
+        poster = nil
         savePoster()
     }
 
@@ -113,7 +112,6 @@ final class StageModel {
         stage = nil
         poster = nil
         isLive = false
-        isTurningPoster = false
         turned = .zero
         labels = []
         isInside = false

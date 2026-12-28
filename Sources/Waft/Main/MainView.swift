@@ -17,14 +17,13 @@ struct MainView: View {
             Color(nsColor: .windowBackgroundColor)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { stageFrame = $0 }
             if let mac = model.mac {
-                if let current = stage.stage {
-                    StageView(model: stage, stage: current, reading: model.stageReading, name: mac.marketingName)
+                if stage.stage != nil || stage.poster != nil {
+                    StageView(model: stage, stage: stage.stage, reading: model.stageReading, name: mac.marketingName)
                         .opacity(stage.isLive || stage.poster != nil ? 1 : 0)
                     StageLabels(stage: stage, width: stageFrame.width)
                 } else if model.body == nil || stage.hasFailed {
                     PlainArtwork()
                 }
-                if let poster = stage.poster { PosterView(poster: poster, stage: stage).opacity(stage.isLive ? 0 : 1) }
             }
         }
         // The Mac runs under the toolbar but stops at the inspector, so nothing hides behind it.
@@ -67,6 +66,7 @@ struct MainView: View {
         }
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .sheet(isPresented: $model.isShowingFanPrompt) { FanPrompt() }
+        .environment(\.isCovered, stage.isCovered)
         // Building the 3D Mac keeps the main thread busy, so the first readings go before it, and
         // with a picture to look at the fan bar can finish appearing too.
         .task(id: model.isReady ? model.mac?.deviceModelCodes : nil) {
@@ -101,33 +101,6 @@ extension MainView {
 
     private var room: StageRoom {
         StageRoom(size: stageFrame.size, header: headerFrame.offsetBy(dx: -stageFrame.minX, dy: -stageFrame.minY), coveredBottom: barHeight)
-    }
-}
-
-/// The Mac as it looked last time, in the place where the 3D one will be.
-struct PosterView: View {
-    let poster: Poster
-    let stage: StageModel
-    @State private var last = CGSize.zero
-
-    var body: some View {
-        GeometryReader { space in
-            // The camera fits the height, so a window of another shape only shows more or less at the sides.
-            let scale = poster.scene.scale * poster.scene.size.height / max(space.size.height, 1)
-            Image(decorative: poster.image, scale: scale)
-                .frame(width: space.size.width, height: space.size.height)
-                .clipped()
-        }
-        .contentShape(.rect)
-        // A drag that began on the picture goes on turning the 3D one.
-        .gesture(DragGesture(minimumDistance: 1).onChanged { drag in
-            stage.isTurningPoster = true
-            stage.turn([Float(drag.translation.width - last.width), Float(drag.translation.height - last.height)])
-            last = drag.translation
-        }.onEnded { _ in
-            stage.isTurningPoster = false
-            last = .zero
-        })
     }
 }
 
@@ -249,7 +222,7 @@ struct StageLabels: View {
     }
 
     private func value(_ label: StageLabel) -> String {
-        if let fan = label.fan { return model.fans.first { $0.id == fan }.map { FanNames.speed($0.rpm) } ?? "–" }
+        if let fan = label.fan { return model.shownFans.first { $0.id == fan }.map { FanNames.speed($0.rpm) } ?? "–" }
         return model.preferences.format(label.group.flatMap(model.hottest))
     }
 

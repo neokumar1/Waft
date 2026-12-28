@@ -32,6 +32,26 @@ public struct History: Sendable {
         }
     }
 
+    /// At most 182 of them: the hottest of every few seconds, 20 once there's a full hour, and the latest.
+    /// The slots stay where they are as time goes on, so a chart of these never shimmers, and no spike
+    /// goes missing.
+    public var thinned: [Sample] {
+        guard let first = samples.first, let latest = samples.last else { return [] }
+        let needed = latest.date.timeIntervalSince(first.date) / 180, length = [1.0, 2, 5, 10, 20].first { $0 >= needed } ?? needed
+        var kept: [Sample] = [], slot = -Double.infinity
+        for sample in samples {
+            let next = (sample.date.timeIntervalSinceReferenceDate / length).rounded(.down)
+            if next != slot {
+                kept.append(sample)
+                slot = next
+            } else if let last = kept.last, sample.hottest > last.hottest {
+                kept[kept.count - 1] = sample
+            }
+        }
+        if let last = kept.last, latest.date > last.date { kept.append(latest) }
+        return kept
+    }
+
     public var csv: String {
         let fans = samples.map(\.fanRPM.count).max() ?? 0
         let header = ["Time", "CPU °C", "GPU °C"] + (0..<fans).map { "Fan \($0 + 1) rpm" } + ["Power W"]
@@ -46,4 +66,27 @@ public struct History: Sendable {
         }
         return ([header.joined(separator: ",")] + rows).joined(separator: "\n") + "\n"
     }
+}
+
+extension Sample {
+    var hottest: Double { max(cpu ?? 0, gpu ?? 0) }
+}
+
+/// The part of a scale worth showing, with round numbers to mark on it.
+public struct ChartScale: Equatable, Sendable {
+    public let range: ClosedRange<Double>
+    public let marks: [Double]
+
+    /// Covers at least ten degrees, so that a steady temperature looks steady. Nil without values.
+    public init?(_ values: [Double]) {
+        guard var low = values.min(), var high = values.max() else { return nil }
+        if high - low < 10 { (low, high) = ((low + high) / 2 - 5, (low + high) / 2 + 5) }
+        let step = [5.0, 10, 20, 50].first { (high / $0).rounded(.up) - (low / $0).rounded(.down) <= 4 } ?? 100
+        let first = (low / step).rounded(.down) * step, last = (high / step).rounded(.up) * step
+        range = first...last
+        marks = Array(stride(from: first, through: last, by: step))
+    }
+
+    /// Where a value is, from 0 at the bottom to 1 at the top.
+    public func share(of value: Double) -> Double { (value - range.lowerBound) / (range.upperBound - range.lowerBound) }
 }

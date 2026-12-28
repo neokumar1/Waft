@@ -15,7 +15,8 @@ import WaftStage
 /// air (draws the fans at full speed), front (draws as often as when Waft is in front), private (hides the computer's name and wallpaper),
 /// untested (as on a Mac nobody has confirmed), problem, crashed, works (the messages for those),
 /// menubar (no window), menu (the menu's contents in a window), cards (every part's details),
-/// small (the smallest window), behind (keeps out of your way, under other windows),
+/// small (the smallest window), large (as big as a 16-inch screen), behind (keeps out of your way, under other windows), covered (draws only while it can be seen),
+/// saving (as in Low Power Mode on a Mac with 8 GB),
 /// still (as with Reduce Motion on), switch (changes the fan mode over and over, sometimes in mid-animation),
 /// closes (shuts the window after six seconds) and tour (plays the scene in the README, over and over).
 @MainActor enum DebugState {

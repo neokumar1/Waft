@@ -22,7 +22,7 @@ struct MenuBarTests {
     }
 
     @Test func speedsAreShort() {
-        #expect(FanNames.short(0) == "Off")
-        #expect(FanNames.short(1000) != FanNames.speed(1000))
+        #expect(FanNames.number(0) == "Off")
+        #expect(FanNames.number(1000) != FanNames.speed(1000))
     }
 }

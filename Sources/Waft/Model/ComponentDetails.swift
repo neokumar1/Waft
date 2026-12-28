@@ -8,34 +8,55 @@ final class ComponentDetails {
     private(set) var stats: [SensorGroup: ComponentStats] = [:]
     /// The "Maximum Capacity" shown in System Settings.
     private(set) var batteryHealth: String?
-    /// The part whose card is open. Everything about it is refreshed every second.
-    @ObservationIgnored var open: SensorGroup?
+    /// The part whose card is open. It's read at once and then every second, the others every five.
+    @ObservationIgnored var open: SensorGroup? { didSet { if open != nil, open != oldValue { pause?.cancel() } } }
 
     @ObservationIgnored private let reader = ComponentReader()
     @ObservationIgnored private var loop: Task<Void, Never>?
+    @ObservationIgnored private var pause: Task<Void, Never>?
     @ObservationIgnored private var healthReadAt: ContinuousClock.Instant?
 
     func start() {
         guard loop == nil else { return }
         loop = Task {
             await reader.reset()
-            var round = 0
+            // Load and speed compare two readings, so the second one follows quickly.
+            await read(SensorGroup.detailed)
+            if stats[.battery] != nil { readHealth() }
+            await rest(.milliseconds(150))
+            var everythingReadAt = ContinuousClock.now
+            await read(SensorGroup.detailed)
             while !Task.isCancelled {
-                for group in SensorGroup.detailed {
-                    let next = await reader.read(group, thoroughly: round < 2 || round.isMultiple(of: 5) || group == open)
-                    guard !Task.isCancelled else { return }
-                    if let next, next != stats[group] { stats[group] = next }
+                await rest(open == nil ? .seconds(5) : .seconds(1))
+                if .now - everythingReadAt > .seconds(4.5) {
+                    everythingReadAt = .now
+                    await read(SensorGroup.detailed)
+                } else if let open {
+                    await read([open])
                 }
-                if round == 0, stats[.battery] != nil { readHealth() }
-                round += 1
-                // Load and speed compare two readings, so the second one follows quickly.
-                try? await Task.sleep(for: round == 1 ? .milliseconds(150) : .seconds(1), tolerance: .milliseconds(20))
             }
         }
     }
 
+    private func read(_ groups: [SensorGroup]) async {
+        for group in groups {
+            let next = await reader.read(group)
+            guard !Task.isCancelled else { return }
+            if let next, next != stats[group] { stats[group] = next }
+        }
+    }
+
+    /// Until the time is up, a card opens or nobody's looking anymore.
+    private func rest(_ time: Duration) async {
+        guard !Task.isCancelled else { return }
+        let sleep = Task { _ = try? await Task.sleep(for: time, tolerance: .milliseconds(20)) }
+        pause = sleep
+        await sleep.value
+    }
+
     func stop() {
         loop?.cancel()
+        pause?.cancel()
         loop = nil
         stats = [:]
     }

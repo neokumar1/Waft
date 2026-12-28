@@ -190,7 +190,9 @@ private actor PretendMac: HardwareReader, FanHelper {
         let stage = try await MacStage(body: body, finish: .matching(artwork: nil), chip: "M1 Max", fanCount: 2)
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 300, height: 200), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        window.contentView = StageNSView(model: model, stage: stage)
+        let view = StageNSView(model: model)
+        view.stage = stage
+        window.contentView = view
         await Task.detached { NotificationCenter.default.post(name: .NSProcessInfoPowerStateDidChange, object: nil) }.value
         try await Task.sleep(for: .milliseconds(50))
         window.contentView = nil

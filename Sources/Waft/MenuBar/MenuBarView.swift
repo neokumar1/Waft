@@ -25,8 +25,9 @@ struct MenuBarLabel: View {
             delegate.model = model
             delegate.openMain = { openWindow(id: "main") }
             (Appearance.allCases.first { DebugState.shows($0.rawValue) } ?? model.preferences.appearance).apply()
-            model.start()
-            if !delegate.launchedAtLogin, !DebugState.shows("menubar") { openWindow(id: "main") }
+            let opensWindow = !delegate.launchedAtLogin && !DebugState.shows("menubar")
+            model.start(opensWindow: opensWindow)
+            if opensWindow { openWindow(id: "main") }
             if DebugState.shows("menu") { openWindow(id: "menu") }
             if DebugState.shows("cards") { openWindow(id: "cards") }
             if DebugState.shows("settings") { openSettings() }
@@ -41,7 +42,7 @@ struct MenuBarLabel: View {
 
 extension MenuBarLabel {
     private var spoken: String {
-        let fans = model.menuBar.fans.isEmpty ? [] : model.fans.map { "\(FanNames.name($0.id, of: model.fans.count)) \(FanNames.speed($0.rpm))" }
+        let fans = model.menuBar.fans.isEmpty ? [] : model.shownFans.map { "\(FanNames.name($0.id, of: model.shownFans.count)) \(FanNames.speed($0.rpm))" }
         let temperature = model.menuBar.temperature == nil ? [] : [model.preferences.spoken(model.hottestCore)]
         return (["Waft"] + temperature + fans).joined(separator: ", ")
     }
@@ -65,8 +66,8 @@ struct MenuBarView: View {
                 // The menu itself changes size at once, so only the sliders fade.
                 if model.mode == .manual { ManualSliders().transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.2)), removal: .identity)) }
                 VStack(spacing: 7) {
-                    ForEach(model.fans) { fan in
-                        MeterRow(name: FanNames.name(fan.id, of: model.fans.count), value: FanNames.speed(fan.rpm),
+                    ForEach(model.shownFans) { fan in
+                        MeterRow(name: FanNames.name(fan.id, of: model.shownFans.count), value: FanNames.speed(fan.rpm),
                                  amount: fan.maximum > 0 ? fan.rpm / fan.maximum : 0, color: .accentColor)
                     }
                 }
