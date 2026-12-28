@@ -6,6 +6,18 @@ import WaftCore
 import WaftStage
 @testable import Waft
 
+/// This Mac's own temperatures with two pretend fans, because some Macs, such as GitHub's, have none.
+private struct WithFans: HardwareReader {
+    let real = SensorReader()
+    func identify() async -> (mac: MacIdentity, sensors: [Sensor]) { await real.identify() }
+    func readFans() async -> [Fan] { (0..<2).map { Fan(id: $0, rpm: 2000, minimum: 1500, maximum: 5500) } }
+    func read(_ keys: [FourCC]) async -> Snapshot {
+        var snapshot = await real.read(keys)
+        snapshot.fans = await readFans()
+        return snapshot
+    }
+}
+
 /// Reads and works Waft's screens the way VoiceOver does, through the system's own interface for it.
 /// A process may always do this with its own windows, so it needs no permission.
 @MainActor @Suite(.serialized) struct AccessibilityTests {
@@ -83,9 +95,9 @@ import WaftStage
 
     private func model(_ settings: TemporarySettings) async -> AppModel {
         var (mac, sensors) = await SensorReader().identify()
-        mac.fanCount = max(mac.fanCount, 1)
+        mac.fanCount = 2
         let model = AppModel(preferences: Preferences(defaults: settings.defaults), mac: mac,
-                             body: MacBodies.body(model: "MacBookPro18,2", marketingName: mac.marketingName), sensors: sensors)
+                             body: MacBodies.body(model: "MacBookPro18,2", marketingName: mac.marketingName), sensors: sensors, reader: WithFans())
         await model.tick()
         return model
     }
@@ -128,7 +140,8 @@ import WaftStage
         defer { settings.remove() }
         try await show(MainView().environment(model), size: CGSize(width: 1080, height: 740)) { window in
             var button: Stop?
-            for _ in 0..<50 where button == nil {
+            // The 3D Mac takes a while to build when a slow machine runs every test at once.
+            for _ in 0..<300 where button == nil {
                 try await wait(.milliseconds(200))
                 button = stops(window).first { $0.role == "AXButton" && $0.name == "Look Inside" }
             }

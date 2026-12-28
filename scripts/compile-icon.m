@@ -129,7 +129,9 @@ static NSString *addFill(id fill) {
     // The dark background that macOS gives icons that don't bring their own.
     if ([fill isEqual:@"system-dark"]) colors = @[@"srgb:0.19200,0.19200,0.19200,1.00000", @"srgb:0.07800,0.07800,0.07800,1.00000"];
     if (colors.count != 2) stop([NSString stringWithFormat:@"Unknown fill: %@", fill]);
-    NSString *name = [@"AppIcon_Assets/Gradient-" stringByAppendingString:[colors componentsJoinedByString:@"-"]];
+    // macOS knows its own background by name and may draw it differently.
+    NSString *name = [fill isEqual:@"system-dark"] ? @"AppIcon_Assets/system-dark"
+        : [@"AppIcon_Assets/Gradient-" stringByAppendingString:[colors componentsJoinedByString:@"-"]];
     if (!identifiers[name]) {
         NSArray *names = @[addColor(colors[0]), addColor(colors[1])];
         add([NEW(CSIGenerator) initWithGradientNamed:name type:1 startPoint:CGPointMake(0.5, 0) endPoint:CGPointMake(0.5, 1) colorNames:names colorStops:@[@0, @1]],
