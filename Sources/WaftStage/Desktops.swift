@@ -118,11 +118,10 @@ extension MacBuilder {
         let liner = await Meshes.raise(inner, height: 0.3)
         liner.paint(Materials.surface([0.74, 0.745, 0.75], metallic: 0.35, roughness: 0.55))
         insides.addChild(upright(liner, y: middle, z: thickness / 2 - 1.9))
-        let light = SIMD3(finish.red, finish.green, finish.blue) * 0.55 + SIMD3(repeating: 0.42)
         let chinPlate = await Meshes.raise(
             outer.intersection(Path(CGRect(x: CGFloat(-w / 2), y: CGFloat(panelHeight / 2 - chin), width: CGFloat(w), height: CGFloat(chin)))),
             height: 0.4)
-        chinPlate.paint(Materials.surface(light, roughness: 0.25))
+        chinPlate.paint(Materials.surface(finish.pale, roughness: 0.25))
         // Outline y grows downwards once the panel is upright.
         root.addChild(upright(chinPlate, y: middle, z: thickness / 2 - 0.1))
         let screen = shell.screen ?? [w - 26, panelHeight - chin - 26]
@@ -145,7 +144,8 @@ extension MacBuilder {
         }
 
         let foot = await Meshes.slab(width: 130, depth: shell.depth, height: 4, radius: 5, chamfer: 0.8)
-        foot.paint(metal)
+        let pale = Materials.surface(finish.pale, metallic: 0.2, roughness: 0.42)
+        foot.paint(pale)
         // Otherwise it shines through the fan control.
         foot.name = Seen.glass
         cover.addChild(foot)
@@ -155,6 +155,10 @@ extension MacBuilder {
         let lean = Entity().placed(0, 3, -shell.depth / 2 + 4)
         lean.orientation = simd_quatf(angle: 0.24, axis: [1, 0, 0])
         lean.addChild(neck)
+        // Pale from the front, like the chin, and as bold as the back from behind.
+        let front = ModelEntity(mesh: .generatePlane(width: 129 * Meshes.mm, height: (bottom + 81) * Meshes.mm), materials: [pale])
+        front.name = Seen.glass
+        lean.addChild(front.placed(0, (bottom + 82) / 2, 2.05))
         cover.addChild(lean)
     }
 
