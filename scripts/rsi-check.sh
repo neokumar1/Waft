@@ -1,5 +1,5 @@
 #!/bin/bash
-# Measures what Waft costs in five states, three readings each, in about a minute:
+# Measures what Waft costs in eight states, three readings each, in under two minutes:
 #
 #     scripts/rsi-check.sh [Waft.app]
 #
@@ -62,10 +62,14 @@ state() { # name, words, seconds per reading
     printf '%-34s %5s MB   %s\n' "$1" "$(footprint $pid | grep -m1 Footprint: | awk '{print $5}')" "$readings"
     kill $pid; wait $pid 2> /dev/null || true
 }
-# Here Waft reads only every five seconds, so it takes longer to measure. It runs next to the others.
-state "Only the menu bar item" ,menubar 15 & alone=$!
+# Waft reads every five seconds here, or only works when a number changes, so these take longer to measure.
+# They run next to the others.
+state "Only the menu bar item" ,menubar 15 &
+state "Window covered by others" ,covered 15 &
+state "Menu open" ,menubar,menu 15 &
 state "Window, fans at everyday speed" ""
 state "Window, fans at full speed" ,air
 state "Window as large as the screen" ,large
 state "Inside, fans at full speed" ,inside,air
-wait $alone
+state "The same with a card open" ,inside,air,hovers,rests
+wait

@@ -85,7 +85,8 @@ struct MenuBarView: View {
                         // From a cool room to the point where macOS slows the chip.
                         Button { hover.toggle(group.id.rawValue) } label: {
                             MeterRow(name: group.title, value: model.preferences.format(value),
-                                     amount: (value - 20) / 85, color: Thermal.color(value))
+                                     // Whole degrees, so a bar only moves together with its number.
+                                     amount: (value.rounded() - 20) / 85, color: Thermal.color(value.rounded()))
                                 .contentShape(.rect)
                         }
                         .buttonStyle(.plain)

@@ -48,7 +48,7 @@ final class PartNode {
         if let shown, shown.selected == selected {
             switch (shown.temperature, temperature) {
             case (nil, nil): return false
-            case let (old?, new?) where abs(old - new) < 0.4: return false
+            case let (old?, new?) where abs(old - new) < 1: return false
             default: break
             }
         }

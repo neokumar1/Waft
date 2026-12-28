@@ -15,7 +15,7 @@ import WaftStage
 /// air (draws the fans at full speed), front (draws as often as when Waft is in front), private (hides the computer's name and wallpaper),
 /// comparing, gain, same, busier (what a change of fan speed did),
 /// untested (as on a Mac nobody has confirmed), problem, crashed, works (the messages for those),
-/// hovers (rests on the names inside the Mac, one after another),
+/// hovers (rests on the names inside the Mac, one after another; with rests, only on the first),
 /// menubar (no window), menu (the menu's contents in a window), cards (every part's details),
 /// small (the smallest window), large (as big as a 16-inch screen), behind (keeps out of your way, under other windows), covered (draws only while it can be seen),
 /// saving (as in Low Power Mode on a Mac with 8 GB),
@@ -96,6 +96,7 @@ import WaftStage
             let names = stage.labels.filter { $0.group.map(SensorGroup.detailed.contains) == true }.map(\.id)
             for name in names where !Task.isCancelled {
                 hover.point(at: name, inside: true)
+                if shows("rests") { return }
                 try? await Task.sleep(for: .seconds(0.9))
             }
             names.last.map { hover.point(at: $0, inside: false) }
