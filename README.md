@@ -2,7 +2,7 @@
 
 See how hot your Mac is, watch the air move through it, and decide how fast its fans run.
 
-**[Download Waft](https://github.com/neokumar1/waft/releases/latest)** for Macs with Apple silicon and macOS 26 or later. It's free and open source. macOS will warn you the first time you open it: [here's why, and what to do](#install).
+**[Download Waft](https://github.com/neokumar1/Waft/releases/latest)** for Macs with Apple silicon and macOS 26 or later. It's free and open source. macOS will warn you the first time you open it: [here's why, and what to do](#install).
 
 <p>
 <picture>
@@ -35,7 +35,7 @@ The temperature, the fan speed or both stay in view, and one click shows the res
 
 ## Install
 
-1. [Download Waft.zip](https://github.com/neokumar1/waft/releases/latest), open it, and drag Waft to your Applications folder.
+1. [Download Waft.zip](https://github.com/neokumar1/Waft/releases/latest), open it, and drag Waft to your Applications folder.
 2. Open Waft. macOS says it can't check it. Click **Done**.
 3. Open **System Settings > Privacy & Security**, scroll down to Security, and click **Open Anyway**. The button stays for about an hour.
 4. Enter your password. From then on, Waft opens like any other app.
@@ -48,8 +48,8 @@ macOS warns you because Waft isn't signed with a paid Apple developer account, s
 You don't need Xcode, just Apple's free command line tools. If you don't have them, run `xcode-select --install` first.
 
 ```
-git clone https://github.com/neokumar1/waft
-cd waft
+git clone https://github.com/neokumar1/Waft
+cd Waft
 make install
 ```
 

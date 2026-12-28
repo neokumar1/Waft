@@ -149,7 +149,7 @@ private let crashFile = Data("""
         for name in files {
             let text = try String(contentsOf: Self.project.appending(path: name), encoding: .utf8)
             #expect(!text.contains("OWNER"), "\(name)")
-            for address in text.matches(of: /github\.com\/([\w.-]+\/waft)\b/) {
+            for address in text.matches(of: /github\.com\/([\w.-]+\/[Ww]aft)\b/) {
                 #expect(address.1 == "\(Project.owner)/\(Project.repository)", "\(name)")
             }
         }

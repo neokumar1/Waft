@@ -2,7 +2,7 @@
 
 ## Tell us how your Mac does
 
-The most useful thing you can do is try Waft on a Mac nobody has confirmed. Once you've used fan control for a moment, Waft asks how it went and fills in [this form](https://github.com/neokumar1/waft/issues/new?template=mac.yml) for you. Say whether:
+The most useful thing you can do is try Waft on a Mac nobody has confirmed. Once you've used fan control for a moment, Waft asks how it went and fills in [this form](https://github.com/neokumar1/Waft/issues/new?template=mac.yml) for you. Say whether:
 
 1. the name, chip, cores and memory are right
 2. the temperatures look sensible, and which ones are missing or misnamed
@@ -80,7 +80,7 @@ Sensor names are in [`SensorCatalog.swift`](Sources/WaftCore/SMC/SensorCatalog.s
 ## Two rules
 
 - **Anything that changes fans goes through `FanController` and comes with a test.** Every way out must end with macOS in control.
-- **Every feature needs a reason.** Waft leaves things out on purpose. [Tell us your idea](https://github.com/neokumar1/waft/issues/new?template=idea.yml) before you build something new.
+- **Every feature needs a reason.** Waft leaves things out on purpose. [Tell us your idea](https://github.com/neokumar1/Waft/issues/new?template=idea.yml) before you build something new.
 
 Please follow our [code of conduct](CODE_OF_CONDUCT.md). Found a way to misuse the fan helper? [Report it privately](SECURITY.md).
 
