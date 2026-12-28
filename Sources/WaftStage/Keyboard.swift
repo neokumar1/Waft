@@ -34,22 +34,48 @@ struct Keyboard {
         let symbols = ["sun.min", "sun.max", "rectangle.3.group", "magnifyingglass", "microphone", "moon", "backward", "playpause", "forward",
                        "speaker.slash", "speaker.wave.1", "speaker.wave.3"]
         let functions = symbols.enumerated().map { Legend.function(symbol: $0.element, number: $0.offset + 1) }
-        let topRow: [(CGFloat, Legend)] = switch functionRow {
-        case .full: [(1.5, .word("esc", isRight: false))] + functions.map { (1, $0) } + [(1, .touchID)]
-        case .half: [(14.5 / 14, .word("esc", isRight: false))] + functions.map { (14.5 / 14, $0) } + [(14.5 / 14, .touchID)]
-        case .touchBar: [(1, .word("esc", isRight: false)), (12.3, .blank), (1.2, .touchID)]
+        // In small steps with their types written out, because older compilers give up on one long list.
+        typealias Row = [(CGFloat, Legend)]
+        func word(_ width: CGFloat, _ text: String, isRight: Bool = false) -> Row { [(width, .word(text, isRight: isRight))] }
+        func modifier(_ width: CGFloat, _ symbol: String, _ text: String, isRight: Bool = false) -> Row {
+            [(width, .modifier(symbol: symbol, word: text, isRight: isRight))]
         }
-        func letters(_ text: String) -> [(CGFloat, Legend)] { text.map { (1, .letter(String($0))) } }
-        func pairs(_ text: String) -> [(CGFloat, Legend)] { text.split(separator: " ").map { (1, .pair(String($0.first!), String($0.last!))) } }
-        let rows: [(height: CGFloat, keys: [(CGFloat, Legend)])] = [
-            (functionRow == .full ? 1 : 0.62, topRow),
-            (1, pairs("~` !1 @2 #3 $4 %5 ^6 &7 *8 (9 )0 _- +=") + [(1.5, .word("delete", isRight: true))]),
-            (1, [(1.5, .word("tab", isRight: false))] + letters("QWERTYUIOP") + pairs("{[ }] |\\")),
-            (1, [(1.75, .word("caps lock", isRight: false))] + letters("ASDFGHJKL") + pairs(":; \"'") + [(1.75, .word("return", isRight: true))]),
-            (1, [(2.25, .word("shift", isRight: false))] + letters("ZXCVBNM") + pairs("<, >. ?/") + [(2.25, .word("shift", isRight: true))]),
-            (1, [(1, .modifier(symbol: "globe", word: "fn", isRight: false)), (1, .modifier(symbol: "control", word: "control", isRight: false)),
-                 (1, .modifier(symbol: "option", word: "option", isRight: false)), (1.25, .modifier(symbol: "command", word: "command", isRight: false)),
-                 (5, .blank), (1.25, .modifier(symbol: "command", word: "command", isRight: true)), (1, .modifier(symbol: "option", word: "option", isRight: true))]),
+        func letters(_ text: String) -> Row { text.map { (1, .letter(String($0))) } }
+        func pairs(_ text: String) -> Row { text.split(separator: " ").map { (1, .pair(String($0.first!), String($0.last!))) } }
+        func functionKeys(_ width: CGFloat) -> Row {
+            var row = word(width == 1 ? 1.5 : width, "esc")
+            row += functions.map { (width, $0) }
+            row.append((width, .touchID))
+            return row
+        }
+        let topRow: Row
+        switch functionRow {
+        case .full: topRow = functionKeys(1)
+        case .half: topRow = functionKeys(14.5 / 14)
+        case .touchBar: topRow = [(1, .word("esc", isRight: false)), (12.3, .blank), (1.2, .touchID)]
+        }
+        var numbers: Row = pairs("~` !1 @2 #3 $4 %5 ^6 &7 *8 (9 )0 _- +=")
+        numbers += word(1.5, "delete", isRight: true)
+        var upper: Row = word(1.5, "tab")
+        upper += letters("QWERTYUIOP")
+        upper += pairs("{[ }] |\\")
+        var home: Row = word(1.75, "caps lock")
+        home += letters("ASDFGHJKL")
+        home += pairs(":; \"'")
+        home += word(1.75, "return", isRight: true)
+        var lower: Row = word(2.25, "shift")
+        lower += letters("ZXCVBNM")
+        lower += pairs("<, >. ?/")
+        lower += word(2.25, "shift", isRight: true)
+        var bottom: Row = modifier(1, "globe", "fn")
+        bottom += modifier(1, "control", "control")
+        bottom += modifier(1, "option", "option")
+        bottom += modifier(1.25, "command", "command")
+        bottom.append((5, .blank))
+        bottom += modifier(1.25, "command", "command", isRight: true)
+        bottom += modifier(1, "option", "option", isRight: true)
+        let rows: [(height: CGFloat, keys: Row)] = [
+            (functionRow == .full ? 1 : 0.62, topRow), (1, numbers), (1, upper), (1, home), (1, lower), (1, bottom),
         ]
         let pitch = Self.pitch, width = 14.5 * pitch.width, height = rows.reduce(0) { $0 + $1.height } * pitch.height
         size = CGSize(width: width + 2.8, height: height + 2)

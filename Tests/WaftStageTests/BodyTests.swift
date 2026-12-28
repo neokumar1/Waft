@@ -167,8 +167,12 @@ private extension NotebookBase {
         guard body.kind == .laptop else { return }
         let base = NotebookBase(body.shell)
         for part in body.parts {
-            let corners = part.path?.map { SIMD2($0[0], $0[1]) } ?? [-1, 1].flatMap { x in
-                [-1, 1].map { z in SIMD2(part.at[0] + x * part.size[0] / 2, part.at[2] + z * part.size[2] / 2) }
+            var corners: [SIMD2<Float>] = []
+            if let path = part.path {
+                corners = path.map { SIMD2($0[0], $0[1]) }
+            } else {
+                let half = SIMD2<Float>(part.size[0], part.size[2]) / 2, middle = SIMD2<Float>(part.at[0], part.at[2])
+                for x: Float in [-1, 1] { for z: Float in [-1, 1] { corners.append(middle + half * SIMD2(x, z)) } }
             }
             for corner in corners {
                 let top = part.at[1] + part.size[1], room = base.room(at: corner)

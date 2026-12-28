@@ -171,17 +171,22 @@ struct StageLabels: View {
             .allowsHitTesting(false)
             .accessibilityHidden(true)
             ForEach(Array(zip(stage.labels, places)), id: \.0.id) { label, offset in
-                Button { hover.close(); stage.focus(on: label.id) } label: { pill(label) }
-                    .buttonStyle(.plain)
-                    .componentDetail(label.group, id: label.id, hover: hover, edge: label.point.x + offset.width < width * 0.45 ? .leading : .trailing)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { widths[label.id] = $0 }
-                    .position(x: label.point.x + offset.width, y: label.point.y + offset.height)
-                    .accessibilityLabel("\(name(label)), \(spoken(label))")
+                button(label, at: CGPoint(x: label.point.x + offset.width, y: label.point.y + offset.height))
             }
         }
         .animation(.smooth(duration: 0.25), value: stage.labels.isEmpty)
         .onChange(of: stage.labels.isEmpty) { hover.close() }
         .onDisappear { hover.close() }
+    }
+
+    private func button(_ label: StageLabel, at place: CGPoint) -> some View {
+        let edge: Edge = place.x < width * 0.45 ? .leading : .trailing
+        return Button { hover.close(); stage.focus(on: label.id) } label: { pill(label) }
+            .buttonStyle(.plain)
+            .componentDetail(label.group, id: label.id, hover: hover, edge: edge)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { widths[label.id] = $0 }
+            .position(place)
+            .accessibilityLabel("\(name(label)), \(spoken(label))")
     }
 
     private func pill(_ label: StageLabel) -> some View {

@@ -173,17 +173,7 @@ private struct CoreBars: View {
             ForEach(kinds, id: \.name) { kind in
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 2) {
-                        ForEach(Array(kind.cores.enumerated()), id: \.offset) { _, core in
-                            RoundedRectangle(cornerRadius: 3).fill(.quaternary)
-                                .overlay(alignment: .bottom) {
-                                    GeometryReader { space in
-                                        Rectangle().fill(.tint)
-                                            .frame(height: space.size.height * core.load)
-                                            .frame(maxHeight: .infinity, alignment: .bottom)
-                                    }
-                                }
-                                .clipShape(.rect(cornerRadius: 3))
-                        }
+                        ForEach(kind.cores.indices, id: \.self) { bar(kind.cores[$0].load) }
                     }
                     .frame(height: 38)
                     Text(kind.name).font(.caption).foregroundStyle(.secondary).lineLimit(1).fixedSize()
@@ -192,10 +182,27 @@ private struct CoreBars: View {
                 .layoutPriority(Double(kind.cores.count))
                 .accessibilityElement()
                 .accessibilityLabel("\(kind.name), \(kind.cores.count) cores")
-                .accessibilityValue((kind.cores.map(\.load).reduce(0, +) / Double(kind.cores.count)).formatted(.percent.precision(.fractionLength(0))))
+                .accessibilityValue(average(kind.cores).formatted(.percent.precision(.fractionLength(0))))
             }
         }
         .motion(.smooth(duration: 0.4), value: cores)
+    }
+
+    private func average(_ cores: [CPUStats.Core]) -> Double {
+        let total: Double = cores.reduce(0) { $0 + $1.load }
+        return total / Double(max(cores.count, 1))
+    }
+
+    private func bar(_ load: Double) -> some View {
+        RoundedRectangle(cornerRadius: 3).fill(.quaternary)
+            .overlay(alignment: .bottom) {
+                GeometryReader { space in
+                    Rectangle().fill(.tint)
+                        .frame(height: space.size.height * load)
+                        .frame(maxHeight: .infinity, alignment: .bottom)
+                }
+            }
+            .clipShape(.rect(cornerRadius: 3))
     }
 }
 

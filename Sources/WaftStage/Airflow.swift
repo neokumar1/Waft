@@ -298,7 +298,9 @@ final class Airflow {
             guard let radius = flow.radius else { return [] }
             // Around the fan's axis, which is upright unless it says otherwise.
             let axis = vector(flow.out).map(normalize) ?? [0, 1, 0]
-            let across = abs(axis.x) > 0.9 ? SIMD3<Float>(0, 0, 1) : normalize([1, 0, 0] - axis * axis.x), along = cross(across, axis)
+            var across = SIMD3<Float>(0, 0, 1)
+            if abs(axis.x) <= 0.9 { across = normalize(SIMD3<Float>(1, 0, 0) - axis * axis.x) }
+            let along = cross(across, axis)
             // All the way round a small inlet, or in from part of a large fan's rim.
             let arc = flow.arc.map { $0.count == 2 ? $0 : [0, 360] }
             let inner = flow.inner ?? radius * 0.5, span = arc.map { ($0[1] - $0[0]) * .pi / 180 } ?? 2 * .pi
@@ -379,11 +381,17 @@ final class Airflow {
         for segment in 0..<(control.count - 1) {
             let p0 = point(segment - 1), p1 = point(segment), p2 = point(segment + 1), p3 = point(segment + 2)
             for step in 0..<24 {
-                let t = Float(step) / 24
-                let a = 2 * p1, b = (p2 - p0) * t
-                let c = (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t
-                let d = (3 * p1 - p0 - 3 * p2 + p3) * t * t * t
-                fine.append((a + b + c + d) * 0.5)
+                let t = Float(step) / 24, t2 = t * t, t3 = t2 * t
+                // How much each point pulls. One long formula with all of them is too much for older compilers.
+                let w0: Float = 2 * t2 - t - t3
+                let w1: Float = 2 - 5 * t2 + 3 * t3
+                let w2: Float = t + 4 * t2 - 3 * t3
+                let w3: Float = t3 - t2
+                var sum: SIMD3<Float> = p0 * w0
+                sum += p1 * w1
+                sum += p2 * w2
+                sum += p3 * w3
+                fine.append(sum * 0.5)
             }
         }
         fine.append(point(control.count - 1))
