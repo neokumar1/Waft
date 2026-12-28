@@ -19,7 +19,7 @@ struct NotchedSlider: View {
 
     var body: some View {
         VStack(spacing: 2) {
-            Slider(value: Binding(get: { level }, set: move)) { Text(name) } onEditingChanged: { isEditing in
+            Slider(value: Binding(get: { level }, set: { move(to: $0) })) { Text(name) } onEditingChanged: { isEditing in
                 isDragging = isEditing
                 if !isEditing { commit() }
             }

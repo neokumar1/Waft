@@ -13,7 +13,7 @@ struct SettingsView: View {
         @Bindable var preferences = model.preferences
         Form {
             Section {
-                Toggle("Open at login", isOn: Binding(get: { login == .enabled || login == .requiresApproval }, set: setLogin))
+                Toggle("Open at login", isOn: Binding(get: { login == .enabled || login == .requiresApproval }, set: { setLogin($0) }))
                 if login == .requiresApproval {
                     LabeledContent { Button("Open System Settings…") { SMAppService.openSystemSettingsLoginItems() } } label: { note("Turn on Waft under Login Items first.") }
                 } else if loginFailed {

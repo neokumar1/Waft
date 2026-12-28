@@ -126,7 +126,7 @@ struct ManualSliders: View {
                 ForEach(model.fans) { slider($0.id, name: FanNames.name($0.id, of: model.fans.count)) }
             }
             if model.fans.count > 1 {
-                Toggle("Same speed for all fans", isOn: Binding(get: { model.preferences.fansLinked }, set: model.linkFans))
+                Toggle("Same speed for all fans", isOn: Binding(get: { model.preferences.fansLinked }, set: { model.linkFans($0) }))
                     .toggleStyle(.checkbox)
                     .font(.callout)
                     .frame(maxWidth: .infinity, alignment: .leading)
