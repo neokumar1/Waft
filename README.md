@@ -35,10 +35,24 @@ The temperature, the fan speed or both stay in view, and one click shows the res
 
 ## Install
 
-1. [Download Waft.zip](https://github.com/neokumar1/Waft/releases/latest), open it, and drag Waft to your Applications folder.
-2. Open Waft. macOS says it can't check it. Click **Done**.
-3. Open **System Settings > Privacy & Security**, scroll down to Security, and click **Open Anyway**. The button stays for about an hour.
-4. Enter your password. From then on, Waft opens like any other app.
+1. **Download** [Waft.dmg](https://github.com/neokumar1/Waft/releases/latest) and open it.
+
+2. **Drag Waft onto the Applications folder.**
+
+   <img src="docs/pictures/install-drag.webp" width="500" alt="The installer's window: Waft on the left, an arrow, and the Applications folder on the right.">
+
+3. **Open Waft from your Applications folder.** macOS says it can't check it. Click **Done**.
+
+4. **Tell macOS it's fine.** Open **System Settings > Privacy & Security**, scroll down to Security, click **Open Anyway** next to Waft, and enter your password. You only do this once for each version.
+
+5. **Follow three short steps** to meet your Mac, set up fan control if you want it, and choose what the menu bar shows. When you're done, Waft offers to move the installer to the Trash.
+
+   <picture>
+     <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/welcome-dark.webp">
+     <img src="docs/pictures/welcome-light.webp" width="600" alt="Waft's first step, Meet your Mac, below a 3D model of a MacBook Pro.">
+   </picture>
+
+Something looks different? [Installing Waft](docs/install.md) has the details and the usual fixes.
 
 macOS warns you because Waft isn't signed with a paid Apple developer account, so Apple can't say who made it or whether it's safe. Only continue if you trust this page. You can check that your download was [built from this source code](SECURITY.md#what-waft-cant-promise), or build it yourself, which avoids the warning.
 

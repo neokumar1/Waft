@@ -1,6 +1,6 @@
 # How Waft works
 
-Waft is about 9,500 lines of code, nearly all Swift, with no dependencies. This page explains the decisions that aren't obvious from the code.
+Waft is about 10,700 lines of code, nearly all Swift, with no dependencies. This page explains the decisions that aren't obvious from the code.
 
 ```mermaid
 flowchart LR
@@ -58,6 +58,7 @@ Each Mac is a JSON file of measurements: the case, ports, vents, parts and the p
 
 - **RealityKit draws into a plain Metal view** through `RealityRenderer`, so the app and `make renders` share the same code.
 - **All the air is one mesh.** RealityKit does some bookkeeping for each mesh that changes, and that cost far more than working out the air.
+- **One spring moves the camera**, from wherever it is and at the speed it has, so you can change your mind halfway. The sidebar uses the same spring and moves with it.
 - **It draws only as often as something moves**: not at all when nothing does or when other windows cover it, and at a low rate for a slow fan.
 - **Large windows are drawn a little smaller and enlarged.** RealityKit takes memory for drawing in blocks of 132 MB, and a full screen would need four of them. `Enlarger` keeps it to two, or one on a Mac with 8 GB and while memory is short.
 - **It gets by with less when it has to.** In Low Power Mode, and when the Mac is so hot that macOS slows it down, Waft draws half as many frames. `LightMode` decides, so there's no setting for it.
@@ -75,9 +76,15 @@ Measured on a 16-inch MacBook Pro with M1 Max:
 
 About 200 MB of that is RealityKit itself: a scene with nothing but a grey box needs as much. It also keeps most of it after the window closes, until Waft quits.
 
+## The installer
+
+`make release` puts Waft and a link to the Applications folder on a disk image. How its window looks is up to Finder, which keeps that in `.DS_Store`, a format Apple doesn't describe. `scripts/dmg-layout.swift` writes the six records it takes. That works on GitHub, where nobody is looking at a screen, and leaves out the user name Finder would add.
+
+macOS can't run anything when an installer's window closes. So Waft offers to throw the image away once its first steps are done, and only if the image is open and holds that very build of Waft.
+
 ## Tests
 
-`make test` runs about 150 tests, written with Swift Testing. Besides the fan rules, they check that:
+`make test` runs about 160 tests, written with Swift Testing. Besides the fan rules, they check that:
 
 - every Mac's air starts and ends at a vent, and nothing sticks out of its case
 - every control has a name that VoiceOver can speak, by using the app through macOS's accessibility interface

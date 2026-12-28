@@ -8,4 +8,6 @@ The first public version. It's a beta: everything works on the Mac it was made o
 - **Four ways to run the fans.** System, Smart, Manual and Max, with a helper that gives the fans back to macOS whenever something goes wrong.
 - **The menu bar.** Temperature, fan speed or both, and everything important in one click.
 - **Details.** Rest the pointer on a part to see how busy it is, what's using it, and how your battery is doing.
+- **Easy to start with.** Drag Waft to Applications, follow three short steps, and let it throw the installer away.
+- **Light on your Mac.** Your Mac is on screen the moment the window opens. Waft does less on Macs with 8 GB, in Low Power Mode and when it's hot.
 - **Report a Problem.** Waft writes the technical part for you and shows you all of it first.
