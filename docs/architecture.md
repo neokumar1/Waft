@@ -46,6 +46,8 @@ Apple doesn't document any of this, so the rules assume that every step can fail
 | Another app changes the fans three times in a minute | The helper, every second | Given back, and Waft steps aside |
 | The helper itself dies | It left a mark in `/var/run` | macOS restarts it, and it gives the fans back first |
 
+**What it gained.** `FanChange` compares the minute before a change with the latest one, once the fans have had 15 seconds to get there and the Mac 90 to settle. Most of its code is for keeping quiet: when power use differs by more than 15% or is unknown, when the fans changed by less than 500 rpm or the temperature by less than 2 °C, when either minute was unsteady, and when faster fans seem to have warmed the Mac, because then something else did. Changes in quick succession, such as those from dragging a slider, count as one.
+
 The rules take the time as a number and the hardware as a protocol, so the tests run hours of trouble in a few milliseconds: writes that fail, readings that lag, a rival app, a helper that dies halfway.
 
 ## Trusting the right app

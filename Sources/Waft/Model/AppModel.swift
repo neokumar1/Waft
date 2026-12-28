@@ -92,6 +92,9 @@ final class AppModel {
     /// True while Smart leaves the fans to macOS because the Mac is cool.
     private(set) var isResting = false
     private(set) var problem: FanProblem?
+    /// What the latest change of fan speed did to the temperature, once that's clear.
+    private(set) var gain: FanGain?
+    @ObservationIgnored private var change: FanChange?
     private(set) var invitation: Invitation?
     private(set) var reportRequest = ReportRequest()
     var isShowingFanPrompt = false
@@ -265,6 +268,7 @@ final class AppModel {
         watts = snapshot.watts
         for (key, value) in snapshot.temperatures where value > highs[key] ?? 0 { highs[key] = value }
         history.append(Sample(date: .now, cpu: hottest(.cpu), gpu: hottest(.gpu), fanRPM: fans.map(\.rpm), watts: watts))
+        updateGain()
         if manualLevels.count != fans.count { manualLevels = fans.map(\.level) }
         updateMenuBar()
         alerts.update(temperature: hottestCore, preferences: preferences)
@@ -287,6 +291,13 @@ final class AppModel {
             shown[index].rpm = speeds[index].rpm
         }
         if shown != shownFans { shownFans = shown }
+    }
+
+    private func updateGain() {
+        // Neither of these is what anyone chose.
+        if control == .protecting || problem != nil || change?.isOver(at: .now) == true { change = nil }
+        let next = change.flatMap { gain ?? $0.gain(in: history.samples) }
+        if next != gain { gain = next }
     }
 
     func updateMenuBar() {
@@ -337,6 +348,8 @@ final class AppModel {
 
     /// Sends the current choice straight away and watches the fans until they get there.
     private func applyNow() {
+        change = FanChange(at: .now, after: change)
+        gain = nil
         if pursuing == nil { pursuingFrom = fans.map(\.rpm) }
         if mode == .max { pursuing = fans.map(\.maximum) }
         if mode == .manual { pursuing = zip(fans, manualLevels).map { $0.rpm(atLevel: $1) } }
@@ -602,7 +615,7 @@ final class AppModel {
 
     var handover: Handover {
         Handover(samples: history.samples, highs: Dictionary(uniqueKeysWithValues: highs.map { ($0.key.raw, $0.value) }),
-                 events: events.entries, newer: updates.newer?.description, fans: .init(mode: mode, levels: manualLevels, smart: smoother.level))
+                 events: events.entries, newer: updates.newer?.description, fans: .init(mode: mode, levels: manualLevels, smart: smoother.level), change: change)
     }
 
     func resume(_ handover: Handover) {
@@ -612,6 +625,7 @@ final class AppModel {
         events.resume(handover.events)
         updates.resume(handover.newer)
         inherited = handover.fans
+        change = handover.change
     }
 
     private func restartIfQuiet() async {

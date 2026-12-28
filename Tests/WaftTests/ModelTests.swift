@@ -204,6 +204,12 @@ private actor PretendMac: HardwareReader, FanHelper {
         await model.shutDown()
     }
 
+    @Test func theGainIsSaidInAFewWords() {
+        #expect(FanStatusText.sentence(FanGain(cooler: 9.2, faster: 2940), inFahrenheit: false) == "9° cooler for \(2900.formatted()) rpm more")
+        #expect(FanStatusText.sentence(FanGain(cooler: 9.2, faster: 2940), inFahrenheit: true) == "17° cooler for \(2900.formatted()) rpm more")
+        #expect(FanStatusText.sentence(FanGain(cooler: -4, faster: -1200), inFahrenheit: false) == "4° warmer for \(1200.formatted()) rpm less")
+    }
+
     /// While the alert is watching, Waft doesn't give its memory back.
     @Test func anAlertThatIsTurnedOffStopsWatching() {
         let alert = TemperatureAlert(), preferences = model.preferences

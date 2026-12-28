@@ -82,12 +82,22 @@ struct FanStatusText: View {
                 // One sentence fades into the next.
                 .id(text)
                 .transition(.opacity)
+                .help(isGain ? "The minute before you changed the \(model.fansWord), compared with one after the temperature had settled. Your Mac used about as much power in both." : "")
             // Another app holding the fans is nothing Waft could fix.
             if isTrouble, model.problem != .otherApp { ReportButton().controlSize(.small) }
         }
         .animation(.smooth(duration: 0.2), value: text)
         // Moves with what's around it as one piece, also while one sentence fades into the next.
         .geometryGroup()
+    }
+
+    private var isGain: Bool { model.gain.map { text == Self.sentence($0, inFahrenheit: model.preferences.usesFahrenheit) } ?? false }
+
+    /// For example "9° cooler for 2,900 rpm more".
+    static func sentence(_ gain: FanGain, inFahrenheit: Bool) -> String {
+        let degrees = Int((abs(gain.cooler) * (inFahrenheit ? 1.8 : 1)).rounded())
+        let speed = (Int((abs(gain.faster) / 100).rounded()) * 100).formatted()
+        return gain.faster > 0 ? "\(degrees)° cooler for \(speed) rpm more" : "\(degrees)° warmer for \(speed) rpm less"
     }
 
     private var isTrouble: Bool { model.problem != nil || model.helper.failure != nil }
@@ -102,6 +112,7 @@ struct FanStatusText: View {
             let change = zip(wanted, model.fans).map { $0 - $1.rpm }.max { abs($0) < abs($1) } ?? 0
             if abs(change) > 150 { return change > 0 ? "Speeding up…" : "Slowing down…" }
         }
+        if let gain = model.gain { return Self.sentence(gain, inFahrenheit: model.preferences.usesFahrenheit) }
         switch model.mode {
         case .system: return "macOS decides"
         case .smart where model.preferences.systemOnBattery && model.isOnBattery: return "macOS decides while on battery"

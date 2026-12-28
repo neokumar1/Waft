@@ -54,16 +54,18 @@ C
 cc -O2 -o "$work/usage" "$work/usage.c"
 
 printf '%-34s %8s   %s\n' State Memory 'Processor / energy / graphics, three times'
-state() {
+state() { # name, words, seconds per reading
     WAFT_MAC=MacBookPro18,2 WAFT_SHOW=behind,front,private,dark,system$2 "$app/Contents/MacOS/Waft" > /dev/null 2>&1 & local pid=$!
     sleep 6
     local readings=""
-    for _ in 1 2 3; do readings+=$("$work/usage" $pid 2.5); done
+    for _ in 1 2 3; do readings+=$("$work/usage" $pid "${3:-2.5}"); done
     printf '%-34s %5s MB   %s\n' "$1" "$(footprint $pid | grep -m1 Footprint: | awk '{print $5}')" "$readings"
     kill $pid; wait $pid 2> /dev/null || true
 }
-state "Only the menu bar item" ,menubar
+# Here Waft reads only every five seconds, so it takes longer to measure. It runs next to the others.
+state "Only the menu bar item" ,menubar 15 & alone=$!
 state "Window, fans at everyday speed" ""
 state "Window, fans at full speed" ,air
 state "Window as large as the screen" ,large
 state "Inside, fans at full speed" ,inside,air
+wait $alone

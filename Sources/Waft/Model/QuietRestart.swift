@@ -40,6 +40,8 @@ struct Handover: Codable, Equatable {
     var newer: String?
     /// Missing from versions that only handed over while macOS had the fans.
     var fans: Fans?
+    /// The latest change of fan speed, while it's still being watched.
+    var change: FanChange?
 
     struct Fans: Codable, Equatable {
         var mode: FanMode

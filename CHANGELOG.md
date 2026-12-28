@@ -6,6 +6,7 @@ The first public version. It's a beta: everything works on the two Macs it has b
 
 - **Your Mac in 3D.** Turn it, look inside, and see each part's temperature. The air moves as fast as your fans really turn. There's a model for every Mac with Apple silicon.
 - **Four ways to run the fans.** System, Smart, Manual and Max, with a helper that gives the fans back to macOS whenever something goes wrong.
+- **What your fans gained you.** A few minutes after you change them, Waft says what it did, such as "9° cooler for 2,900 rpm more". If your Mac was busier before or after, it says nothing, because that wouldn't be a fair comparison.
 - **The menu bar.** Temperature, fan speed or both, and everything important in one click. Waft can live there alone, or open with your Mac in 3D and stay in the Dock.
 - **Details.** Rest the pointer on a part to see how busy it is, what's using it, and how your battery is doing.
 - **Easy to start with.** Drag Waft to Applications, follow three short steps, and let it throw the installer away.
