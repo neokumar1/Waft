@@ -126,14 +126,19 @@ final class AppModel {
     @ObservationIgnored private var speeds: [SteadySpeed] = []
     /// True while the fans have to go back at once, without slowing down first.
     @ObservationIgnored private var isStopping = false
-    /// How many of Waft's own windows are open.
+    /// How many of Waft's own windows are open, without those that others cover.
     @ObservationIgnored private var viewers = 0
+    /// While the display sleeps or someone else is using the Mac, open windows don't count.
+    @ObservationIgnored var isScreenOff = false { didSet { if isScreenOff != oldValue, viewers > 0 { isScreenOff ? lookAway() : look() } } }
+    private var isWatched: Bool { viewers > 0 && !isScreenOff }
     @ObservationIgnored private var restart = QuietRestart()
     /// How the copy of Waft before this one was running the fans.
     @ObservationIgnored private var inherited: Handover.Fans?
     /// Whether a fresh copy is carrying on from here.
     @ObservationIgnored private var hasSuccessor = false
     @ObservationIgnored private var activity: (any NSObjectProtocol)?
+    /// Tests turn this one by hand.
+    @ObservationIgnored var clock: () -> ContinuousClock.Instant = { .now }
     @ObservationIgnored private var lastTick = ContinuousClock.now
     @ObservationIgnored private var coolSince: ContinuousClock.Instant?
 
@@ -173,6 +178,7 @@ final class AppModel {
         if hasPredecessor, !isHolding { AppDelegate.quitOthers() }
         if opensWindow { poster = Poster(file: Poster.file(isDark: NSApp.effectiveAppearance.isDark)) }
         if let mac = poster?.scene.mac { show(mac) }
+        noticeScreen()
         Task { await checkForUpdatesDaily() }
         Task { await lookForCrash() }
         loop = Task {
@@ -246,7 +252,7 @@ final class AppModel {
     }
 
     /// Whether Waft can take it easy: nobody is looking, and nothing depends on the next reading.
-    var isIdle: Bool { viewers == 0 && mode == .system && control == .system && !preferences.alertEnabled }
+    var isIdle: Bool { !isWatched && mode == .system && control == .system && !preferences.alertEnabled }
 
     /// Until the next reading is due, or someone opens a window.
     private func pause() async {
@@ -259,7 +265,7 @@ final class AppModel {
 
     /// One round of readings. While nobody is looking, mostly of what the menu bar, the fans and the alert need.
     func tick() async {
-        let now = ContinuousClock.now, isFull = viewers > 0 || lastFullReading.map { now - $0 >= Self.fullInterval } ?? true
+        let now = ContinuousClock.now, isFull = isWatched || lastFullReading.map { now - $0 >= Self.fullInterval } ?? true
         if isFull { lastFullReading = now }
         let wanted = watchedSensors.filter { isFull || $0.group == .cpu || $0.group == .gpu }.map(\.key)
         let snapshot = await reader.read(wanted)
@@ -399,25 +405,42 @@ final class AppModel {
         invitation = .macWorks
     }
 
+    private func noticeScreen() {
+        for (name, isOff) in [(NSWorkspace.screensDidSleepNotification, true), (NSWorkspace.screensDidWakeNotification, false),
+                              (NSWorkspace.sessionDidResignActiveNotification, true), (NSWorkspace.sessionDidBecomeActiveNotification, false)] {
+            NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.isScreenOff = isOff }
+            }
+        }
+    }
+
     /// Waft's window or menu opened, so a click may be coming.
     func viewerAppeared() {
         viewers += 1
+        if isWatched { look() }
+    }
+
+    func viewerDisappeared() {
+        viewers = max(0, viewers - 1)
+        if viewers == 0 { lookAway() }
+    }
+
+    private func look() {
         nap?.cancel()
         details.start()
         guard helper.state == .installed, !DebugState.isOn else { return }
         Task { await client.wake() }
     }
 
-    func viewerDisappeared() {
-        viewers = max(0, viewers - 1)
-        if viewers == 0 { details.stop() }
+    private func lookAway() {
+        details.stop()
         // Not in the middle of a request, which does this by itself if it ends without the fans.
         Task { if control == .system, !requests.isRunning { await hangUpIfUnwatched() } }
     }
 
     /// Without fans to hold, or anyone about to click, the helper can go.
     private func hangUpIfUnwatched() async {
-        if viewers == 0 { await client.disconnect() }
+        if !isWatched { await client.disconnect() }
     }
 
     func linkFans(_ isLinked: Bool) {
@@ -516,7 +539,7 @@ final class AppModel {
             isOnBattery = preferences.systemOnBattery && Self.readIsOnBattery()
             if isOnBattery { return nil }
             guard let hottestCore else { return nil }
-            let now = ContinuousClock.now
+            let now = clock()
             let elapsed = Double((now - lastTick).components.seconds) + Double((now - lastTick).components.attoseconds) / 1e18
             lastTick = now
             let level = smoother.update(target: preferences.curve.speed(at: hottestCore), elapsed: elapsed)
@@ -569,13 +592,13 @@ final class AppModel {
     private func slowDown() async {
         // Smart has already had them at their slowest for a while.
         guard !isResting, !isStopping, control != .asleep else { return await letGo() }
-        let current = windDown ?? (WindDown(from: fans.map(\.level)), .now)
+        let current = windDown ?? (WindDown(from: fans.map(\.level)), clock())
         if windDown == nil {
             windDown = current
             pursuing = nil
             followFans()
         }
-        let elapsed = (ContinuousClock.now - current.since) / .seconds(1)
+        let elapsed = (clock() - current.since) / .seconds(1)
         guard let levels = current.plan.levels(after: elapsed, temperature: hottestCore),
               await client.setSpeeds(zip(fans, levels).map { $0.rpm(atLevel: $1) }) == .waft
         else { return await letGo() }

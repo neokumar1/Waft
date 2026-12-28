@@ -227,6 +227,15 @@ private actor PretendMac: HardwareReader, FanHelper {
         model.viewerAppeared()
         #expect(!model.isIdle)
         await until({ await device.asked.dropFirst(before).contains(all) }, "it waited for the next reading", limit: .seconds(30))
+        // Nobody sees an open window on a display that sleeps, and once it wakes nobody should see old numbers.
+        model.isScreenOff = true
+        #expect(model.isIdle)
+        let asleep = await device.asked.count
+        await model.tick()
+        #expect(await device.asked.last == some)
+        model.isScreenOff = false
+        #expect(!model.isIdle)
+        await until({ await device.asked.dropFirst(asleep).contains(all) }, "it waited for the next reading", limit: .seconds(30))
         model.viewerDisappeared()
         #expect(model.isIdle)
         // An alert mustn't come late, and the helper has to hear from Waft every few seconds.
