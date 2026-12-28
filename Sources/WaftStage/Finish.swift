@@ -24,7 +24,7 @@ public struct Finish: Sendable, Equatable {
     /// The same colour, mixed with white. A MacBook Neo's keys are a pale shade of its case.
     func whitened(_ share: Double) -> SIMD3<Double> { SIMD3(red, green, blue) * (1 - share) + 0.86 * share }
 
-    static let silver = Finish(name: "silver", red: 0.78, green: 0.785, blue: 0.79)
+    public static let silver = Finish(name: "silver", red: 0.78, green: 0.785, blue: 0.79)
 
     /// Longest names first, so "space-black" wins over "black".
     static let all: [Finish] = [

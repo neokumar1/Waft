@@ -410,3 +410,26 @@ private actor PretendMac: HardwareReader, FanHelper {
         #expect(model.stage == nil && !model.hasFailed)
     }
 }
+
+/// macOS learns about a new Mac with an update, and until then has no picture of it.
+@MainActor @Suite struct NewestColours {
+    private func finish(_ model: String, _ name: String, code: Int?) -> String {
+        MacArtwork.finish(of: MacIdentity(computerName: "", marketingName: name, modelIdentifier: model, chip: "M9", cpuCores: 8, gpuCores: 8, memoryGB: 16, fanCount: 1, colorCode: code)).name
+    }
+
+    @Test func comeFromTheNewestRelativeThatMacOSKnows() {
+        #expect(finish("Mac99,1", "MacBook Pro (16-inch, M9)", code: 9) == "space-black")
+        #expect(finish("Mac99,1", "MacBook Pro (14-inch, M9)", code: 1) == "silver")
+        #expect(finish("Mac99,1", "MacBook Air (13-inch, M9)", code: 7) == "midnight")
+        #expect(finish("Mac99,1", "iMac (24-inch, 2030)", code: 14) == "orange")
+        // This was a red one until 2023.
+        #expect(finish("Mac99,1", "iMac (24-inch, 2030)", code: 6) == "silver")
+        #expect(finish("Mac17,10", "MacBook Pro (16-inch)", code: 9) == "space-black")
+    }
+
+    @Test func areSilverWhenNothingTellsThem() {
+        #expect(finish("Mac99,1", "MacBook Pro (16-inch, M9)", code: nil) == "silver")
+        #expect(finish("Mac99,1", "MacBook Pro (16-inch, M9)", code: 63) == "silver")
+        #expect(finish("Mac99,1", "Something new", code: 9) == "silver")
+    }
+}

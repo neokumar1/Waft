@@ -14,6 +14,16 @@ GitHub then runs the tests, builds `Waft.dmg` with its checksum, and makes a **d
 - **Leave "Set as a pre-release" off**, even for a beta. Waft's update check and the download link only see normal releases.
 - `make release` makes the same files on your own Mac.
 
+### Before the first one
+
+The order matters, because some links and promises only work once the project is public:
+
+1. Back up Waft's certificate and add it to the repository, as described [below](#wafts-certificate). Without it, the download doesn't match the fingerprint in `SECURITY.md`, and people type their password after every update.
+2. Merge everything into `main`.
+3. Make the repository public. GitHub can only prove where a download was built if everyone can see the source, and `SECURITY.md` tells people to check that.
+4. Turn on **Private vulnerability reporting** in the repository's security settings. `SECURITY.md` links to it.
+5. Tag, test the draft and publish it. Until then, the download link in the README leads nowhere, so tell people about Waft afterwards.
+
 ## The icon
 
 `Support/AppIcon.icon` holds the layers for the light, dark, clear and tinted looks. `make icon` turns them into `Support/Assets.car` with Xcode. Without Xcode, change the layers and push: the Icon run under Actions does the same, with a picture of every look. Download its result, look at the pictures, and copy `Assets.car` to `Support`.

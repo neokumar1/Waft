@@ -356,15 +356,20 @@ struct Film: Decodable {
     private func words(_ text: String, _ layer: Film.Layer) throws -> any MTLTexture {
         let name = "words/\(text)/\(layer.weight ?? 600)/\(layer.colour ?? [])"
         if let picture = pictures[name] { return picture }
-        // As tall as the frame at a scale of 1, so they stay sharp at any size on screen.
-        let size = CGFloat(film.height) * 0.5
         let descriptor = CTFontDescriptorCreateWithAttributes([kCTFontFamilyNameAttribute: "Geist", kCTFontVariationAttribute: [0x77676874: layer.weight ?? 600]] as CFDictionary)
-        let font = CTFontCreateWithFontDescriptor(descriptor, size, nil)
-        guard CTFontCopyFamilyName(font) as String == "Geist" else { throw CocoaError(.featureUnsupported) }
-        let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [
-            NSAttributedString.Key(kCTFontAttributeName as String): font, NSAttributedString.Key(kCTForegroundColorAttributeName as String): colour(layer.colour ?? [12, 12, 14]),
-            NSAttributedString.Key(kCTKernAttributeName as String): size * (layer.tracking ?? -0.045)]))
-        let bounds = CTLineGetBoundsWithOptions(line, .useOpticalBounds), edge = size * CGFloat(Self.edge)
+        func set(at size: CGFloat) throws -> (line: CTLine, bounds: CGRect) {
+            let font = CTFontCreateWithFontDescriptor(descriptor, size, nil)
+            guard CTFontCopyFamilyName(font) as String == "Geist" else { throw CocoaError(.featureUnsupported) }
+            let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [
+                NSAttributedString.Key(kCTFontAttributeName as String): font, NSAttributedString.Key(kCTForegroundColorAttributeName as String): colour(layer.colour ?? [12, 12, 14]),
+                NSAttributedString.Key(kCTKernAttributeName as String): size * (layer.tracking ?? -0.045)]))
+            return (line, CTLineGetBoundsWithOptions(line, .useOpticalBounds))
+        }
+        // As tall as the frame at a scale of 1, so they stay sharp at any size on screen. A picture can't be
+        // wider than 16,384 pixels, and a line that long is small on screen anyway.
+        let tall = CGFloat(film.height) * 0.5
+        let size = try min(tall, tall * 16_000 / (set(at: tall).bounds.width + 2 * tall * CGFloat(Self.edge)))
+        let (line, bounds) = try set(at: size), edge = size * CGFloat(Self.edge)
         let width = Int(bounds.width + 2 * edge), height = Int(size * CGFloat(Self.lineHeight))
         let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                 bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!

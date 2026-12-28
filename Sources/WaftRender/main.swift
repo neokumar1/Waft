@@ -38,7 +38,7 @@ if arguments.count > 3, arguments[1] == "--film" {
     }
     RunLoop.main.run()
 }
-guard arguments.count > 1 else {
+guard arguments.count > 1, arguments[1] != "--help" else {
     print("""
     Usage: WaftRender <folder> [name] [options]
       name                 Only Macs whose name contains this.

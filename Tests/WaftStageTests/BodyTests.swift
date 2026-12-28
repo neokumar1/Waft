@@ -501,6 +501,28 @@ private extension NotebookBase {
         }
     }
 
+    /// Read off Apple's side view of the closed Mac, in millimetres: how thick it is this far in from its front edge.
+    @Test(arguments: [(1, 4.8), (2, 5.3), (4, 5.9), (6, 6.8), (10, 7.9), (20, 10.2)] as [(Float, Float)])
+    func theWedgeFollowsApplesOutline(inset: Float, thickness: Float) throws {
+        let shell = try #require(MacBodies.body(model: "MacBookAir10,1", marketingName: "")).shell
+        let front = try #require(shell.frontHeight), lid = try #require(shell.lid), below = try #require(shell.underside), above = try #require(shell.lidEdge)
+        func rounding(_ curve: [Float], most: Float = .infinity) -> Float {
+            let share = max(1 - inset / curve[0], 0)
+            return min(curve[1], most) * (1 - sqrt(1 - share * share))
+        }
+        let base = front + (shell.height - lid - front) * inset / shell.depth
+        #expect(abs(base - rounding(below, most: base * 0.9) + lid - rounding(above) - thickness) < 0.5)
+    }
+
+    /// Apple's tour of the Mac mini: the two Thunderbolt ports are the middle two of the M2 Pro's four, and its HDMI port moves aside for the fourth.
+    @Test func theMacMinisPortsAreWhereAppleShowsThem() throws {
+        func ports(_ model: String, _ plug: MacBody.Port.Plug) throws -> [Float] {
+            try #require(MacBodies.body(model: model, marketingName: "")).ports.filter { $0.kind == plug }.map(\.at).sorted()
+        }
+        #expect(try ports("Mac14,3", .usbC) == Array(ports("Mac14,12", .usbC)[1...2]))
+        #expect(try ports("Mac14,3", .hdmi) == [-15.4] && ports("Mac14,12", .hdmi) == [-31])
+    }
+
     /// Apple's tour of the iMac: with two ports, they're where the middle two of four would be. Its repair manual
     /// shows that the fan it keeps is the one on the left, seen from the front.
     @Test func smallerIMacsHaveTheMiddlePortsAndTheLeftFan() throws {
