@@ -261,6 +261,27 @@ final class MacBuilder {
         return material
     }
 
+    /// Draws what's painted on the closed case, such as a grille, and the shadow on the desk before the air in
+    /// front of them. Left to itself, RealityKit goes by the distance to the middle of each, and sometimes
+    /// draws a grille over the air that comes out of it. While the case is see-through, that works better.
+    func orderLayers(under air: Entity?, isClosed: Bool) {
+        func arrange(_ entity: Entity) {
+            if let model = entity.components[ModelComponent.self], !model.materials.isEmpty, !model.materials.contains(where: \.isSolid) {
+                entity.components.set(ModelSortGroupComponent(group: Self.layers, order: 0))
+            }
+            entity.children.forEach(arrange)
+        }
+        func forget(_ entity: Entity) {
+            entity.components.remove(ModelSortGroupComponent.self)
+            entity.children.forEach(forget)
+        }
+        for entity in [cover, shadow].compactMap({ $0 }) { if isClosed { arrange(entity) } else { forget(entity) } }
+        if isClosed { air?.components.set(ModelSortGroupComponent(group: Self.layers, order: 1)) } else { air.map(forget) }
+    }
+
+    private static let layers = ModelSortGroup(depthPass: nil)
+    private var shadow: Entity?
+
     private func addShadow() {
         // An iMac touches the desk only with its foot.
         let width = body.kind == .display ? 130 : shell.width, margin: Float = 130
@@ -268,6 +289,7 @@ final class MacBuilder {
         let plane = ModelEntity(mesh: .generatePlane(width: (width + margin * 2) * Meshes.mm, depth: (shell.depth + margin * 2) * Meshes.mm), materials: [Self.decal(texture)])
         // An iMac's foot turns to glass, so its shadow goes too.
         (body.kind == .display ? cover : root).addChild(plane.placed(0, -0.3, 0))
+        shadow = plane
     }
 
     /// The inside of the case, darker than the outside so the parts stand out.

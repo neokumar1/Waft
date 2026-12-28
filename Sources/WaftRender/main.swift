@@ -7,7 +7,7 @@ import WaftStage
 @MainActor
 func snapshot(_ stage: MacStage, size: Int, to url: URL) async throws {
     // Large scenes take a few frames to reach the GPU.
-    for _ in 0..<11 {
+    for _ in 0..<15 {
         stage.step(1.0 / 60)
         _ = try await stage.picture(width: size * 8 / 5, height: size, dt: 1.0 / 60)
     }
@@ -38,6 +38,7 @@ guard arguments.count > 1 else {
       --fans 1             How many fans it has, for models that were sold with one or two.
       --select gpu         Selects a part, with --view. A wrong name lists the right ones.
       --size 900           The height of each picture.
+      --whole              Draws the air with RealityKit too, to compare.
       --stopping           The moments after the fans stop, to check that nothing jumps.
     """)
     exit(EXIT_FAILURE)
@@ -67,7 +68,8 @@ Task { @MainActor in
             let stage = try await MacStage(body: body, finish: .matching(artwork: "-" + (option("finish") ?? "silver")), chip: chip(for: body), fanCount: fanCount) { wallpaper }
             stage.reading = StageReading(
                 temperatures: [.cpu: 78, .gpu: 64, .memory: 55, .battery: 33, .storage: 41],
-                fans: (0..<fanCount).map { Fan(id: $0, rpm: 3600, minimum: 1500, maximum: 5500) }, watts: 45)
+                fans: (0..<fanCount).map { Fan(id: $0, rpm: arguments.contains("--off") ? 0 : 3600, minimum: 1500, maximum: 5500) }, watts: 45)
+            stage.drawsAirAlone = !arguments.contains("--whole")
             let name = body.name.replacingOccurrences(of: " ", with: "-").lowercased()
             stage.background = light
             for _ in 0..<90 { stage.step(1.0 / 30) }

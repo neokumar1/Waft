@@ -140,7 +140,7 @@ public struct CameraRig {
 
     var position: SIMD3<Float> { center - axes.forward * current.distance * backOff }
 
-    private var axes: (right: SIMD3<Float>, up: SIMD3<Float>, forward: SIMD3<Float>) {
+    var axes: (right: SIMD3<Float>, up: SIMD3<Float>, forward: SIMD3<Float>) {
         let forward = -SIMD3(
             sin(current.yaw) * cos(current.pitch), sin(current.pitch), cos(current.yaw) * cos(current.pitch))
         let right = normalize(cross(forward, [0, 1, 0]))

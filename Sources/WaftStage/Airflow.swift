@@ -12,7 +12,7 @@ final class Air {
     let flows: [Airflow]
     private let mesh: LowLevelMesh
     /// Where each flow's strands start in the mesh.
-    private let starts: [Int]
+    let starts: [Int]
     private var shown: [Bool]
     private var eye: SIMD3<Float>?
 
@@ -101,20 +101,34 @@ final class Air {
 @MainActor
 final class Airflow {
     static let samples = 22
+    /// Long streaks running along a faint, steady line.
+    static let wavelength: Float = 0.052
 
-    private struct Strand {
-        var length: Float, offset: Float, pace: Float
+    // `AirPass` hands these to the graphics chip as they are, so their order matters.
+
+    struct Strand {
+        var length: Float, offset: Float
+        /// A multiple of 1/256, so that `Breath.cycles` can start over without a jump.
+        var pace: Float
         /// The fan level at which this strand appears.
         var joins: Float
-        var isGlow: Bool
+        /// 1 for the wide, faint ones.
+        var glow: Float
     }
 
     /// What stays the same from frame to frame.
-    private struct Point {
+    struct Point {
         var place: SIMD3<Float>, along: SIMD3<Float>
         var reach: Float, solid: Float
         /// Warmth of the air here, before and after counting how hot the Mac is.
         var heat: Float, warming: Float
+    }
+
+    /// What changes.
+    struct Breath {
+        var level: Float = 0, warmth: Float = 0, opacity: Float = 1
+        /// How far the air has come, in wavelengths. Starts over after 256, to stay precise for weeks.
+        var cycles: Float = 0
     }
 
     let flow: MacBody.Flow
@@ -122,14 +136,12 @@ final class Airflow {
     var isInside: Bool { flow.shape != .slot && flow.shape != .ring }
     /// The renderer sorts see-through things by their bounds, so these have to be honest.
     let bounds: BoundingBox
-    private let strands: [Strand]
-    private let points: [Point]
-    /// Precise enough to stay smooth after weeks.
-    private var travelled = 0.0
-    private var level: Float = 0, warmth: Float = 0, opacity: Float = 1
+    let strands: [Strand]
+    let points: [Point]
+    private(set) var breath = Breath()
 
     var strandCount: Int { strands.count }
-    var isVisible: Bool { level > 0.004 }
+    var isVisible: Bool { breath.level > 0.004 }
 
     /// - Parameters:
     ///   - clockwise: Which way the fan turns, seen from its inlet.
@@ -149,8 +161,8 @@ final class Airflow {
             let width = (isGlow ? random.next(in: 2.2...3.6) : random.next(in: 0.42...0.85)) * scale
             // Inside the machine some strands pick up warmth before others.
             let tint = random.next(in: 0...1)
-            strands.append(Strand(length: length, offset: random.next(in: 0...1), pace: random.next(in: 0.8...1.25),
-                                  joins: random.next(in: 0...0.75), isGlow: isGlow))
+            strands.append(Strand(length: length, offset: random.next(in: 0...1), pace: (random.next(in: 0.8...1.25) * 256).rounded() / 256,
+                                  joins: random.next(in: 0...0.75), glow: isGlow ? 1 : 0))
             for step in curve.indices {
                 let t = Float(step) / Float(curve.count - 1)
                 let along = normalize(curve[min(step + 1, curve.count - 1)] - curve[max(step - 1, 0)])
@@ -192,11 +204,11 @@ final class Airflow {
     ///   - warmth: How hot the leaving air is, from 0 to 1.
     ///   - opacity: Below 1 while something behind this air is being looked at.
     func update(level: Float, warmth: Float, opacity: Float = 1, dt: Float) {
-        self.level = level
-        self.warmth = warmth
-        self.opacity = opacity
+        (breath.level, breath.warmth, breath.opacity) = (level, warmth, opacity)
         // Metres per second on the model. Slow enough to follow by eye, even at full speed.
-        if isVisible { travelled += Double(dt * (0.02 + (flow.role == .exhaust ? 0.20 : 0.13) * level)) }
+        guard isVisible else { return }
+        let speed = 0.02 + (flow.role == .exhaust ? 0.20 : 0.13) * level
+        breath.cycles = (breath.cycles + dt * speed / Self.wavelength).truncatingRemainder(dividingBy: 256)
     }
 
     /// Turns the ribbons towards the camera. Each point is three vertices, side by side.
@@ -214,15 +226,14 @@ final class Airflow {
 
     /// How bright and how warm each point is, which is also where to look in the strand texture.
     func light(in looks: UnsafeMutableBufferPointer<SIMD2<Float>>, from start: Int) {
-        // Long streaks running along a faint, steady line.
-        let wavelength: Float = 0.052
-        let arriving = Self.smooth(level / 0.06), force = (0.72 + 0.28 * level) * opacity
+        let level = breath.level, wavelength = Self.wavelength
+        let arriving = Self.smooth(level / 0.06), force = (0.72 + 0.28 * level) * breath.opacity
         let count = Self.samples
         points.withUnsafeBufferPointer { points in
             for (index, strand) in strands.enumerated() {
                 let present = Self.smooth((level + 0.12 - strand.joins) / 0.2) * arriving * force
                 let first = index * count
-                let shift = strand.offset - Float((travelled * Double(strand.pace / wavelength)).truncatingRemainder(dividingBy: 1))
+                let shift = strand.offset - (breath.cycles * strand.pace).truncatingRemainder(dividingBy: 1)
                 let step = strand.length / wavelength / Float(count - 1)
                 for sample in 0..<count {
                     let point = points[first + sample]
@@ -230,10 +241,10 @@ final class Airflow {
                     if present > 0.001 {
                         let place = Float(sample) * step + shift
                         let wave = place - place.rounded(.down)
-                        let streak = strand.isGlow ? 0.7 : Self.smooth(wave / 0.7) * Self.smooth((1 - wave) / 0.3)
+                        let streak = strand.glow > 0 ? 0.7 : Self.smooth(wave / 0.7) * Self.smooth((1 - wave) / 0.3)
                         strength = present * point.solid * (0.42 + 0.58 * streak)
                     }
-                    let heat = min(point.heat + point.warming * warmth, 0.98)
+                    let heat = min(point.heat + point.warming * breath.warmth, 0.98)
                     let at = start + (first + sample) * 3
                     looks[at] = [0.02, heat]
                     looks[at + 1] = [max(strength, 0.02), heat]

@@ -1,0 +1,69 @@
+#!/bin/bash
+# Measures what Waft costs in five states, three readings each, in about a minute:
+#
+#     scripts/rsi-check.sh [Waft.app]
+#
+# Without an app it builds one: as fast as the real one, but with the words for choosing a state (see
+# DebugState). Run scripts/test.sh for whether it still works and looks the same.
+#
+# Processor and graphics are shares of one second. Energy is the processor's alone.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
+
+app=${1:-}
+if [[ -z $app ]]; then
+    app=build/measure/Waft.app
+    scripts/swift.sh build -c release --product Waft --scratch-path build/measure-build -Xswiftc -DDEBUG
+    products=$(scripts/swift.sh build -c release --show-bin-path --scratch-path build/measure-build -Xswiftc -DDEBUG)
+    rm -rf "$app"; mkdir -p "$app"/Contents/{MacOS,Resources}
+    cp Support/Info.plist "$app/Contents/"; plutil -replace CFBundleIdentifier -string dev.waft.Waft.debug "$app/Contents/Info.plist"
+    cp "$products/Waft" "$app/Contents/MacOS/"; cp -R "$products/Waft_WaftStage.bundle" "$app/Contents/Resources/"
+    codesign --force --sign - "$app"
+fi
+
+cat > "$work/usage.c" <<'C'
+#include <libproc.h>
+#include <mach/mach_time.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+// Graphics time so far in milliseconds, which only the graphics driver knows.
+static double graphics(int pid) {
+    char command[200], line[4096], owner[40]; double sum = 0, own = 0;
+    snprintf(command, sizeof command, "/usr/sbin/ioreg -r -c AGXDeviceUserClient -d 1 -w 0"); snprintf(owner, sizeof owner, "\"pid %d,", pid);
+    FILE *f = popen(command, "r");
+    while (fgets(line, sizeof line, f)) {
+        if (strstr(line, "\"AppUsage\"")) { own = 0; for (char *at = line; (at = strstr(at, "accumulatedGPUTime\"=")); ) { at += 20; own += atof(at); } }
+        if (strstr(line, "IOUserClientCreator") && strstr(line, owner)) sum += own;
+    }
+    pclose(f); return sum / 1e6;
+}
+int main(int c, char **v) {
+    int pid = atoi(v[1]); double s = atof(v[2]);
+    struct rusage_info_v6 a, b; mach_timebase_info_data_t t; mach_timebase_info(&t);
+    double before = graphics(pid);
+    if (proc_pid_rusage(pid, RUSAGE_INFO_V6, (rusage_info_t *)&a)) return 1;
+    usleep(s * 1e6);
+    proc_pid_rusage(pid, RUSAGE_INFO_V6, (rusage_info_t *)&b);
+    double cpu = ((b.ri_user_time - a.ri_user_time) + (b.ri_system_time - a.ri_system_time)) * (double)t.numer / t.denom / 1e9 / s * 100;
+    printf("%5.1f%% / %4.0f mW / %4.1f%%   ", cpu, (b.ri_energy_nj - a.ri_energy_nj) / 1e6 / s, (graphics(pid) - before) / (s * 1000) * 100);
+}
+C
+cc -O2 -o "$work/usage" "$work/usage.c"
+
+printf '%-34s %8s   %s\n' State Memory 'Processor / energy / graphics, three times'
+state() {
+    WAFT_MAC=MacBookPro18,2 WAFT_SHOW=behind,front,private,dark,system$2 "$app/Contents/MacOS/Waft" > /dev/null 2>&1 & local pid=$!
+    sleep 6
+    local readings=""
+    for _ in 1 2 3; do readings+=$("$work/usage" $pid 2.5); done
+    printf '%-34s %5s MB   %s\n' "$1" "$(footprint $pid | grep -m1 Footprint: | awk '{print $5}')" "$readings"
+    kill $pid; wait $pid 2> /dev/null || true
+}
+state "Only the menu bar item" ,menubar
+state "Window, fans at everyday speed" ""
+state "Window, fans at full speed" ,air
+state "Window as large as the screen" ,large
+state "Inside, fans at full speed" ,inside,air

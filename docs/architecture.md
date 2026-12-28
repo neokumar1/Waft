@@ -56,6 +56,7 @@ A root helper that sets fan speeds must not take orders from just anyone. Usuall
 
 Each Mac is a JSON file of measurements: the case, ports, vents, parts and the paths air takes. `MacBuilder` turns it into shapes, so correcting a vent means changing a number. There are no 3D files, and no artwork by Apple.
 
+- **While the camera rests, only the air is drawn.** RealityKit would draw the whole Mac again for every frame, just to move a few strands. `AirPass` keeps the finished picture of the Mac and a map of how far away each point is, and the graphics chip draws the strands over it by itself. That takes about a third of the processor time and a quarter of the energy. RealityKit takes over again as soon as you turn the Mac or open the case, and a test holds the two to the same look.
 - **RealityKit draws into a plain Metal view** through `RealityRenderer`, so the app and `make renders` share the same code.
 - **All the air is one mesh.** RealityKit does some bookkeeping for each mesh that changes, and that cost far more than working out the air.
 - **One spring moves the camera**, from wherever it is and at the speed it has, so you can change your mind halfway. The sidebar uses the same spring and moves with it.
@@ -69,9 +70,10 @@ Measured on a 16-inch MacBook Pro with M1 Max:
 | | Memory | One CPU core |
 |---|---|---|
 | Only the menu bar item | 22 MB | 0.5% |
-| Window open | 370 MB | 8 to 16% |
+| Window open | 380 to 410 MB | 5 to 6% |
 | Window covered by others | 360 MB | 2% |
-| Window as large as the screen | 635 MB | 15% |
+| Window as large as the screen | 640 MB | 5% |
+| Inside the open case, fans at full speed | 375 MB | 17% |
 | The same in light mode | 380 MB | 8% |
 
 About 200 MB of that is RealityKit itself: a scene with nothing but a grey box needs as much. It keeps most of it until Waft quits, even after the window closes. So a minute later Waft opens a fresh copy of itself and hands over the last hour, the highest temperatures and the events for a report, in a file only you can read. The fresh copy reads that file, deletes it and asks the old one to quit. This happens only while **Keep Waft in the menu bar** is on, macOS has the fans, and no window, menu or question is open (`QuietRestart`, `AppModel.isQuiet`). If the fresh copy doesn't start, the old one stays.

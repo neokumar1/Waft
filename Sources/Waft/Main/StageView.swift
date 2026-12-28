@@ -205,10 +205,8 @@ final class StageNSView: NSView {
         model.updateLabels(size: bounds.size)
         guard let drawable = metal.nextDrawable() else { return }
         isRendering = true
-        nonisolated(unsafe) let target = drawable
         do {
-            try stage.render(to: drawable.texture, dt: dt) { [weak self] in
-                target.present()
+            isRendering = try stage.render(on: drawable, dt: dt) { [weak self] in
                 DispatchQueue.main.async { self?.finished() }
             }
         } catch {

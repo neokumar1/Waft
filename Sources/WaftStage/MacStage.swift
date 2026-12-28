@@ -1,5 +1,6 @@
 import AppKit
 import Metal
+import QuartzCore
 import RealityKit
 import WaftCore
 
@@ -58,6 +59,12 @@ public final class MacStage {
     private var isCameraMoving = false
     private let builder: MacBuilder
     private let air: Air?
+    /// Draws only the air while the camera rests. Nil where that's not possible.
+    private(set) var airPass: AirPass?
+    /// False draws everything with RealityKit, to compare the two.
+    public var drawsAirAlone = true
+    /// Goes up whenever the Mac looks different from where it's seen now.
+    private var version = 0
     private var airOnDark: UnlitMaterial?
     private var airOnLight: UnlitMaterial?
     private var isOnDark: Bool?
@@ -133,6 +140,7 @@ public final class MacStage {
 
         if let air {
             builder.root.addChild(air.entity)
+            airPass = await AirPass(air, solid: [builder.cover])
             airOnLight = Textures.airOnLight.map { MacBuilder.decal($0) }
             // On a dark background strands add their light together, as they do on film.
             var adding = UnlitMaterial.Program.Descriptor()
@@ -183,6 +191,7 @@ public final class MacStage {
 
     /// On a dark background the room gets darker too, and air has to glow to be seen.
     private func adaptToBackground() {
+        version += 1
         // Only with tone mapping "on" here does the colour come out as it went in.
         backdrop.model?.materials = [UnlitMaterial(color: NSColor(cgColor: background) ?? .white, applyPostProcessToneMap: true)]
         let parts = background.converted(to: CGColorSpace(name: CGColorSpace.sRGB)!, intent: .defaultIntent, options: nil)?.components ?? [1]
@@ -216,6 +225,7 @@ public final class MacStage {
 
         // The case turns to smoky glass where it stands, so the vents stay where they belong.
         if shownOpenness != open {
+            if shownOpenness == nil || (shownOpenness == 0) != (open == 0) { builder.orderLayers(under: air?.entity, isClosed: open == 0) }
             shownOpenness = open
             builder.cover.isEnabled = open < 0.995
             builder.insides.isEnabled = open > 0
@@ -241,8 +251,6 @@ public final class MacStage {
             motion = max(motion, spinFans(dt))
         }
         warmCase(open: open)
-
-        camera.look(at: rig.center, from: rig.position, relativeTo: nil)
         return motion
     }
 
@@ -323,7 +331,6 @@ public final class MacStage {
                            dt: reduceMotion ? 0 : dt)
             if level > 0.004, !reduceMotion { motion = max(motion, level > 0.5 ? .brisk : .gentle) }
         }
-        air.update(eye: rig.position)
         return motion
     }
 
@@ -339,8 +346,59 @@ public final class MacStage {
         heat.isEnabled = strength > 0.01
     }
 
-    /// The texture has to allow writing from a shader.
+    /// Whether the next frame of this size will be nothing but air.
+    func isAirAlone(on texture: any MTLTexture) -> Bool { restingScene(on: texture).map { airPass?.hasPicture(of: $0) == true } ?? false }
+
+    /// Draws one frame in a window and shows it.
+    /// - Parameter completed: Called once it's on the screen, but only if this returns true. Until then
+    ///   it's too early for the next one.
+    public func render(on drawable: any CAMetalDrawable, dt: TimeInterval, completed: @escaping @Sendable () -> Void) throws -> Bool {
+        if let frame = airAlone(on: drawable.texture) {
+            frame.draw(on: drawable)
+            return false
+        }
+        nonisolated(unsafe) let target = drawable
+        try render(to: drawable.texture, dt: dt) {
+            target.present()
+            completed()
+        }
+        return true
+    }
+
+    /// Draws one frame. The texture has to allow writing from a shader.
     public func render(to texture: any MTLTexture, dt: TimeInterval, completed: (@Sendable () -> Void)? = nil) throws {
+        if let frame = airAlone(on: texture) { return frame.draw(completed: completed) }
+        if let scene = restingScene(on: texture), let airPass, airPass.isSettled(in: scene), let plate = airPass.makePlate(for: scene), let frame = airAlone(on: texture) {
+            return try renderAll(to: plate, dt: dt, withAir: false) { frame.draw(completed: completed) }
+        }
+        try renderAll(to: texture, dt: dt, completed: completed)
+    }
+
+    /// What there is to see while the camera rests. Nil while more than the air moves.
+    private func restingScene(on texture: any MTLTexture) -> AirPass.Scene? {
+        guard airPass != nil, drawsAirAlone, !isCameraMoving, rig.openness == 0, texture.pixelFormat == .bgra8Unorm_srgb else { return nil }
+        return AirPass.Scene(rig: rig.view, width: texture.width, height: texture.height, version: version)
+    }
+
+    /// A frame of nothing but air, if there's a picture of the Mac to put it on.
+    private func airAlone(on texture: any MTLTexture) -> AirPass.Frame? {
+        guard let scene = restingScene(on: texture) else {
+            airPass?.rest()
+            return nil
+        }
+        return airPass?.frame(of: scene, on: texture, isDark: isOnDark == true)
+    }
+
+    /// Draws everything with RealityKit.
+    /// - Parameter other: Where to look from, if not from where the camera is.
+    private func renderAll(to texture: any MTLTexture, dt: TimeInterval, withAir: Bool = true, from other: CameraRig? = nil,
+                           completed: (@Sendable () -> Void)? = nil) throws {
+        let eye = other ?? rig
+        camera.look(at: eye.center, from: eye.position, relativeTo: nil)
+        if withAir { air?.update(eye: eye.position) }
+        let isShown = air?.entity.isEnabled ?? false
+        if !withAir { air?.entity.isEnabled = false }
+        defer { air?.entity.isEnabled = isShown }
         let size = Enlarger.size(for: (texture.width, texture.height), savesMemory: savesMemory)
         guard let enlarger, size != (texture.width, texture.height), let canvas = enlarger.canvas(size, like: texture) else {
             enlarger?.rest()
@@ -355,7 +413,7 @@ public final class MacStage {
 
     /// Draws one frame into a picture.
     public func picture(width: Int, height: Int, dt: TimeInterval = 0) async throws -> CGImage {
-        try await start(width: width, height: height, dt: dt).image()
+        try await start(width: width, height: height) { try render(to: $0, dt: dt, completed: $1) }.image()
     }
 
     /// The view a window opens with: the Mac at rest, before any air moves. Nil while the case is open.
@@ -366,14 +424,10 @@ public final class MacStage {
         guard rig.openness == 0, !rig.isInside else { return nil }
         var opening = rig.arrived
         opening.current = rig.home
-        let moving = [air?.entity, heat].compactMap { $0 }.filter(\.isEnabled)
-        moving.forEach { $0.isEnabled = false }
-        camera.look(at: opening.center, from: opening.position, relativeTo: nil)
-        defer {
-            moving.forEach { $0.isEnabled = true }
-            camera.look(at: rig.center, from: rig.position, relativeTo: nil)
-        }
-        return try start(width: width, height: height, dt: 0)
+        let warmth = heat?.isEnabled ?? false
+        heat?.isEnabled = false
+        defer { heat?.isEnabled = warmth }
+        return try start(width: width, height: height) { try renderAll(to: $0, dt: 0, withAir: false, from: opening, completed: $1) }
     }
 
     /// A frame on its way to becoming a picture.
@@ -395,13 +449,13 @@ public final class MacStage {
         }
     }
 
-    private func start(width: Int, height: Int, dt: TimeInterval) throws -> Exposure {
+    private func start(width: Int, height: Int, draw: (any MTLTexture, @escaping @Sendable () -> Void) throws -> Void) throws -> Exposure {
         let size = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm_srgb, width: width, height: height, mipmapped: false)
         size.usage = [.renderTarget, .shaderRead, .shaderWrite]
         size.storageMode = .shared
         guard let texture = MTLCreateSystemDefaultDevice()?.makeTexture(descriptor: size) else { throw CocoaError(.featureUnsupported) }
         let (isDone, finish) = AsyncStream.makeStream(of: Void.self)
-        try render(to: texture, dt: dt) { finish.finish() }
+        try draw(texture) { finish.finish() }
         return Exposure(texture: texture, isDone: isDone)
     }
 
@@ -415,13 +469,16 @@ public final class MacStage {
         builder.root.isEnabled = false
         for _ in 0..<8 {
             await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
-                do { try render(to: texture, dt: 1.0 / 60) { done.resume() } } catch { done.resume() }
+                do { try renderAll(to: texture, dt: 1.0 / 60) { done.resume() } } catch { done.resume() }
             }
         }
     }
 
     /// Changes the picture on the Mac's screen. Without one it shows Waft's own.
-    public func show(_ wallpaper: CGImage?) async { await builder.show(wallpaper) }
+    public func show(_ wallpaper: CGImage?) async {
+        await builder.show(wallpaper)
+        version += 1
+    }
 
     /// Draws the open case where nobody sees it. The first time takes the renderer a fifth of a
     /// second, and the case would stop halfway while it opens.
@@ -434,7 +491,7 @@ public final class MacStage {
         for distance in [(rig.home.distance * 0.8 + rig.inside.distance) / 2, rig.inside.distance] {
             rig.current.distance = distance
             step(0)
-            _ = try await start(width: 96, height: 60, dt: 0).image()
+            _ = try await start(width: 96, height: 60) { try renderAll(to: $0, dt: 0, completed: $1) }.image()
         }
     }
 

@@ -20,18 +20,21 @@ enum Textures {
 
     /// Colours for moving air. Left to right is how solid it is, bottom to top how warm.
     /// Bright on a dark background, where strands add light. Deeper on a light one, where they can't.
-    static let airOnDark = air([
+    static let airOnDark = texture(airColoursOnDark, mipmaps: false)
+    static let airOnLight = texture(airColoursOnLight, mipmaps: false)
+
+    static let airColoursOnDark = air([
         (0, [0.10, 0.50, 1.00]), (0.22, [0.36, 0.52, 1.00]), (0.42, [0.78, 0.62, 0.92]),
         (0.62, [1.00, 0.48, 0.42]), (0.80, [1.00, 0.33, 0.28]), (1, [1.00, 0.20, 0.18]),
     ])
-    static let airOnLight = air([
+    static let airColoursOnLight = air([
         (0, [0.05, 0.42, 0.98]), (0.22, [0.27, 0.42, 0.96]), (0.42, [0.66, 0.46, 0.86]),
         (0.62, [0.95, 0.40, 0.38]), (0.80, [0.95, 0.26, 0.23]), (1, [0.88, 0.12, 0.13]),
     ])
 
-    private static func air(_ stops: [(CGFloat, SIMD3<Double>)]) -> TextureResource? {
+    private static func air(_ stops: [(CGFloat, SIMD3<Double>)]) -> CGImage? {
         // A lookup table, not a picture: smaller copies would mix warm air into cool.
-        return texture(draw(128, 128) { context in
+        draw(128, 128) { context in
             for x in 0..<128 {
                 // Clear a little way in, so no edge pixel can land on something solid.
                 let t = max(Double(x) / 127 - 0.06, 0) / 0.94
@@ -44,7 +47,7 @@ enum Textures {
                 context.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 0, y: 128), options: [])
                 context.restoreGState()
             }
-        }, mipmaps: false)
+        }
     }
 
     /// What a Mac's screen looks like: a picture behind round corners and the camera's housing.
