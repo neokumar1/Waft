@@ -27,5 +27,5 @@ jobs:
         run: sw_vers && swift --version
       - name: Test
         run: make test
-      - name: Build the app
-        run: make app
+      - name: Make the installer
+        run: make release

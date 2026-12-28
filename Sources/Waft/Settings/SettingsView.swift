@@ -91,7 +91,7 @@ struct SettingsView: View {
         switch model.updates.state {
         case .unknown, .checking: "Waft asks GitHub for the newest version number and sends nothing about you or this Mac."
         case .current: "This is the newest version."
-        case .available: "A newer version is ready to download. Put it in your Applications folder in place of this one."
+        case .available: "A newer version is ready to download. Drag it to your Applications folder and choose Replace."
         case .failed: "Waft couldn’t get an answer from GitHub. Check your internet connection and try again."
         }
     }

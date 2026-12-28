@@ -22,7 +22,7 @@ The rules are in [`Sources/FanControl`](Sources/FanControl) and [`HelperInstalle
 - **Waft has no paid Apple signature.** macOS can't tell you who made your copy, so get it from this page or build it yourself. For a download, you can check that GitHub built it from this source:
 
   ```
-  gh attestation verify Waft.zip --repo neokumar1/Waft
+  gh attestation verify Waft.dmg --repo neokumar1/Waft
   ```
 
 - **An app you approve is trusted.** If someone could already replace Waft on your Mac before you typed your password, the replacement would be what you approve.

@@ -25,7 +25,7 @@ enum InstallerCleanup {
     @MainActor static func offer(_ preferences: Preferences) async {
         guard !DebugState.isOn, preferences.cleanedUpAfter != Project.version, isInstalled(Bundle.main.bundleURL) else { return }
         preferences.cleanedUpAfter = Project.version
-        guard let installer = await find(), ask(about: installer), await !remove(installer) else { return }
+        guard let installer = await find(), ask(about: installer), await remove(installer) == nil else { return }
         // Then at least show where it is.
         NSWorkspace.shared.activateFileViewerSelecting([installer.image])
     }
@@ -40,16 +40,21 @@ enum InstallerCleanup {
         return alert.runModal() == .alertFirstButtonReturn
     }
 
+    /// The image that holds this copy of Waft.
     @concurrent private static func find() async -> Installer? {
+        guard let requirement = HelperInstaller.clientRequirement() else { return nil }
+        return await openImages().first { HelperInstaller.isIntact($0.disk.appending(path: "Waft.app"), requirement: requirement) }
+    }
+
+    @concurrent static func openImages() async -> [Installer] {
         let list = Process(), output = Pipe()
         list.executableURL = URL(filePath: "/usr/bin/hdiutil")
         list.arguments = ["info", "-plist"]
         list.standardOutput = output
         list.standardError = FileHandle.nullDevice
-        guard (try? list.run()) != nil, let found = try? output.fileHandleForReading.readToEnd() else { return nil }
+        guard (try? list.run()) != nil, let found = try? output.fileHandleForReading.readToEnd() else { return [] }
         list.waitUntilExit()
-        guard let requirement = HelperInstaller.clientRequirement() else { return nil }
-        return installers(in: found).first { HelperInstaller.isIntact($0.disk.appending(path: "Waft.app"), requirement: requirement) }
+        return installers(in: found)
     }
 
     /// The open disk images in what `hdiutil info -plist` says.
@@ -64,14 +69,15 @@ enum InstallerCleanup {
     }
 
     /// Closes the image and puts it in the Trash, from where it can be put back.
-    /// - Returns: False if macOS or the person didn't allow it.
-    @concurrent static func remove(_ installer: Installer) async -> Bool {
+    /// - Returns: Where it is now, or nil if macOS or the person didn't allow it.
+    @concurrent static func remove(_ installer: Installer) async -> URL? {
+        var place: NSURL?
         do {
             try NSWorkspace.shared.unmountAndEjectDevice(at: installer.disk)
-            try FileManager.default.trashItem(at: installer.image, resultingItemURL: nil)
-            return true
+            try FileManager.default.trashItem(at: installer.image, resultingItemURL: &place)
         } catch {
-            return false
+            return nil
         }
+        return place as URL?
     }
 }

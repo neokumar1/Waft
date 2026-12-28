@@ -9,7 +9,7 @@
    git push origin main v0.9.1
    ```
 
-GitHub then runs the tests, builds `Waft.zip` with its checksum, and makes a **draft** release. Download the zip from the draft, try it, and publish it.
+GitHub then runs the tests, builds `Waft.dmg` with its checksum, and makes a **draft** release. Download the disk image from the draft, install Waft from it, and publish it.
 
 - **Leave "Set as a pre-release" off**, even for a beta. Waft's update check and the download link only see normal releases.
 - `make release` makes the same files on your own Mac.

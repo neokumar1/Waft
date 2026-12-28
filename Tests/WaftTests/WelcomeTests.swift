@@ -46,4 +46,24 @@ import Testing
         #expect(InstallerCleanup.installers(in: data) == [.init(image: URL(filePath: "/Users/someone/Downloads/Waft 2.dmg"), disk: URL(filePath: "/Volumes/Waft 1"))])
         #expect(InstallerCleanup.installers(in: Data("nonsense".utf8)).isEmpty)
     }
+
+    /// With a small image of its own, which it deletes again.
+    @Test @concurrent nonisolated func theInstallerIsClosedAndCanBePutBack() async throws {
+        let files = FileManager.default, folder = files.temporaryDirectory.appending(path: UUID().uuidString)
+        let contents = folder.appending(path: "contents"), image = folder.appending(path: "Test \(UUID().uuidString).dmg"), disk = folder.appending(path: "disk")
+        try files.createDirectory(at: contents, withIntermediateDirectories: true)
+        try files.createDirectory(at: disk, withIntermediateDirectories: true)
+        defer { try? files.removeItem(at: folder) }
+        try Data("hello".utf8).write(to: contents.appending(path: "file"))
+        for arguments in [["create", "-quiet", "-fs", "HFS+", "-srcfolder", contents.path, image.path], ["attach", "-quiet", "-nobrowse", "-noautoopen", "-mountpoint", disk.path, image.path]] {
+            let tool = try Process.run(URL(filePath: "/usr/bin/hdiutil"), arguments: arguments)
+            tool.waitUntilExit()
+            try #require(tool.terminationStatus == 0)
+        }
+        let installer = try #require(await InstallerCleanup.openImages().first { $0.image.lastPathComponent == image.lastPathComponent })
+        let place = try #require(await InstallerCleanup.remove(installer))
+        defer { try? files.removeItem(at: place) }
+        #expect(files.fileExists(atPath: place.path) && !files.fileExists(atPath: image.path))
+        #expect(await !InstallerCleanup.openImages().contains(installer))
+    }
 }

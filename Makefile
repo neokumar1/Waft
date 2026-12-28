@@ -16,7 +16,7 @@ renders: ## Draw every Mac model to build/renders
 icon: ## Make the app icon again after changing it
 	@scripts/icon.sh
 
-release: ## Make build/release/Waft.zip
+release: ## Make build/release/Waft.dmg
 	@scripts/release.sh
 
 install: app ## Copy Waft to the Applications folder and open it

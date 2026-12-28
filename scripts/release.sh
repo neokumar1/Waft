@@ -1,5 +1,5 @@
 #!/bin/bash
-# Makes everything a release needs in build/release: Waft.zip, its checksum and the notes.
+# Makes everything a release needs in build/release: Waft.dmg, its checksum and the notes.
 #
 #   scripts/release.sh          to try it out
 #   scripts/release.sh v0.9.0   also checks that the tag fits the version
@@ -27,19 +27,26 @@ grep -q '[^[:space:]]' "$out/notes.md" || fail "CHANGELOG.md says nothing about 
 } >> "$out/notes.md"
 
 scripts/bundle.sh
-pack() { rm -f "$out/Waft.zip"; ditto -c -k --sequesterRsrc --keepParent build/Waft.app "$out/Waft.zip"; }
-pack
+check=$(mktemp -d)
+trap 'hdiutil detach -quiet -force "$check/disk" 2>/dev/null || true; rm -rf "$check"' EXIT
+notarize() { xcrun notarytool submit "$1" --key "$NOTARY_KEY" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER" --wait; }
+# First Waft itself, so that it also opens without the internet, then the image around it.
 if [[ -n ${NOTARY_KEY:-} ]]; then
-    xcrun notarytool submit "$out/Waft.zip" --key "$NOTARY_KEY" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER" --wait
+    ditto -c -k --keepParent build/Waft.app "$check/Waft.zip"
+    notarize "$check/Waft.zip"
     xcrun stapler staple build/Waft.app
-    pack
 fi
-(cd "$out" && shasum -a 256 Waft.zip > Waft.zip.sha256)
+scripts/make-dmg.sh "$out/Waft.dmg"
+if [[ -n ${NOTARY_KEY:-} ]]; then
+    notarize "$out/Waft.dmg"
+    xcrun stapler staple "$out/Waft.dmg"
+fi
+(cd "$out" && shasum -a 256 Waft.dmg > Waft.dmg.sha256)
 
 # What people get has to be what was built.
-check=$(mktemp -d)
-trap 'rm -rf "$check"' EXIT
-ditto -x -k "$out/Waft.zip" "$check"
-codesign --verify --strict --deep "$check/Waft.app"
-diff -r build/Waft.app "$check/Waft.app"
-echo "Made $out/Waft.zip, version $version"
+mkdir "$check/disk"
+hdiutil attach -quiet -readonly -nobrowse -noautoopen -mountpoint "$check/disk" "$out/Waft.dmg"
+codesign --verify --strict --deep "$check/disk/Waft.app"
+diff -r build/Waft.app "$check/disk/Waft.app"
+[[ $(readlink "$check/disk/Applications") == /Applications && -s "$check/disk/.DS_Store" && -s "$check/disk/.background.tiff" ]] || fail "The installer's window isn't complete."
+echo "Made $out/Waft.dmg, version $version"
