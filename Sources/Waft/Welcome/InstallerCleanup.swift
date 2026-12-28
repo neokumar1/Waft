@@ -3,7 +3,7 @@ import AppKit
 /// Offers to throw away the disk image Waft came in, once Waft is in the Applications folder.
 ///
 /// macOS can't run anything when an installer's window closes, so Waft asks when its own window
-/// closes, or when the welcome is done. Once for each version, and only about an image that's
+/// closes, or when the welcome is done. It asks once for each version, and only about an image that's
 /// open and holds this very copy of Waft.
 enum InstallerCleanup {
     struct Installer: Equatable, Sendable {
@@ -28,8 +28,10 @@ enum InstallerCleanup {
 
     @MainActor static func offer(_ preferences: Preferences) async {
         guard !DebugState.isOn, preferences.cleanedUpAfter != Project.version, isInstalled(Bundle.main.bundleURL) else { return }
+        // Finishing the welcome and closing the window right after must not ask twice.
+        guard let installer = await find(), preferences.cleanedUpAfter != Project.version else { return }
         preferences.cleanedUpAfter = Project.version
-        guard let installer = await find(), await ask(about: installer), await remove(installer) == nil else { return }
+        guard await ask(about: installer), await remove(installer) == nil else { return }
         // Then at least show where it is.
         NSWorkspace.shared.activateFileViewerSelecting([installer.image])
     }
@@ -39,7 +41,7 @@ enum InstallerCleanup {
         alert.messageText = "Move the Waft installer to the Trash?"
         alert.informativeText = "Waft is in your Applications folder now, so you don’t need “\(installer.image.lastPathComponent)” anymore."
         alert.addButton(withTitle: "Move to Trash")
-        alert.addButton(withTitle: "Keep")
+        alert.addButton(withTitle: "Keep").keyEquivalent = "\u{1b}"
         NSApp.activate()
         // Asked from inside a task, the question would hold up all of Waft's other tasks, and the
         // helper takes the fans away from an app that keeps quiet for ten seconds.
@@ -50,6 +52,9 @@ enum InstallerCleanup {
 
     /// The image that holds this copy of Waft.
     @concurrent private static func find() async -> Installer? {
+        // Nearly always there's none, and then this is all it takes.
+        let disks = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: nil) ?? []
+        guard disks.contains(where: { FileManager.default.fileExists(atPath: $0.appending(path: "Waft.app").path) }) else { return nil }
         guard let requirement = HelperInstaller.clientRequirement() else { return nil }
         return await openImages().first { HelperInstaller.isIntact($0.disk.appending(path: "Waft.app"), requirement: requirement) }
     }
