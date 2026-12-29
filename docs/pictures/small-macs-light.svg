@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 430" width="760" height="430" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" role="img" aria-labelledby="t d">
+  <title id="t">Memory with a full-size window on Macs with 8 GB</title>
+  <desc id="d">MacBook Neo: 393 MB before, 349 MB now; MacBook Air 13-inch, M1: 399 MB before, 356 MB now; MacBook Air 15-inch: 423 MB before, 360 MB now; MacBook Pro 13-inch, M2: 419 MB before, 383 MB now; MacBook Pro 14-inch, M3: 457 MB before, 398 MB now; iMac 24-inch, M3: 610 MB before, 441 MB now</desc>
+  <text x="0" y="20" font-size="17" font-weight="600" fill="#1f2328">Memory with a full-size window on Macs with 8 GB</text>
+  <rect x="0" y="40" width="12" height="12" rx="3" fill="#b7bdc5"/>
+  <text x="18" y="50.5" font-size="13" fill="#59636e">Before the limit</text>
+  <rect x="140.4" y="40" width="12" height="12" rx="3" fill="#257de0"/>
+  <text x="158.4" y="50.5" font-size="13" fill="#59636e">Version 1.0</text>
+  <text x="0" y="104.0" font-size="14" fill="#1f2328">MacBook Neo</text>
+  <path d="M250 84h276.9a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-276.9z" fill="#b7bdc5"/>
+  <text x="538.9" y="95.5" font-size="13" font-weight="400" fill="#59636e">393 MB</text>
+  <path d="M250 100h245.4a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-245.4z" fill="#257de0"/>
+  <text x="507.4" y="111.5" font-size="13" font-weight="600" fill="#1f2328">349 MB</text>
+  <text x="0" y="156.0" font-size="14" fill="#1f2328">MacBook Air 13-inch, M1</text>
+  <path d="M250 136h281.2a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-281.2z" fill="#b7bdc5"/>
+  <text x="543.2" y="147.5" font-size="13" font-weight="400" fill="#59636e">399 MB</text>
+  <path d="M250 152h250.5a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-250.5z" fill="#257de0"/>
+  <text x="512.5" y="163.5" font-size="13" font-weight="600" fill="#1f2328">356 MB</text>
+  <text x="0" y="208.0" font-size="14" fill="#1f2328">MacBook Air 15-inch</text>
+  <path d="M250 188h298.3a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-298.3z" fill="#b7bdc5"/>
+  <text x="560.3" y="199.5" font-size="13" font-weight="400" fill="#59636e">423 MB</text>
+  <path d="M250 204h253.3a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-253.3z" fill="#257de0"/>
+  <text x="515.3" y="215.5" font-size="13" font-weight="600" fill="#1f2328">360 MB</text>
+  <text x="0" y="260.0" font-size="14" fill="#1f2328">MacBook Pro 13-inch, M2</text>
+  <path d="M250 240h295.5a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-295.5z" fill="#b7bdc5"/>
+  <text x="557.5" y="251.5" font-size="13" font-weight="400" fill="#59636e">419 MB</text>
+  <path d="M250 256h269.8a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-269.8z" fill="#257de0"/>
+  <text x="531.8" y="267.5" font-size="13" font-weight="600" fill="#1f2328">383 MB</text>
+  <text x="0" y="312.0" font-size="14" fill="#1f2328">MacBook Pro 14-inch, M3</text>
+  <path d="M250 292h322.6a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-322.6z" fill="#b7bdc5"/>
+  <text x="584.6" y="303.5" font-size="13" font-weight="400" fill="#59636e">457 MB</text>
+  <path d="M250 308h280.5a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-280.5z" fill="#257de0"/>
+  <text x="542.5" y="319.5" font-size="13" font-weight="600" fill="#1f2328">398 MB</text>
+  <text x="0" y="364.0" font-size="14" fill="#1f2328">iMac 24-inch, M3</text>
+  <path d="M250 344h432.0a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-432.0z" fill="#b7bdc5"/>
+  <text x="694.0" y="355.5" font-size="13" font-weight="400" fill="#59636e">610 MB</text>
+  <path d="M250 360h311.2a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-311.2z" fill="#257de0"/>
+  <text x="573.2" y="371.5" font-size="13" font-weight="600" fill="#1f2328">441 MB</text>
+  <path d="M249.5 78v302" stroke="#d1d9e0"/>
+  <text x="0" y="422" font-size="12" fill="#59636e">Averages of three runs, on an M1 Max with the limits and window sizes of these Macs. Less is better.</text>
+</svg>

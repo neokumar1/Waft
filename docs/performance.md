@@ -1,0 +1,58 @@
+# How Waft got light
+
+An app that watches your fans shouldn't be the reason they speed up. But Waft shows a 3D Mac with moving air, and its first version drew all of it again for every frame. This page says what changed that, what didn't, and how it was measured.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="pictures/energy-dark.svg">
+  <img src="pictures/energy-light.svg" alt="Energy the processor needs for Waft, first version and version 1.0. Window open: 44 and 11 milliwatts. Fans at full speed: 57 and 8. Window as large as the screen: 41 and 9.5. Looking inside the Mac: 72 and 24. Only in the menu bar: 4.8 and 0.7.">
+</picture>
+
+With its window open, Waft now gets by with 34 million instructions a second instead of 152 million. A minute after you close it, 21 MB of memory are left instead of about 300.
+
+## What helped
+
+**Draw the Mac once.** While you only watch, nothing moves but the air and the fans. RealityKit would still draw every key and every port again, 30 or 60 times a second. Waft keeps the finished picture of the Mac and a map of how far away each point is, and draws the strands of air over it with a small Metal renderer of its own. As soon as you turn the Mac, RealityKit takes over again. Tests compare the two ways of drawing, so you can't see the change.
+
+**A fan is a short film.** Turn a fan by the gap between two blades, and it looks the same again. RealityKit draws 16 positions on that short way, once. After that they're played over and over, each fading into the next. Looking inside the Mac takes a third of the energy, at twice as many frames.
+
+**Do nothing for nobody.** When other windows cover Waft, it stops drawing. When nothing of it can be seen but the menu bar item, it reads the sensors every five seconds instead of two. The item is only drawn again when it says something new.
+
+**Give memory back by starting over.** RealityKit keeps about 300 MB for as long as the app runs, even without a window, and nothing we tried changed that. So a minute after you close the window, Waft opens a fresh copy of itself, hands over the last hour of readings, and quits. If Waft is running the fans, the new copy takes hold of them before the old one lets go.
+
+## Macs with 8 GB
+
+On a Mac with 8 GB, Waft never draws more than 3.2 million pixels, however large its window is. That's exactly the window it opens with, and one block of the memory RealityKit asks for. macOS enlarges the rest. Waft also gives back its finished pictures while other windows cover it.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="pictures/small-macs-dark.svg">
+  <img src="pictures/small-macs-light.svg" alt="Memory with a full-size window on Macs with 8 GB, before the limit and in version 1.0. MacBook Neo: 393 and 349 megabytes. MacBook Air 13-inch with M1: 399 and 356. MacBook Air 15-inch: 423 and 360. MacBook Pro 13-inch with M2: 419 and 383. MacBook Pro 14-inch with M3: 457 and 398. iMac 24-inch with M3: 610 and 441.">
+</picture>
+
+## The leak that wasn't one
+
+Shortly before 1.0, a copy of Waft that had been open for a while needed 100 MB more than a fresh one. The tools for finding leaks found nothing.
+
+The cause was the fan speeds. Their digits roll like a counter, and macOS keeps a picture of every digit in every size it has on its way. That came to 25,000 pictures and up to 120 MB. No test had shown it, because the pretend fans in the tests ran at a steady speed. Real fans are never quite steady, so the digits in a real Mac roll with almost every reading.
+
+SwiftUI can roll digits without keeping pictures, but they look a little thinner for a third of a second. Waft does that on Macs with 8 GB, and nowhere else. The pretend fans waver now.
+
+## What didn't help
+
+- **Letting RealityKit give back its buffers while the Mac rests.** It gained nothing in a normal window, and the first frame of a turn took 40 milliseconds.
+- **A cheaper menu.** Moving its bars instead of resizing them, shorter movements, fewer rolling numbers: it cost the same every time.
+- **Asking macOS to clear freed memory** (`malloc_zone_pressure_relief`). It freed nothing.
+- **Asking the fans for their limits less often.** The difference was too small to measure.
+- **Measuring old and new one after the other.** Once this said that the menu needed half as much as before. Side by side, it needed the same. Since then, both versions always run at the same moment.
+
+## How it was measured
+
+Everything on this page comes from one Mac, a 16-inch MacBook Pro with M1 Max and macOS 27.2. macOS itself counts the instructions, energy and memory of each app. For the energy chart, two copies of each version ran side by side for 14 seconds in each state, or 40 in the menu bar.
+
+What the numbers don't say:
+
+- **They're not from a Mac with 8 GB.** The M1 Max kept to the same limits and opened windows of the same size, but it's a faster chip with more memory. If you have a small Mac, [tell us how Waft does there](../CONTRIBUTING.md#tell-us-how-your-mac-does).
+- **The energy is the processor's alone**, without graphics and display.
+- **An open window needs more memory than in the first version**, by 30 to 60 MB. That's the finished picture and the film of the fans, and it's what the energy was traded for.
+- **About 200 MB is RealityKit itself.** A scene with nothing but a grey box needs as much. Only a 3D engine of its own would get Waft below that.
+
+To repeat it, run `scripts/rsi-check.sh`. It measures Waft in eight states and fails if a small Mac would need too much. [How Waft works](architecture.md#the-3d-mac) has the technical side.

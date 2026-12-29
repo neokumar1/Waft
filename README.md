@@ -26,7 +26,7 @@ Rest the pointer on a part to see how busy it is, which apps are using it, or ho
 
 ## In the menu bar
 
-The temperature, the fan speed or both stay in view, and one click shows the rest. On its own there, Waft uses about 21 MB of memory and 0.2% of one CPU core on an M1 Max. The 3D view needs about 400 MB. Waft gives that back a minute after you close it, also while it runs the fans, and they don't change speed for it.
+The temperature, the fan speed or both stay in view, and one click shows the rest. On its own there, Waft uses about 21 MB of memory and 0.2% of one CPU core on an M1 Max. The 3D view needs about 400 MB, and on a Mac with 8 GB Waft makes sure that a large window hardly needs more. It gives that back a minute after you close it, also while it runs the fans, and they don't change speed for it.
 
 After the first time, opening Waft shows only this. Choose **Open Waft** in it, or open Waft again, to see your Mac. If you'd rather have an app that opens with your Mac and stays in the Dock, turn off **Keep Waft in the menu bar** in Settings. Waft then keeps that memory until you quit.
 
@@ -122,6 +122,15 @@ The outsides follow Apple's specifications and pictures. The insides are simplif
 Choose **Help > Report a Problem** in Waft. It shows you exactly what it would share, then opens a filled-in form here. Nothing is sent until you press the button on GitHub.
 
 To remove Waft, first click **Remove…** next to the fan helper in Waft's settings, then drag Waft to the Trash. If you built it yourself, `make uninstall` does both.
+
+## How it's made
+
+Waft is written in Swift, with SwiftUI, RealityKit and a small Metal renderer of its own. It has no dependencies, and there are no 3D files in it.
+
+- **[Light](docs/performance.md).** An open window needs a quarter of the energy it did in the first version, and the menu bar item a seventh. The page shows what helped, what didn't, and how it was measured.
+- **[Careful](#is-it-safe-to-control-the-fans).** Only a small helper has an administrator's rights. It listens to nobody but Waft, and gives the fans back if Waft stops answering.
+- **[Exact](docs/architecture.md#the-3d-mac).** Every Mac is a file of measurements, taken from pictures of the real one. Waft builds the 3D model from that.
+- **[Tested](docs/architecture.md#tests).** Each of the 66 Mac models lives through a simulated day, and after every change, a Mac at GitHub opens and closes the finished app.
 
 ## Contributing
 

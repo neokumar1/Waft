@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 378" width="760" height="378" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" role="img" aria-labelledby="t d">
+  <title id="t">Energy the processor needs for Waft</title>
+  <desc id="d">Window open: 44 mW before, 11 mW now; Fans at full speed: 57 mW before, 8 mW now; Window as large as the screen: 41 mW before, 9.5 mW now; Looking inside the Mac: 72 mW before, 24 mW now; Only in the menu bar: 4.8 mW before, 0.7 mW now</desc>
+  <text x="0" y="20" font-size="17" font-weight="600" fill="#1f2328">Energy the processor needs for Waft</text>
+  <rect x="0" y="40" width="12" height="12" rx="3" fill="#b7bdc5"/>
+  <text x="18" y="50.5" font-size="13" fill="#59636e">First version</text>
+  <rect x="121.2" y="40" width="12" height="12" rx="3" fill="#257de0"/>
+  <text x="139.2" y="50.5" font-size="13" fill="#59636e">Version 1.0</text>
+  <text x="0" y="104.0" font-size="14" fill="#1f2328">Window open</text>
+  <path d="M250 84h262.4a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-262.4z" fill="#b7bdc5"/>
+  <text x="524.4" y="95.5" font-size="13" font-weight="400" fill="#59636e">44 mW</text>
+  <path d="M250 100h62.6a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-62.6z" fill="#257de0"/>
+  <text x="324.6" y="111.5" font-size="13" font-weight="600" fill="#1f2328">11 mW</text>
+  <text x="0" y="156.0" font-size="14" fill="#1f2328">Fans at full speed</text>
+  <path d="M250 136h341.2a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-341.2z" fill="#b7bdc5"/>
+  <text x="603.2" y="147.5" font-size="13" font-weight="400" fill="#59636e">57 mW</text>
+  <path d="M250 152h44.4a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-44.4z" fill="#257de0"/>
+  <text x="306.4" y="163.5" font-size="13" font-weight="600" fill="#1f2328">8 mW</text>
+  <text x="0" y="208.0" font-size="14" fill="#1f2328">Window as large as the screen</text>
+  <path d="M250 188h244.3a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-244.3z" fill="#b7bdc5"/>
+  <text x="506.3" y="199.5" font-size="13" font-weight="400" fill="#59636e">41 mW</text>
+  <path d="M250 204h53.5a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-53.5z" fill="#257de0"/>
+  <text x="315.5" y="215.5" font-size="13" font-weight="600" fill="#1f2328">9.5 mW</text>
+  <text x="0" y="260.0" font-size="14" fill="#1f2328">Looking inside the Mac</text>
+  <path d="M250 240h432.0a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-432.0z" fill="#b7bdc5"/>
+  <text x="694.0" y="251.5" font-size="13" font-weight="400" fill="#59636e">72 mW</text>
+  <path d="M250 256h141.3a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-141.3z" fill="#257de0"/>
+  <text x="403.3" y="267.5" font-size="13" font-weight="600" fill="#1f2328">24 mW</text>
+  <text x="0" y="312.0" font-size="14" fill="#1f2328">Only in the menu bar</text>
+  <path d="M250 292h25.1a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-25.1z" fill="#b7bdc5"/>
+  <text x="287.1" y="303.5" font-size="13" font-weight="400" fill="#59636e">4.8 mW</text>
+  <path d="M250 308h0.2a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-0.2z" fill="#257de0"/>
+  <text x="262.2" y="319.5" font-size="13" font-weight="600" fill="#1f2328">0.7 mW</text>
+  <path d="M249.5 78v250" stroke="#d1d9e0"/>
+  <text x="0" y="370" font-size="12" fill="#59636e">Averages of two copies of each version, all running at the same time on an M1 Max. Less is better.</text>
+</svg>
