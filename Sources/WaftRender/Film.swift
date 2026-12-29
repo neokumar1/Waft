@@ -486,12 +486,16 @@ struct Film: Decodable {
         for (int i = 0; i < 3; i++) {
             float4 one = 0, two = 0;
             int steps = clamp(int(length(p.drift) / 1.5), 1, 12);
+            // A Mac drawn smaller than the frame would otherwise end its shadow in a straight line.
+            float hem = p.kind == 2 ? 0 : clamp(1 - p.size.x / scene.get_width(), 0.0, 0.08);
             for (int k = 0; k < steps; k++) {
                 float2 from = bent[i] - p.offset - p.drift * k / steps;
                 float2 uv = float2(from.x * p.turn.x + from.y * p.turn.y, from.y * p.turn.x - from.x * p.turn.y) / p.size + 0.5;
                 bool isOutside = any(uv < 0) || any(uv > 1);
-                one += isOutside ? (p.kind == 2 ? 0 : p.ground) : view.sample(smooth, uv, level(lod));
-                if (p.kind == 1) two += isOutside ? p.other : twin.sample(smooth, uv, level(lod));
+                float2 inside = min(uv, 1 - uv);
+                float whole = hem > 0 ? smoothstep(0, hem, min(inside.x, inside.y)) : 1;
+                one += isOutside ? (p.kind == 2 ? 0 : p.ground) : mix(p.ground, view.sample(smooth, uv, level(lod)), whole);
+                if (p.kind == 1) two += isOutside ? p.other : mix(p.other, twin.sample(smooth, uv, level(lod)), whole);
             }
             one /= steps; two = p.kind == 1 ? two / steps : one;
             a[i] = one[i]; b[i] = two[i];

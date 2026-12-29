@@ -619,6 +619,57 @@ private extension NotebookBase {
         }
     }
 
+    /// Measured in Apple's side views, in millimetres from the back edge. The long air slots have a bridge in the middle.
+    @Test(arguments: [("macbook-pro-14-proled", [27.4, 46, 61.1, 74], [27.1, 45.5, 70.2], [90, 138.4, 140.9, 189.4], 9.1),
+                      ("macbook-pro-16-proled", [32.8, 51.4, 66.2, 79.2], [33, 51.5, 76.1], [94.2, 154.6, 157.2, 217.7], 10.1)] as [(String, [Float], [Float], [Float], Float)])
+    func thePROLEDModelsSidesAreAsAppleShowsThem(name: String, left: [Float], right: [Float], slots: [Float], height: Float) throws {
+        let body = try MacBodies.load(#require(files.first { $0.lastPathComponent == "\(name).json" })), depth = body.shell.depth
+        for (side, expected) in [(MacBody.Port.Side.left, left), (.right, right)] {
+            let all = body.ports.filter { $0.side == side }.sorted { $0.at < $1.at }
+            let ports = all.filter { $0.width < 40 }.map { $0.at + depth / 2 }
+            let ends = all.filter { $0.width > 40 }.flatMap { [$0.at - $0.width / 2 + depth / 2, $0.at + $0.width / 2 + depth / 2] }
+            #expect(ports.count == expected.count && zip(ports, expected).allSatisfy { abs($0 - $1) < 0.6 }, "\(name) \(side): \(ports)")
+            #expect(ends.count == slots.count && zip(ends, slots).allSatisfy { abs($0 - $1) < 0.6 }, "\(name) \(side): \(ends)")
+            #expect(all.filter { $0.width > 40 }.allSatisfy { abs($0.y - NotebookBase.feet - 3) < 0.3 })
+            #expect(all.filter { $0.width < 40 && $0.width != 14.3 }.allSatisfy { abs($0.y - height) < 0.3 }, "\(name) \(side)")
+        }
+    }
+
+    /// In all of Apple's side views the HDMI port hangs half a millimetre lower than the USB-C port next to it.
+    @Test(arguments: ["macbook-pro-14", "macbook-pro-16", "macbook-pro-14-proled", "macbook-pro-16-proled"])
+    func theHDMIPortHangsLower(_ name: String) throws {
+        let ports = try MacBodies.load(#require(files.first { $0.lastPathComponent == "\(name).json" })).ports.filter { $0.side == .right && $0.width < 40 }.sorted { $0.at < $1.at }
+        #expect(ports.count == 3 && ports[0].height > 4)
+        #expect((0.3...0.7).contains(ports[1].y - ports[0].y), "\(name)")
+    }
+
+    /// Measured in teardown photos: how far the SSD is from the chip, to the right and towards the front (on the iMac: up), and how wide the board is.
+    @Test(arguments: [("macbook-air-13", 36, -12, 187), ("macbook-air-15", 38.6, -7, 187), ("macbook-air-m1", -74, -10, 172), ("macbook-neo", 66, 2.7, 191),
+                      ("mac-mini-2020", -23.3, 26.2, 136), ("imac-24", -31, 13, 239)] as [(String, Float, Float, Float)])
+    func theSSDIsWhereTeardownsShowIt(name: String, right: Float, front: Float, width: Float) throws {
+        let body = try MacBodies.load(#require(files.first { $0.lastPathComponent == "\(name).json" })), up = body.kind == .display ? 1 : 2
+        let chip = try #require(body.parts.first { $0.kind == .chip }), storage = try #require(body.parts.first { $0.kind == .storage })
+        let found = SIMD2(storage.at[0] - chip.at[0], storage.at[up] - chip.at[up])
+        #expect(abs(found.x - right) < 2 && abs(found.y - front) < 2, "\(name): \(found)")
+        // It's soldered to the board.
+        let board = try #require(body.parts.first { $0.id == "board" })
+        #expect(abs(board.size[0] - width) < 3, "\(name)")
+        if board.path == nil { #expect(abs(storage.at[0] - board.at[0]) + storage.size[0] / 2 < board.size[0] / 2, "\(name)") }
+    }
+
+    /// As in the 2019 Mac Pro, where people stopped one fan after the other: the blower, then the ones at the front from the bottom up.
+    @Test func theMacProCountsItsFansFromTheBlowerUp() throws {
+        let body = try #require(MacBodies.body(model: "Mac14,8", marketingName: "")), fans = body.parts.filter(\.kind.isFan).sorted { ($0.fan ?? 0) < ($1.fan ?? 0) }
+        #expect(fans.map(\.id) == ["blower", "fan-bottom", "fan-middle", "fan-top"])
+        #expect(fans.dropFirst().map { $0.at[1] } == fans.dropFirst().map { $0.at[1] }.sorted())
+        // Each fan's air passes at the height of that fan.
+        for flow in body.flows {
+            let opening = try #require(flow.opening), fan = try #require(fans.first { $0.fan == flow.fan })
+            let middle = try (#require(opening.from)[1] + #require(opening.to)[1]) / 2
+            #expect(abs(middle - fan.at[1]) < 30, "\(fan.id), \(flow.role)")
+        }
+    }
+
     @Test(arguments: [("MacBookPro18,2", MacBody.Cutout.notch), ("Mac17,8", .notch), ("Mac18,1", .notch), ("Mac17,10", .island), ("Mac17,13", .island)])
     func onlyThePROLEDModelsHaveAnIsland(model: String, cutout: MacBody.Cutout) {
         #expect(MacBodies.body(model: model, marketingName: "")?.shell.cutout == cutout)

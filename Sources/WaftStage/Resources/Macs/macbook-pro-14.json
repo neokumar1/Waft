@@ -14,7 +14,7 @@
     { "side": "left", "at": -64.3, "y": 9.0, "width": 8.8, "height": 2.8 },
     { "side": "left", "at": -49.4, "y": 9.0, "width": 8.8, "height": 2.8 },
     { "side": "left", "at": -36.6, "y": 9.0, "width": 3.7, "height": 3.7 },
-    { "side": "right", "at": -82.9, "y": 9.0, "width": 14.3, "height": 4.5 },
+    { "side": "right", "at": -82.9, "y": 8.5, "width": 14.3, "height": 4.5 },
     { "side": "right", "at": -64.4, "y": 9.0, "width": 8.5, "height": 2.8, "except": ["Mac15,3"] },
     { "side": "right", "at": -39.6, "y": 9.0, "width": 26.7, "height": 2.7 },
     { "side": "left", "at": 32.3, "y": 3.1, "width": 104.9, "height": 1.3 },
