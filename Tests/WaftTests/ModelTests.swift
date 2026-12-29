@@ -269,7 +269,7 @@ private actor PretendMac: HardwareReader, FanHelper {
 
     /// Opening a fresh copy can take long on a busy Mac, and the helper takes the fans from one that keeps quiet for ten seconds.
     @Test func theFansAreHeldWhileAFreshCopyOpens() async {
-        _ = NSApplication.shared
+        AccessibilityTests.startApp()
         model.preferences.isWelcomed = true
         model.finishWelcome()
         model.select(.max)

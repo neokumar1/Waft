@@ -72,12 +72,13 @@ private struct WithFans: HardwareReader {
         while !isDone { turnRunLoop() }
     }
 
-    /// Without a running app, the system has nobody to ask, and windows have nowhere to be.
-    static func startApp() {
-        guard NSApp == nil else { return }
+    /// Without a running app, the system has nobody to ask, and windows have nowhere to be. Once is enough, whatever has
+    /// used `NSApplication.shared` before: that makes an app, but doesn't launch it.
+    static func startApp() { app }
+    private static let app: Void = {
         NSApplication.shared.setActivationPolicy(.prohibited)
         NSApp.finishLaunching()
-    }
+    }()
 
     /// Shows a view in a window behind everything else for as long as `use` runs.
     private func show(_ view: some View, size: CGSize = CGSize(width: 900, height: 900), use: @MainActor (AXUIElement) async throws -> Void) async throws {
