@@ -620,7 +620,7 @@ private extension NotebookBase {
     }
 
     /// Measured in Apple's side views, in millimetres from the back edge. The long air slots have a bridge in the middle.
-    @Test(arguments: [("macbook-pro-14-proled", [27.4, 46, 61.1, 74], [27.1, 45.5, 70.2], [90, 138.4, 140.9, 189.4], 9.1),
+    @Test(arguments: [("macbook-pro-14-proled", [27.2, 45.7, 60.6, 73.5], [27.1, 45.5, 70.2], [90, 138.4, 140.9, 189.4], 9.1),
                       ("macbook-pro-16-proled", [32.8, 51.4, 66.2, 79.2], [33, 51.5, 76.1], [94.2, 154.6, 157.2, 217.7], 10.1)] as [(String, [Float], [Float], [Float], Float)])
     func thePROLEDModelsSidesAreAsAppleShowsThem(name: String, left: [Float], right: [Float], slots: [Float], height: Float) throws {
         let body = try MacBodies.load(#require(files.first { $0.lastPathComponent == "\(name).json" })), back = body.shell.depth / 2

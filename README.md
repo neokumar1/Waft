@@ -110,9 +110,9 @@ The outsides follow Apple's specifications and pictures. The insides are simplif
 | iMac 24-inch | Where air enters and leaves along the bottom edge |
 | Mac mini, all of them | How high the parts sit |
 | Mac Pro | Which fan is which: the order comes from [the 2019 Mac Pro](https://github.com/exabit-io/macpro-fand), which has the same case. Also how air gets past the panel at the back |
-| MacBook Pro with a PROLED display | Exactly where the parts inside sit. [iFixit](https://www.ifixit.com/News/120152) opened the 14-inch and found them where they were in the models before |
+| MacBook Pro with a PROLED display | Exactly where the parts inside sit. [iFixit](https://www.ifixit.com/News/120152) opened the 14-inch and found it almost identical inside to the MacBook Pros before it, so Waft uses their layout |
 
-Where the SSD sits comes from photos of one generation of each design, often the first. Waft assumes that it hasn't moved since. The chip is drawn larger than it is.
+Where the SSD sits comes from photos of one generation of each design. Waft assumes that it's in the same place in the others. The chip is simplified too, and on some Macs drawn larger than it is.
 
 **So far, fan control has been tried on two Macs**: a 16-inch MacBook Pro with M1 Max and a Mac mini with M4. For the others it follows published research, and every model goes through a simulated day in Waft's tests, from a cool morning to overheating and sleep. A simulation isn't a Mac, though, so Waft tells you before you use it on a Mac nobody has confirmed. If you have one, [your report helps everyone](CONTRIBUTING.md#tell-us-how-your-mac-does).
 
