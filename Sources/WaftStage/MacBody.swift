@@ -235,8 +235,12 @@ public struct MacBody: Codable, Sendable, Identifiable {
 }
 
 public enum MacBodies {
+    /// Waft carries its models inside itself. Built with the tools of macOS 26, `Bundle.module` doesn't look there, only beside
+    /// `Contents` and in the folder where Waft was built, and it ends the app if both are missing, as on everyone else's Mac.
+    private static let resources = Bundle.main.url(forResource: "Waft_WaftStage", withExtension: "bundle").flatMap(Bundle.init(url:)) ?? .module
+
     public static let all: [MacBody] = {
-        guard let folder = Bundle.module.url(forResource: "Macs", withExtension: nil),
+        guard let folder = resources.url(forResource: "Macs", withExtension: nil),
               let files = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
         else { return [] }
         return files.filter { $0.pathExtension == "json" }
