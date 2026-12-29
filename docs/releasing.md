@@ -37,7 +37,14 @@ Waft signs itself with a certificate of its own, so that the fan helper recognis
 - **Keep the key safe.** Whoever has it can run programs as root on every Mac with Waft. To back it up, find **Waft** under **My Certificates** in Keychain Access, export it with a long password, and keep the file somewhere other than your Mac.
 - **If it's lost**, make a new one. Everyone then types their password once more after the next update.
 - **If someone else gets it**, make a new one at once, release a version with it, and tell people to press **Remove…** next to the fan helper before they update.
-- **For releases made by GitHub**, add the exported file in Base64 as the secret `CERTIFICATE` and its password as `CERTIFICATE_PASSWORD`. Without them GitHub stops and makes no release. `make release` on your own Mac then still works.
+- **For releases made by GitHub**, add the exported file in Base64 as the secret `CERTIFICATE` and its password as `CERTIFICATE_PASSWORD`. GitHub's command line tool does that, and asks for the password without showing it:
+
+  ```
+  base64 -i Waft.p12 | gh secret set CERTIFICATE
+  gh secret set CERTIFICATE_PASSWORD
+  ```
+
+  Without them GitHub stops and makes no release. `make release` on your own Mac then still works.
 
 ## With a paid Apple developer account
 
