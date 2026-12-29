@@ -56,7 +56,7 @@ private actor PretendMac: HardwareReader, FanHelper {
     func update(to program: Data) -> Bool { false }
 }
 
-/// Fan control is confirmed on two real Macs. For every other one, this is the next best thing: each model goes
+/// Fan control is confirmed on three real Macs. For every other one, this is the next best thing: each model goes
 /// through a day with the app's own code, from its name to the last sentence on screen.
 @MainActor @Suite struct EveryMac {
     struct Machine: CustomTestStringConvertible {
