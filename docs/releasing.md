@@ -11,6 +11,7 @@
 
 GitHub then runs the tests, builds `Waft.dmg` with its checksum, and makes a **draft** release. Download the disk image from the draft, install Waft from it, and publish it.
 
+- **Rehearse it first** if you've changed the certificate or how Waft is built: under Actions, choose Release and **Run workflow**. It does everything except the draft, so a mistake shows before there's a public tag.
 - **Leave "Set as a pre-release" off**, even for a beta. Waft's update check and the download link only see normal releases.
 - `make release` makes the same files on your own Mac.
 
@@ -20,9 +21,10 @@ The order matters, because some links and promises only work once the project is
 
 1. Back up Waft's certificate and store it as a secret in the repository's settings, as described [below](#wafts-certificate). Never commit it as a file: everyone could read it as soon as the project is public. Without it, GitHub makes no release.
 2. Merge everything into `main`.
-3. Make the repository public. GitHub can only prove where a download was built if everyone can see the source, and `SECURITY.md` tells people to check that.
-4. Turn on **Private vulnerability reporting** in the repository's security settings. `SECURITY.md` links to it.
-5. Tag, test the draft and publish it. Until then, the download link in the README leads nowhere, so tell people about Waft afterwards.
+3. Rehearse the release, as described above.
+4. Make the repository public. GitHub can only prove where a download was built if everyone can see the source, and `SECURITY.md` tells people to check that.
+5. Turn on **Private vulnerability reporting** in the repository's security settings. `SECURITY.md` links to it.
+6. Tag, test the draft and publish it. Until then, the download link in the README leads nowhere, so tell people about Waft afterwards.
 
 ## The icon
 
