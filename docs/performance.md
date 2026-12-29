@@ -15,7 +15,7 @@ With its window open, Waft now gets by with 34 million instructions a second ins
 
 **A fan is a short film.** Turn a fan by the gap between two blades, and it looks the same again. RealityKit draws 16 positions on that short way, once. After that they're played over and over, each fading into the next. Looking inside the Mac takes a third of the energy, at twice as many frames.
 
-**Do nothing for nobody.** When other windows cover Waft, it stops drawing. When nothing of it can be seen but the menu bar item, it reads the sensors every five seconds instead of two. The item is only drawn again when it says something new.
+**Do nothing for nobody.** When other windows cover Waft, it stops drawing. While macOS runs the fans, no alert is set and nothing of Waft can be seen but its menu bar item, it reads the sensors every five seconds instead of two. The item is only drawn again when it says something new.
 
 **Give memory back by starting over.** RealityKit keeps about 300 MB for as long as the app runs, even without a window, and nothing we tried changed that. So a minute after you close the window, Waft opens a fresh copy of itself, hands over the last hour of readings, and quits. If Waft is running the fans, the new copy takes hold of them before the old one lets go.
 
@@ -34,7 +34,7 @@ Shortly before 1.0, a copy of Waft that had been open for a while needed 100 MB 
 
 The cause was the fan speeds. Their digits roll like a counter, and macOS keeps a picture of every digit in every size it has on its way. That came to 25,000 pictures and up to 120 MB. No test had shown it, because the pretend fans in the tests ran at a steady speed. Real fans are never quite steady, so the digits in a real Mac roll with almost every reading.
 
-SwiftUI can roll digits without keeping pictures, but they look a little thinner for a third of a second. Waft does that on Macs with 8 GB, and nowhere else. The pretend fans waver now.
+SwiftUI can roll digits without keeping pictures, but they look a little thinner for a third of a second. Waft does that on Macs with 8 GB, and nowhere else. The check for these Macs now has pretend fans that waver like real ones.
 
 ## What didn't help
 
