@@ -623,15 +623,25 @@ private extension NotebookBase {
     @Test(arguments: [("macbook-pro-14-proled", [27.4, 46, 61.1, 74], [27.1, 45.5, 70.2], [90, 138.4, 140.9, 189.4], 9.1),
                       ("macbook-pro-16-proled", [32.8, 51.4, 66.2, 79.2], [33, 51.5, 76.1], [94.2, 154.6, 157.2, 217.7], 10.1)] as [(String, [Float], [Float], [Float], Float)])
     func thePROLEDModelsSidesAreAsAppleShowsThem(name: String, left: [Float], right: [Float], slots: [Float], height: Float) throws {
-        let body = try MacBodies.load(#require(files.first { $0.lastPathComponent == "\(name).json" })), depth = body.shell.depth
+        let body = try MacBodies.load(#require(files.first { $0.lastPathComponent == "\(name).json" })), back = body.shell.depth / 2
+        func near(_ found: [Float], _ expected: [Float], _ limit: Float) -> Bool {
+            found.count == expected.count && zip(found, expected).allSatisfy { abs($0 - $1) < limit }
+        }
         for (side, expected) in [(MacBody.Port.Side.left, left), (.right, right)] {
             let all = body.ports.filter { $0.side == side }.sorted { $0.at < $1.at }
-            let ports = all.filter { $0.width < 40 }.map { $0.at + depth / 2 }
-            let ends = all.filter { $0.width > 40 }.flatMap { [$0.at - $0.width / 2 + depth / 2, $0.at + $0.width / 2 + depth / 2] }
-            #expect(ports.count == expected.count && zip(ports, expected).allSatisfy { abs($0 - $1) < 0.6 }, "\(name) \(side): \(ports)")
-            #expect(ends.count == slots.count && zip(ends, slots).allSatisfy { abs($0 - $1) < 0.6 }, "\(name) \(side): \(ends)")
-            #expect(all.filter { $0.width > 40 }.allSatisfy { abs($0.y - NotebookBase.feet - 3) < 0.3 })
-            #expect(all.filter { $0.width < 40 && $0.width != 14.3 }.allSatisfy { abs($0.y - height) < 0.3 }, "\(name) \(side)")
+            let ports = all.filter { $0.width < 40 }, long = all.filter { $0.width > 40 }
+            let places: [Float] = ports.map { $0.at + back }
+            var ends: [Float] = []
+            for slot in long {
+                let middle: Float = slot.at + back, half: Float = slot.width / 2
+                ends += [middle - half, middle + half]
+            }
+            #expect(near(places, expected, 0.6), "\(name) \(side): \(places)")
+            #expect(near(ends, slots, 0.6), "\(name) \(side): \(ends)")
+            let slotHeight: Float = NotebookBase.feet + 3
+            for slot in long { #expect(abs(slot.y - slotHeight) < 0.3, "\(name) \(side)") }
+            // The HDMI port has a test of its own.
+            for port in ports where port.height < 4 { #expect(abs(port.y - height) < 0.3, "\(name) \(side)") }
         }
     }
 
@@ -649,12 +659,14 @@ private extension NotebookBase {
     func theSSDIsWhereTeardownsShowIt(name: String, right: Float, front: Float, width: Float) throws {
         let body = try MacBodies.load(#require(files.first { $0.lastPathComponent == "\(name).json" })), up = body.kind == .display ? 1 : 2
         let chip = try #require(body.parts.first { $0.kind == .chip }), storage = try #require(body.parts.first { $0.kind == .storage })
-        let found = SIMD2(storage.at[0] - chip.at[0], storage.at[up] - chip.at[up])
-        #expect(abs(found.x - right) < 2 && abs(found.y - front) < 2, "\(name): \(found)")
+        let across: Float = storage.at[0] - chip.at[0], along: Float = storage.at[up] - chip.at[up]
+        #expect(abs(across - right) < 2, "\(name): \(across)")
+        #expect(abs(along - front) < 2, "\(name): \(along)")
         // It's soldered to the board.
         let board = try #require(body.parts.first { $0.id == "board" })
         #expect(abs(board.size[0] - width) < 3, "\(name)")
-        if board.path == nil { #expect(abs(storage.at[0] - board.at[0]) + storage.size[0] / 2 < board.size[0] / 2, "\(name)") }
+        let reach: Float = abs(storage.at[0] - board.at[0]) + storage.size[0] / 2
+        if board.path == nil { #expect(reach < board.size[0] / 2, "\(name)") }
     }
 
     /// As in the 2019 Mac Pro, where people stopped one fan after the other: the blower, then the ones at the front from the bottom up.
@@ -665,7 +677,7 @@ private extension NotebookBase {
         // Each fan's air passes at the height of that fan.
         for flow in body.flows {
             let opening = try #require(flow.opening), fan = try #require(fans.first { $0.fan == flow.fan })
-            let middle = try (#require(opening.from)[1] + #require(opening.to)[1]) / 2
+            let low: Float = try #require(opening.from)[1], high: Float = try #require(opening.to)[1], middle: Float = (low + high) / 2
             #expect(abs(middle - fan.at[1]) < 30, "\(fan.id), \(flow.role)")
         }
     }
