@@ -32,11 +32,11 @@ On a Mac with 8 GB, Waft never draws more than 3.2 million pixels, however large
 
 Shortly before 1.0, a copy of Waft that had been open for a while needed 100 MB more than a fresh one. The tools for finding leaks found nothing.
 
-The cause was the fan speeds. Their digits roll like a counter, and macOS keeps a picture of every digit in every size it has on its way. That came to 25,000 pictures and up to 150 MB. No test had shown it, because the pretend fans in the tests ran at a steady speed. Real fans are never quite steady. The two in the Mac this was measured on change by 10 to 20 rpm on average from one reading to the next. So every few seconds, a new speed appears and its digits roll.
+The cause was the fan speeds. Their digits roll like a counter, and macOS keeps a picture of every digit in every size it has on its way. That came to 25,000 pictures and up to 150 MB. No test had shown it, because the pretend fans in the tests ran at a steady speed. Real fans are never quite steady. The two in the Mac this was measured on change by 12 and 22 rpm on average from one reading to the next. So every few seconds, a new speed appears and its digits roll.
 
 SwiftUI can roll digits without keeping pictures, but they look a little thinner for a third of a second. Waft does that on Macs with 8 GB, and nowhere else. The check for these Macs now has pretend fans that waver like real ones.
 
-The digits need energy, too. With fans that waver, they take about three quarters of what an open window needs. Shorter and coarser movements didn't change that, so it's the next thing to work on.
+The digits need energy, too, more than half of what an open window does. Shorter and coarser movements didn't change that, so it's the next thing to work on.
 
 ## What didn't help
 
@@ -48,14 +48,14 @@ The digits need energy, too. With fans that waver, they take about three quarter
 
 ## How it was measured
 
-Everything on this page comes from one Mac, a 16-inch MacBook Pro with M1 Max and macOS 27.2. macOS itself counts the instructions, energy and memory of each app. For the energy chart, two copies of each version ran side by side for 20 seconds in each state, or 40 to 60 in the menu bar, and then again in the other order. This Mac's own fans turned at about 1,500 and 1,650 rpm meanwhile. For the MacBook Air, the M1 Max showed that Mac's model.
+Everything on this page comes from one Mac, a 16-inch MacBook Pro with M1 Max and macOS 27.2. macOS itself counts the instructions, energy and memory of each app. For the energy chart, two copies of each version ran side by side for 20 seconds in each state, or 40 to 60 in the menu bar, and then again in the other order. This Mac's own fans turned at about 1,500 and 1,650 rpm meanwhile. For the MacBook Air, the M1 Max showed that Mac's model, in windows of two sizes.
 
 What the numbers don't say:
 
 - **They're not from a Mac with 8 GB.** The M1 Max kept to the same limits and opened windows with as many pixels, but it's a faster chip with more memory. If you have a small Mac, [tell us how Waft does there](../CONTRIBUTING.md#tell-us-how-your-mac-does).
 - **The energy is the processor's alone**, without graphics and display.
 - **Fans that hold their speed look better.** Our first chart had pretend fans like that, and an open window seemed to need a quarter of the energy. With real fans it's half.
-- **An open window needs more memory than in version 0.9**, by up to 60 MB. That's the finished picture and the film of the fans, and it's what the energy was traded for.
+- **An open window needs more memory than in version 0.9**, by up to 70 MB. That's the finished picture and the film of the fans, and it's what the energy was traded for.
 - **About 200 MB is RealityKit itself.** A scene with nothing but a grey box needs as much. Only a 3D engine of its own would get Waft below that.
 
 To repeat it, run `scripts/rsi-check.sh`. It measures Waft in eight states and fails if a small Mac would need too much. [How Waft works](architecture.md#the-3d-mac) has the technical side.

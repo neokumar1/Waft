@@ -86,17 +86,17 @@ The insides of the MacBook Pros were measured on Apple's own films of them, on t
 - **Something is there at once.** Building the 3D Mac takes about a second. Until then, Waft shows how it looked last time. If there's no such picture yet, as the very first time or the first time in Dark Mode, macOS's own picture of the Mac stands in.
 - **Your wallpaper** is shrunk and kept in memory for the Mac's screen. Waft also saves a picture of the 3D Mac to show while its window opens, and your wallpaper is visible on the screen in it. That picture stays in `~/Library/Caches/dev.waft.Waft`, which only you can read, and uninstalling deletes it.
 
-Measured on a 16-inch MacBook Pro with M1 Max:
+Measured on a 16-inch MacBook Pro with M1 Max, with fans that waver as real ones do:
 
 | | Memory | One CPU core |
 |---|---|---|
 | Only the menu bar item | 21 MB | 0.2% |
-| Window open | 360 to 400 MB | 5 to 6%, and 7 to 10% with the pointer over it |
+| Window open | 380 to 430 MB, and up to 560 MB after some minutes | 5 to 7%, and 7 to 10% with the pointer over it |
 | Window covered by others | 360 MB | 0.3% |
 | Menu open | 40 to 60 MB | 5 to 10%, for as long as numbers keep changing |
-| Window as large as the screen | 640 MB | 5% |
+| Window as large as the screen | 640 to 680 MB | 5 to 6% |
 | The same as on a Mac with 8 GB | 350 to 400 MB on a MacBook, 440 MB on an iMac | |
-| Inside the open case, fans at full speed | 390 MB | 7 to 11%, and 15% with a card open |
+| Inside the open case, fans at full speed | 390 to 450 MB | 10 to 13%, and 16% with a card open |
 
 The Mac with 8 GB is a pretend one: this Mac, with the limits for small ones and a window as large as theirs. `scripts/rsi-check.sh` measures all of this again and says when a small Mac would need too much. [How Waft got light](performance.md) tells the story behind the numbers.
 
