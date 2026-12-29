@@ -5,6 +5,7 @@ name: Icon
 on:
   workflow_dispatch:
   push:
+    branches: ["**"] # Not for a version's tag: GitHub ignores the paths there, and this would take a Mac from the release.
     paths: [Support/AppIcon.icon/**, scripts/icon.sh, .github/workflows/icon.yml]
 
 permissions:
