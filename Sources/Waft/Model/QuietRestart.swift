@@ -45,6 +45,8 @@ struct Handover: Codable, Equatable {
     /// What the window still has to say.
     var problem: FanProblem?
     var invitation: Invitation?
+    /// Whether another account is in front.
+    var isAway: Bool?
 
     struct Fans: Codable, Equatable {
         var mode: FanMode

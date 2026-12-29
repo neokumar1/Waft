@@ -82,8 +82,8 @@ The helper can set fan speeds, give the fans back to macOS and make room for its
 
 - listens only to Waft, which macOS checks each time
 - never goes outside the range your Mac reports for its fans
-- runs the fans at full speed if the chip reaches 95 °C, until it cools to 85 °C
-- gives the fans back when Waft quits, crashes or stops responding for 10 seconds, and when your Mac sleeps
+- runs the fans at full speed if one of the core sensors Waft shows reaches 95 °C, until they’re all below 85 °C
+- gives the fans back when Waft quits, crashes or stops responding for 10 seconds, and when your Mac sleeps or someone switches to another account
 - steps aside if another app is controlling the fans
 
 Apple doesn't document how to control fans, so a macOS update could break this. If a change doesn't work, Waft tells you and macOS stays in control.

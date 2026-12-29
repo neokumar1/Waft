@@ -132,9 +132,17 @@ final class AppModel {
     @ObservationIgnored private var isStopping = false
     /// How many of Waft's own windows are open, without those that others cover.
     @ObservationIgnored private var viewers = 0
-    /// While the display sleeps or someone else is using the Mac, open windows don't count.
-    @ObservationIgnored var isScreenOff = false { didSet { if isScreenOff != oldValue, viewers > 0 { isScreenOff ? lookAway() : look() } } }
-    private var isWatched: Bool { viewers > 0 && !isScreenOff }
+    /// While the display sleeps or another account is in front, open windows don't count.
+    @ObservationIgnored var isScreenOff = false { didSet { if isScreenOff != oldValue { lookAgain() } } }
+    /// Whether another account is in front. It may have a Waft of its own, and there's only one set of fans, so this one leaves them alone.
+    @ObservationIgnored var isAway = false {
+        didSet {
+            guard isAway != oldValue else { return }
+            lookAgain()
+            Task { await sendFanRequest() }
+        }
+    }
+    private var isWatched: Bool { viewers > 0 && !isScreenOff && !isAway }
     @ObservationIgnored private var restart = QuietRestart()
     /// How long nobody may need Waft before a fresh copy takes over, and what opens that one. Tests have their own.
     @ObservationIgnored var quietTime = DebugState.shows("soon") ? .seconds(5) : QuietRestart.wait
@@ -144,6 +152,8 @@ final class AppModel {
     /// Whether a fresh copy is carrying on from here, so this one leaves the fans to it.
     @ObservationIgnored var hasSuccessor = false
     @ObservationIgnored private var activity: (any NSObjectProtocol)?
+    /// Tells about the display and the accounts. Tests have one of their own.
+    @ObservationIgnored var workspace = NSWorkspace.shared.notificationCenter
     /// Tests turn this one by hand.
     @ObservationIgnored var clock: () -> ContinuousClock.Instant = { .now }
     @ObservationIgnored private var lastTick = ContinuousClock.now
@@ -269,7 +279,7 @@ final class AppModel {
     }
 
     /// Whether macOS has the fans and keeps them for now, also because Smart leaves them to it.
-    private var isWithMacOS: Bool { control == .system && (mode == .system || mode == .smart && (isResting || isOnBattery)) }
+    private var isWithMacOS: Bool { control == .system && (mode == .system || isAway || mode == .smart && (isResting || isOnBattery)) }
 
     /// Whether Waft can take it easy: nobody is looking, and nothing depends on the next reading.
     var isIdle: Bool { !isWatched && isWithMacOS && !preferences.alertEnabled }
@@ -327,8 +337,8 @@ final class AppModel {
     }
 
     private func updateOutcome() {
-        // Neither of these is what anyone chose.
-        if control == .protecting || problem != nil || change?.isOver(at: .now) == true { change = nil }
+        // None of these is what anyone chose.
+        if control == .protecting || problem != nil || isAway || change?.isOver(at: .now) == true { change = nil }
         // In a film the fans only pretend, so there's nothing to compare.
         let next = (DebugState.shows("modes") ? nil : change).flatMap { outcome?.isResult == true ? outcome : $0.outcome(in: history.samples) } ?? DebugState.outcome
         if next != outcome { outcome = next }
@@ -436,10 +446,13 @@ final class AppModel {
     }
 
     private func noticeScreen() {
-        for (name, isOff) in [(NSWorkspace.screensDidSleepNotification, true), (NSWorkspace.screensDidWakeNotification, false),
-                              (NSWorkspace.sessionDidResignActiveNotification, true), (NSWorkspace.sessionDidBecomeActiveNotification, false)] {
-            NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.isScreenOff = isOff }
+        let changes: [(Notification.Name, @MainActor @Sendable (AppModel) -> Void)] = [
+            (NSWorkspace.screensDidSleepNotification, { $0.isScreenOff = true }), (NSWorkspace.screensDidWakeNotification, { $0.isScreenOff = false }),
+            (NSWorkspace.sessionDidResignActiveNotification, { $0.isAway = true }), (NSWorkspace.sessionDidBecomeActiveNotification, { $0.isAway = false; $0.isScreenOff = false }),
+        ]
+        for (name, change) in changes {
+            workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { if let self { change(self) } }
             }
         }
     }
@@ -454,6 +467,8 @@ final class AppModel {
         viewers = max(0, viewers - 1)
         if viewers == 0 { lookAway() }
     }
+
+    private func lookAgain() { if viewers > 0 { isWatched ? look() : lookAway() } }
 
     private func look() {
         nap?.cancel()
@@ -560,7 +575,7 @@ final class AppModel {
     }
 
     private func levels() -> [Double]? {
-        guard !fans.isEmpty else { return nil }
+        guard !fans.isEmpty, !isAway else { return nil }
         switch mode {
         case .system: return nil
         case .max: return fans.map { _ in 1 }
@@ -623,7 +638,7 @@ final class AppModel {
     /// Slows the fans before giving them back, so they don't stop dead.
     private func slowDown() async {
         // Smart has already had them at their slowest for a while.
-        guard !isResting, !isStopping, control != .asleep else { return await letGo() }
+        guard !isResting, !isStopping, !isAway, control != .asleep else { return await letGo() }
         let current = windDown ?? (WindDown(from: fans.map(\.level)), clock())
         if windDown == nil {
             windDown = current
@@ -637,7 +652,8 @@ final class AppModel {
     }
 
     private func letGo() async {
-        await client.release()
+        // Another account may have them by now. Hanging up gives them back only if nobody else is asking for them.
+        if !isAway { await client.release() }
         windDown = nil
         control = .system
         await hangUpIfUnwatched()
@@ -677,7 +693,7 @@ final class AppModel {
     var handover: Handover {
         Handover(samples: history.samples, highs: Dictionary(uniqueKeysWithValues: highs.map { ($0.key.raw, $0.value) }),
                  events: events.entries, newer: updates.newer?.description, fans: .init(mode: mode, levels: manualLevels, smart: smoother.level), change: change,
-                 problem: problem, invitation: invitation)
+                 problem: problem, invitation: invitation, isAway: isAway)
     }
 
     func resume(_ handover: Handover) {
@@ -689,6 +705,8 @@ final class AppModel {
         inherited = handover.fans
         change = handover.change
         (problem, invitation) = (handover.problem, handover.invitation)
+        // Unless the account has come back in the meantime.
+        isAway = handover.isAway == true && (CGSessionCopyCurrentDictionary() as? [String: Any])?[kCGSessionOnConsoleKey as String] as? Bool == false
     }
 
     private func restartIfQuiet() async {
