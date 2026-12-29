@@ -13,7 +13,7 @@ final class StageModel {
     private(set) var poster: Poster?
     /// Whether the 3D one has been drawn.
     private(set) var isLive = false
-    /// Whether there's neither yet, as when the window opens for the very first time.
+    /// Whether there's neither: the window opens for the very first time, or the 3D one can't be drawn.
     private(set) var isEmpty = false
     /// Whether other windows hide all of this one.
     var isCovered = false
@@ -71,7 +71,7 @@ final class StageModel {
             if isInside { new.goInside() }
             new.orbit(dx: turned.x, dy: turned.y)
         } else {
-            poster = nil
+            (poster, isEmpty) = (nil, true)
         }
         stage = new
         shownWallpaper = picture

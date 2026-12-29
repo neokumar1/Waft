@@ -59,6 +59,7 @@ import WaftStage
 
     /// macOS's own picture stands in only while there's nothing else to see. Otherwise it would flash up whenever the window opens.
     @Test func anotherPictureStandsInOnlyWithoutOne() async throws {
+        AccessibilityTests.startApp()
         let stage = StageModel(), poster = try poster()
         stage.prepare(with: poster)
         #expect(!stage.isEmpty)
@@ -80,6 +81,14 @@ import WaftStage
         stage.prepare(with: poster)
         await stage.load(body: try #require(MacBodies.body(model: "Mac16,1", marketingName: "")), finish: .matching(artwork: nil), mac: mac)
         #expect(wasEmpty && stage.poster == nil)
+        // If the 3D Mac can't be drawn, the flat one takes over, but next time the saved one gets another chance.
+        for _ in 1...2 {
+            stage.unload()
+            stage.prepare(with: poster)
+            #expect(!stage.isEmpty, "two pictures on top of each other")
+            await stage.load(body: try #require(MacBodies.body(model: "MacBookPro18,2", marketingName: "")), finish: .matching(artwork: nil), mac: poster.scene.mac)
+            #expect(!wasEmpty && stage.isEmpty && stage.hasFailed)
+        }
     }
 
     @Test func anythingItDependsOnMakesItOutOfDate() throws {

@@ -28,7 +28,7 @@ struct MainView: View {
                     StageLabels(stage: stage, width: stageFrame.width - covered)
                 }
                 // The very first time, building the 3D Mac takes a second or two. On top, so that it's still seen while it fades.
-                if stage.isEmpty || stage.hasFailed {
+                if stage.isEmpty {
                     PlainArtwork().padding(.trailing, covered).padding(.bottom, barHeight).zIndex(1).transition(.opacity.animation(.easeOut(duration: 0.15)))
                 }
             }
