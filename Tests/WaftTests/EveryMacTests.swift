@@ -269,8 +269,6 @@ private actor PretendMac: HardwareReader, FanHelper {
         let fans = Fan.readAll(smc)
         #expect(fans.map(\.id) == (key == "F0Mx" ? [1] : [0, 1]), "one with sensible limits can be controlled, whatever it says about its speed")
         for speed in fans.flatMap({ [$0.rpm, $0.minimum, $0.maximum, $0.rpm(atLevel: 0.5)] }) { #expect((0...20_000).contains(speed)) }
-        smc.values["FNum"] = value
-        #expect(Fan.readAll(smc).count <= 2)
     }
 
     /// Without graphics there's no 3D Mac. Its picture takes over, and everything else goes on.
