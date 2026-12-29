@@ -80,7 +80,7 @@ The insides of the MacBook Pros were measured on Apple's own films of them, on t
 - **It reads less while nobody is looking.** With no window or menu to be seen, no alert set and macOS in charge of the fans, also because Smart leaves them to it, Waft reads the chip, the fans and the power every five seconds instead of two, and everything else every half a minute. A window that others cover doesn't count, and neither does any window while the display sleeps. Opening the menu reads all of it at once.
 - **Readings don't wait for the fans.** Some Macs take half a minute to let go of them, and Smart asks for them when the chip gets hot. The menu bar and the heat alert go on in the meantime.
 - **It draws only as often as someone looks**: 60 times a second while the case is open or the pointer is over the window, 30 while Waft is only somewhere to be seen, and not at all when nothing moves or other windows cover it.
-- **Only the fan speeds roll on the 3D Mac.** SwiftUI draws rolling digits with the processor. Seven temperatures doing it with every reading cost a third more than the whole open Mac, so those just change.
+- **Only the fan speeds roll on the 3D Mac.** SwiftUI draws rolling digits with the processor. Seven temperatures doing it with every reading cost a third more than the whole open Mac, so those just change. The speeds are averages of the last few readings, so they rest while the fans hold their pace. See `SteadySpeed`.
 - **Large windows are drawn a little smaller and enlarged.** RealityKit takes memory for drawing in blocks of 132 MB, and a full screen would need four of them. `Enlarger` keeps it to two.
 - **It gets by with less when it has to.** In Low Power Mode, and when the Mac is so hot that macOS slows it down, Waft draws half as many frames. On a Mac with 8 GB, and on any other while memory is short, it never draws more than 3.2 million pixels, which is one block and the window it opens with. macOS enlarges the rest. It also gives back its finished pictures while other windows cover it. Rolling digits keep no copies on a Mac with 8 GB. `LightMode` decides, so there's no setting for it.
 - **Something is there at once.** Building the 3D Mac takes about a second. Until then, Waft shows how it looked last time. If there's no such picture yet, as the very first time or the first time in Dark Mode, macOS's own picture of the Mac stands in.
@@ -91,12 +91,14 @@ Measured on a 16-inch MacBook Pro with M1 Max, with fans that waver as real ones
 | | Memory | One CPU core |
 |---|---|---|
 | Only the menu bar item | 21 MB | 0.2% |
-| Window open | 380 to 430 MB, and up to 560 MB after some minutes | 5 to 7%, and 7 to 10% with the pointer over it |
-| Window covered by others | 360 MB | 0.3% |
+| Window open | 350 to 420 MB | 3 to 4%, and up to 10% with the pointer over it |
+| Window covered by others | 360 to 410 MB | 0.2% |
 | Menu open | 40 to 60 MB | 5 to 10%, for as long as numbers keep changing |
-| Window as large as the screen | 640 to 680 MB | 5 to 6% |
-| The same as on a Mac with 8 GB | 350 to 400 MB on a MacBook, 440 MB on an iMac | |
-| Inside the open case, fans at full speed | 390 to 450 MB | 10 to 13%, and 16% with a card open |
+| Window as large as the screen | 640 to 680 MB | 4 to 5% |
+| The same as on a Mac with 8 GB | 350 to 400 MB on a MacBook, 410 to 440 MB on an iMac | |
+| Inside the open case, fans at full speed | 390 to 430 MB | 6 to 8%, and 10 to 12% with a card open |
+
+While a fan changes its speed, its digits roll, and an open window needs about three times as much for that moment.
 
 The Mac with 8 GB is a pretend one: this Mac, with the limits for small ones and a window as large as theirs. `scripts/rsi-check.sh` measures all of this again and says when a small Mac would need too much. [How Waft got light](performance.md) tells the story behind the numbers.
 
@@ -112,7 +114,7 @@ macOS can't run anything when an installer's window closes. So Waft offers to th
 
 ## Tests
 
-`make test` runs 250 tests, written with Swift Testing. Besides the fan rules, they check that:
+`make test` runs 252 tests, written with Swift Testing. Besides the fan rules, they check that:
 
 - each of the 66 models gets through a day with every kind of fan firmware anyone has documented, and the worst mixture of them: quiet, slowly warmer, too hot, asleep, back with macOS, and with Waft crashing. So do a Mac Waft has never heard of, one whose sensors say nothing, a virtual one, and one without graphics
 - Waft knows every Mac with Apple silicon that macOS itself lists

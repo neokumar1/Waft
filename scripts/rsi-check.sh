@@ -56,7 +56,7 @@ cc -O2 -o "$work/usage" "$work/usage.c"
 
 printf '%-34s %8s   %s\n' State Memory 'Processor / energy / graphics, three times'
 state() { # name, words, seconds per reading
-    # Real fans waver, and then digits roll. With steady ones an open window seems to need a quarter of the energy it does.
+    # Real fans waver. Digits that rolled with almost every reading more than doubled the energy of an open window, and steady fans hid it.
     WAFT_MAC=MacBookPro18,2 WAFT_SHOW=behind,front,private,dark,system,wavers$2 "$app/Contents/MacOS/Waft" > /dev/null 2>&1 & local pid=$!
     sleep 6
     local readings=""

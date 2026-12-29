@@ -75,17 +75,21 @@ public struct FanSmoother: Sendable {
     public mutating func reset() { level = nil }
 }
 
-/// The speed to show for a fan. Even at a steady pace a real one reads a few turns more or less every
+/// The speed to show for a fan. Even at a steady pace a real one reads up to 70 turns more or less every
 /// time, and numbers that never rest are distracting and cost power.
 public struct SteadySpeed: Equatable, Sendable {
-    /// In steps of 10. Never more than 15 away from the last reading.
+    /// In steps of 10. Never more than 15 away from the average.
     public private(set) var rpm = 0.0
+    /// Of about the last eight readings. A real change starts it over, so that it shows at once.
+    private var average = 0.0, count = 0.0
 
     public init() {}
 
     public mutating func update(_ reading: Double) {
-        guard abs(reading - rpm) >= 15 || (reading < 1) != (rpm < 1) else { return }
-        rpm = reading < 1 ? 0 : max((reading / 10).rounded() * 10, 10)
+        count = abs(reading - average) >= 75 || (reading < 1) != (average < 1) ? 1 : min(count + 1, 8)
+        average += (reading - average) / count
+        guard abs(average - rpm) >= 15 || (average < 1) != (rpm < 1) else { return }
+        rpm = average < 1 ? 0 : max((average / 10).rounded() * 10, 10)
     }
 }
 
