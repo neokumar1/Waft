@@ -106,8 +106,8 @@ stay(app, seconds: 10, picture: isDebug ? "debug" : "release")
 app.terminate()
 wait(for: "Waft quits", limit: 15) { copies().isEmpty ? true : nil }
 
-// macOS takes a moment to write them.
-RunLoop.main.run(until: .now + 3)
+// macOS takes a while to write them.
+RunLoop.main.run(until: .now + 10)
 let folder = URL.libraryDirectory.appending(path: "Logs/DiagnosticReports")
 let reports = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.creationDateKey])) ?? []
 let crashes = reports.filter { report in

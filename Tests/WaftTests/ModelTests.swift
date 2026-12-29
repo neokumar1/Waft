@@ -249,7 +249,7 @@ private actor PretendMac: HardwareReader, FanHelper {
     }
 
     /// macOS tells only a Waft that's already running. A fresh copy has to look for itself, or both accounts would run the fans.
-    @Test(arguments: [(false, true, false, true), (true, true, false, true), (true, false, true, false), (false, false, false, false), (false, true, true, false)])
+    @Test(arguments: [(false, true, false, true), (true, true, false, true), (true, false, false, true), (true, false, true, false), (false, false, false, false), (false, true, true, false)])
     func aFreshCopyKnowsWhoIsInFront(wasAway: Bool, wasInFront: Bool, isInFront: Bool, isAway: Bool) async {
         model.select(.max)
         await until { model.control == .waft }

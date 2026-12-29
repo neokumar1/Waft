@@ -63,7 +63,7 @@ jobs:
         run: |
           scripts/release.sh "$GITHUB_REF_NAME"
           scripts/check-certificate.sh build/Waft.app
-      # On a Mac that has never seen this certificate, and with the oldest macOS that Waft supports.
+      # On a Mac that has never seen this certificate.
       - name: Open and quit it
         run: scripts/swift.sh scripts/check-app.swift build/Waft.app
 

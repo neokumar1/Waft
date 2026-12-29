@@ -27,7 +27,7 @@ jobs:
         run: sw_vers && swift --version
       - name: Test
         run: make test
-      # The tests never start the whole app, and this Mac has the oldest macOS that Waft supports.
+      # The tests never start the whole app.
       - name: Open, close and quit it
         run: CONFIG=debug scripts/bundle.sh && scripts/swift.sh scripts/check-app.swift build/Waft.app build/pictures
       - name: Make the installer
