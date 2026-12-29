@@ -262,6 +262,15 @@ private actor PretendMac: HardwareReader, FanHelper {
         await desk.close()
     }
 
+    /// Nobody has tried Waft on every Mac with every macOS. If a fan reads nonsense somewhere, Waft still has to open there.
+    @Test(arguments: ["F0Ac", "F0Mn", "F0Mx"] as [FourCC], [-1e30, -1, 20_001, 1e30]) func aFanThatReadsNonsense(key: FourCC, value: Double) {
+        let smc = FakeSMC()
+        smc.values[key] = value
+        let fans = Fan.readAll(smc)
+        #expect(fans.contains { $0.id == 1 }, "the other one is fine")
+        for speed in fans.flatMap({ [$0.rpm, $0.minimum, $0.maximum, $0.rpm(atLevel: 0.5)] }) { #expect((0...20_000).contains(speed)) }
+    }
+
     /// Without graphics there's no 3D Mac. Its picture takes over, and everything else goes on.
     @Test func aMacWithoutGraphics() async throws {
         struct NoGraphics: Error {}

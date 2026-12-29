@@ -703,6 +703,8 @@ final class AppModel {
         events.resume(handover.events)
         updates.resume(handover.newer)
         inherited = handover.fans
+        // Smart goes on from its last step, however long this copy took to open. Otherwise the fans would dip while the chip warms up.
+        if let last = handover.samples.last { lastTick = clock() - .seconds(max(0, -last.date.timeIntervalSinceNow)) }
         change = handover.change
         (problem, invitation) = (handover.problem, handover.invitation)
         // Unless the account has come back in the meantime.
