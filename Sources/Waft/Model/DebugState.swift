@@ -10,10 +10,10 @@ import WaftStage
 ///     open -n build/Waft.app --env WAFT_MAC=Mac14,13
 ///
 /// The second shows Waft as it looks on another Mac, with this Mac's temperatures and pretend fans.
-/// With WAFT_SIZE=2240x1260 its window is that large, also if this Mac's screen isn't.
+/// With WAFT_SIZE=2840x994 its window is that large, also if this Mac's screen is narrower. macOS doesn't let it get higher than the screen.
 ///
 /// Words: inside, inspector, settings, report, prompt, system, smart, manual, max, light, dark,
-/// air (draws the fans at full speed), wavers (their speed is never quite the same, as in a real Mac), front (draws as often as when Waft is in front), private (hides the computer's name and wallpaper),
+/// air (draws the fans at full speed), wavers (their speed is never quite the same, as when real ones run), front (draws as often as when Waft is in front), private (hides the computer's name and wallpaper),
 /// comparing, gain, same, busier (what a change of fan speed did),
 /// untested (as on a Mac nobody has confirmed), problem, crashed, works (the messages for those),
 /// hovers (rests on the names inside the Mac, one after another; with rests, only on the first),
@@ -189,8 +189,8 @@ import WaftStage
         if let model, let body = MacBodies.body(model: model, marketingName: "") {
             fans = (0..<body.fanCount).map { Fan(id: $0, rpm: 2150 + 40 * Double($0), minimum: 1200, maximum: 4900) }
         }
-        if shows("wavers") { fans = fans.map { Fan(id: $0.id, rpm: $0.rpm + .random(in: -40...40), minimum: $0.minimum, maximum: $0.maximum) } }
-        return shows("air") ? fans.map { Fan(id: $0.id, rpm: $0.maximum, minimum: $0.minimum, maximum: $0.maximum) } : fans
+        if shows("air") { fans = fans.map { Fan(id: $0.id, rpm: $0.maximum, minimum: $0.minimum, maximum: $0.maximum) } }
+        return shows("wavers") ? fans.map { Fan(id: $0.id, rpm: $0.rpm + .random(in: -40...40), minimum: $0.minimum, maximum: $0.maximum) } : fans
     }
     #else
     static let isOn = false

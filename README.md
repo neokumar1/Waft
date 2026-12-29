@@ -127,7 +127,7 @@ To remove Waft, first click **Remove…** next to the fan helper in Waft's setti
 
 Waft is written in Swift, with SwiftUI, RealityKit and a small Metal renderer of its own. It has no dependencies, and there are no 3D files in it.
 
-- **[Light](docs/performance.md).** An open window needs a quarter of the energy it did in the first version, and the menu bar item a seventh. The page shows what helped, what didn't, and how it was measured.
+- **[Light](docs/performance.md).** An open window needs about half the energy it did in version 0.9, and the menu bar item a tenth. The page shows what helped, what didn't, and how it was measured.
 - **[Careful](#is-it-safe-to-control-the-fans).** Only a small helper has an administrator's rights. It listens to nobody but Waft, and gives the fans back if Waft stops answering.
 - **[Exact](docs/architecture.md#the-3d-mac).** Every Mac is a file of measurements, taken from pictures of the real one. Waft builds the 3D model from that.
 - **[Tested](docs/architecture.md#tests).** Each of the 66 Mac models lives through a simulated day, and after every change, a Mac at GitHub opens and closes the finished app.

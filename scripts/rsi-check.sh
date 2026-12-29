@@ -56,7 +56,8 @@ cc -O2 -o "$work/usage" "$work/usage.c"
 
 printf '%-34s %8s   %s\n' State Memory 'Processor / energy / graphics, three times'
 state() { # name, words, seconds per reading
-    WAFT_MAC=MacBookPro18,2 WAFT_SHOW=behind,front,private,dark,system$2 "$app/Contents/MacOS/Waft" > /dev/null 2>&1 & local pid=$!
+    # Real fans waver, and then digits roll. With steady ones an open window seems to need a quarter of the energy it does.
+    WAFT_MAC=MacBookPro18,2 WAFT_SHOW=behind,front,private,dark,system,wavers$2 "$app/Contents/MacOS/Waft" > /dev/null 2>&1 & local pid=$!
     sleep 6
     local readings=""
     for _ in 1 2 3; do readings+=$("$work/usage" $pid "${3:-2.5}"); done
@@ -88,7 +89,8 @@ small() { # name, model, size of the window, words, most memory in MB
 small "13-inch MacBook Pro, first window" MacBookPro17,1 1080x740 "" 450 &
 small "The same, covered by others" Mac14,7 1080x740 ,covered 430 &
 small "MacBook Air, full-size window" MacBookAir10,1 1440x870 "" 450 &
-small "24-inch iMac, full-size window" Mac15,4 2240x1260 "" 520 &
+# As many pixels as 2240 x 1260, because macOS lets no window get higher than the screen.
+small "24-inch iMac, full-size window" Mac15,4 2840x994 "" 520 &
 wait
 printf '\nOpening, after starting Waft: %s\n' "$(paste -sd, "$work/MacBookAir10,1" | sed 's/,/, /g')"
 [[ ! -e $work/failed ]]

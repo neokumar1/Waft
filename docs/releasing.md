@@ -11,7 +11,7 @@
 
 GitHub then runs the tests, builds `Waft.dmg` with its checksum, and makes a **draft** release. Download the disk image from the draft, install Waft from it, and publish it.
 
-- **Rehearse it first** if you've changed the certificate or how Waft is built: under Actions, choose Release and **Run workflow**. It does everything except the draft, so a mistake shows before there's a public tag.
+- **Rehearse it first** if you've changed the certificate or how Waft is built: under Actions, choose Release and **Run workflow**. It does everything except the draft and the proof of where Waft was built, so a mistake shows before there's a public tag.
 - **Leave "Set as a pre-release" off**, even for a beta. Waft's update check and the download link only see normal releases.
 - `make release` makes the same files on your own Mac.
 

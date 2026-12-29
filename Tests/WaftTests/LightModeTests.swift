@@ -62,5 +62,7 @@ struct LightModeTests {
             NSHostingView(rootView: Digits(seen: seen).modifier(RollingNumber(value: 2150, text: "2,150 rpm", savesMemory: savesMemory))).layoutSubtreeIfNeeded()
             #expect(seen.isLight == savesMemory)
         }
+        // The app doesn't say which. GitHub's Mac is a small one.
+        #expect(RollingNumber(value: 2150, text: "2,150 rpm").savesMemory == LightMode.isSmallMac)
     }
 }
