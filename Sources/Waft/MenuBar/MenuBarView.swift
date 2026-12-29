@@ -11,9 +11,9 @@ struct MenuBarLabel: View {
 
     var body: some View {
         Group {
-            if model.menuBar.isEmpty { Image(systemName: "fan") } else { Image(nsImage: model.menuBar.image) }
+            if model.menuBar.isEmpty { Image(systemName: "fan") } else { Image(nsImage: model.menuBarImage) }
         }
-        .accessibilityLabel(spoken)
+        .accessibilityLabel(model.menuBarSpoken)
         // The sheet that asks for permission belongs to the main window, which may be closed.
         .onChange(of: model.isShowingFanPrompt) { _, isShowing in
             guard isShowing else { return }
@@ -43,14 +43,6 @@ struct MenuBarLabel: View {
                 dismissWindow(id: "main")
             }
         }
-    }
-}
-
-extension MenuBarLabel {
-    private var spoken: String {
-        let fans = model.menuBar.fans.isEmpty ? [] : model.shownFans.map { "\(FanNames.name($0.id, of: model.shownFans.count)) \(FanNames.speed($0.rpm))" }
-        let temperature = model.menuBar.temperature == nil ? [] : [model.preferences.spoken(model.hottestCore)]
-        return (["Waft"] + temperature + fans).joined(separator: ", ")
     }
 }
 

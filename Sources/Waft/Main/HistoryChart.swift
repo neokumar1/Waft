@@ -3,6 +3,21 @@ import SwiftUI
 import UniformTypeIdentifiers
 import WaftCore
 
+extension History {
+    /// How far back it goes. Right after Waft opens, that isn't an hour yet.
+    var title: String {
+        guard let first = samples.first, let last = samples.last else { return "Last minute" }
+        let minutes = Int((last.date.timeIntervalSince(first.date) / 60).rounded())
+        return minutes >= 60 ? "Last hour" : minutes > 1 ? "Last \(minutes) minutes" : "Last minute"
+    }
+}
+
+/// The title in a view of its own, so that only it follows every reading.
+struct HistoryTitle: View {
+    @Environment(AppModel.self) private var model
+    var body: some View { Text(model.history.title.capitalized) }
+}
+
 /// CPU and GPU temperature over the last hour. Drawn by hand, because Swift Charts lays the whole
 /// chart out again for every reading.
 struct HistoryChart: View {
@@ -10,6 +25,7 @@ struct HistoryChart: View {
     var isCompact = false
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
     @State private var pointer: CGFloat?
     @State private var width: CGFloat = 0
 
@@ -20,7 +36,7 @@ struct HistoryChart: View {
         let samples = model.history.thinned
         let nearest = pointer.flatMap { sample(at: $0, in: samples) }
         VStack(alignment: .leading, spacing: 6) {
-            Text(isCompact && nearest == nil ? "Last hour" : caption(nearest)).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+            Text(isCompact && nearest == nil ? model.history.title : caption(nearest)).font(.caption).foregroundStyle(.secondary).monospacedDigit()
             Canvas { context, size in draw(samples, nearest, in: &context, size) }
                 .frame(height: isCompact ? 60 : 106)
                 .contentShape(.rect)
@@ -29,7 +45,7 @@ struct HistoryChart: View {
                 }
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
                 .accessibilityElement()
-                .accessibilityLabel("CPU and GPU temperature over the last hour")
+                .accessibilityLabel("CPU and GPU temperature, \(model.history.title.lowercased())")
                 .accessibilityValue(caption(nil))
                 .accessibilityChartDescriptor(description(samples))
             HStack(spacing: 12) {
@@ -75,8 +91,8 @@ struct HistoryChart: View {
 
         for mark in scale.marks {
             let line = Path { $0.move(to: CGPoint(x: 0, y: y(mark))); $0.addLine(to: CGPoint(x: right, y: y(mark))) }
-            context.stroke(line, with: .color(.primary.opacity(0.15)), lineWidth: 1)
-            let number = Text(Int(mark).formatted()).font(.caption2).foregroundStyle(Color.primary.opacity(0.55))
+            context.stroke(line, with: .color(.primary.opacity(contrast == .increased ? 0.5 : 0.15)), lineWidth: 1)
+            let number = Text(Int(mark).formatted()).font(.caption2).foregroundStyle(Color.primary.opacity(contrast == .increased ? 1 : 0.55))
             context.draw(number, at: CGPoint(x: size.width, y: y(mark)), anchor: .trailing)
         }
         for line in Line.allCases {
@@ -130,7 +146,7 @@ struct HistoryChart: View {
         func makeChartDescriptor() -> AXChartDescriptor {
             let points = lines.flatMap(\.points), scale = ChartScale(points.map(\.value)), start = start
             return AXChartDescriptor(
-                title: "Temperature over the last hour", summary: nil,
+                title: "Temperature over time", summary: nil,
                 xAxis: AXNumericDataAxisDescriptor(title: "Time", range: 0...max(points.map(\.minutes).max() ?? 1, 1), gridlinePositions: []) {
                     start.addingTimeInterval($0 * 60).formatted(date: .omitted, time: .shortened)
                 },

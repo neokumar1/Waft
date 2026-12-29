@@ -30,7 +30,7 @@ final class TemperatureAlert {
         hasNotified = true
         let content = UNMutableNotificationContent()
         content.title = "Your Mac is running hot"
-        content.body = "The chip has been above \(preferences.format(preferences.alertTemperature)) for \(preferences.alertSeconds) seconds. It’s now \(preferences.format(temperature))."
+        content.body = "The chip has been above \(preferences.format(preferences.alertTemperature)) for \(Duration.seconds(preferences.alertSeconds).formatted(.units(width: .wide))). It’s now \(preferences.format(temperature))."
         content.sound = .default
         Self.center?.add(UNNotificationRequest(identifier: "hot", content: content, trigger: nil))
     }

@@ -181,7 +181,7 @@ private struct CoreBars: View {
                 .frame(maxWidth: .infinity)
                 .layoutPriority(Double(kind.cores.count))
                 .accessibilityElement()
-                .accessibilityLabel("\(kind.name), \(kind.cores.count) cores")
+                .accessibilityLabel("\(kind.name), \(kind.cores.count) \(kind.cores.count == 1 ? "core" : "cores")")
                 .accessibilityValue(average(kind.cores).formatted(.percent.precision(.fractionLength(0))))
             }
         }

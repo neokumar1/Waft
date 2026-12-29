@@ -24,6 +24,8 @@ public struct History: Sendable {
     public init() {}
 
     public mutating func append(_ sample: Sample) {
+        // After the clock was set back, what came later would never get old enough to go.
+        if let last = samples.last, last.date > sample.date { samples.removeAll { $0.date > sample.date } }
         samples.append(sample)
         let cutoff = sample.date.addingTimeInterval(-Self.duration)
         // Trim in batches, so appending stays cheap.

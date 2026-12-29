@@ -71,7 +71,7 @@ private actor PretendMac: HardwareReader, FanHelper {
     deinit { settings.remove() }
 
     /// Lets the work a click has started finish.
-    private func until(_ isDone: () async -> Bool, _ note: Comment = "it never happened", limit: Duration = .seconds(5)) async {
+    private func until(_ isDone: () async -> Bool, _ note: Comment = "it never happened", limit: Duration = .seconds(30)) async {
         let end = ContinuousClock.now + limit
         while await !isDone() {
             guard ContinuousClock.now < end else { Issue.record(note); return }
@@ -199,6 +199,18 @@ private actor PretendMac: HardwareReader, FanHelper {
         #expect(model.menuBar.hasThreeDigits)
     }
 
+    /// VoiceOver hears both fans by name, however little fits in the menu bar.
+    @Test func voiceOverHearsWhatTheMenuBarSays() {
+        model.preferences.usesFahrenheit = false
+        let said = [MenuBarContent.icon, .temperature, .fanSpeed, .both].map { content in
+            model.preferences.menuBar = content
+            model.updateMenuBar()
+            return model.menuBarSpoken
+        }
+        let fans = "Left fan \(1500.formatted()) rpm, Right fan \(2260.formatted()) rpm"
+        #expect(said == ["Waft", "Waft, 60 degrees Celsius", "Waft, \(fans)", "Waft, 60 degrees Celsius, \(fans)"])
+    }
+
     /// After an update of Waft, the helper that's installed makes room for the new one, before anyone needs it.
     @Test(arguments: [true, false]) func anOutdatedHelperIsReplacedWithoutAsking(itAgrees: Bool) async {
         if !itAgrees { await device.stopAnswering() }
@@ -301,6 +313,43 @@ private actor PretendMac: HardwareReader, FanHelper {
         await round.value
     }
 
+    /// Some Macs take half a minute to let go of their fans. Smart asks for them when the chip gets hot, so
+    /// that's no time for the menu bar and the alert to stand still.
+    @Test func readingsGoOnWhileSmartTakesTheFans() async {
+        await device.warm(to: 40)
+        await model.tick()
+        model.select(.smart)
+        model.start(opensWindow: false)
+        await until({ model.isResting }, "it's cool enough for macOS to keep the fans")
+        await device.beSlow()
+        for degrees in [90.0, 95] {
+            await device.warm(to: degrees)
+            // Someone looks, so the next reading comes at once.
+            model.viewerAppeared()
+            await until({ model.hottestCore == degrees }, "the readings waited for the fans")
+            await until({ await device.log.contains { $0.hasPrefix("set") } }, "Smart never asked for the fans")
+        }
+        #expect(model.control == .system && !model.isQuiet, "the helper hasn't answered yet")
+        await device.answer()
+        await until({ model.control == .waft }, "Smart never got the fans")
+        await model.shutDown()
+    }
+
+    /// The same when Waft opens on a warm Mac with Smart on, because the first round asks for the fans too.
+    @Test func readingsGoOnWhileWaftOpens() async {
+        model.preferences.smartWasOn = true
+        await device.warm(to: 90)
+        await device.beSlow()
+        model.start(opensWindow: false)
+        await until({ await device.log.contains { $0.hasPrefix("set") } }, "Smart never asked for the fans")
+        await device.warm(to: 95)
+        model.viewerAppeared()
+        await until({ model.hottestCore == 95 }, "the readings waited for the fans")
+        await device.answer()
+        await until({ model.control == .waft }, "Smart never got the fans")
+        await model.shutDown()
+    }
+
     @Test func closingTheMenuWhileTakingOverDoesNotInterrupt() async {
         model.viewerAppeared()
         await device.beSlow()
@@ -354,6 +403,14 @@ private actor PretendMac: HardwareReader, FanHelper {
         #expect(model.mode == .system)
         model.select(.manual)
         #expect(model.problem == nil)
+    }
+
+    @Test func choosingSystemClearsAnOldProblemToo() async {
+        await device.stopAnswering()
+        model.select(.max)
+        await until { model.problem == .unreachable }
+        model.select(.system)
+        #expect(model.problem == nil && model.mode == .system)
     }
 
     /// Sensors of parts that are switched off stay out of sight until they read something.
@@ -439,5 +496,21 @@ private actor PretendMac: HardwareReader, FanHelper {
         #expect(finish("Mac99,1", "MacBook Pro (16-inch, M9)", code: nil) == "silver")
         #expect(finish("Mac99,1", "MacBook Pro (16-inch, M9)", code: 63) == "silver")
         #expect(finish("Mac99,1", "Something new", code: 9) == "silver")
+    }
+}
+
+struct HistoryTitles {
+    private func title(after seconds: Double) -> String {
+        var history = History()
+        for second in [0, seconds] { history.append(Sample(date: Date(timeIntervalSinceReferenceDate: second), cpu: 50, gpu: 45, fanRPM: [], watts: nil)) }
+        return history.title
+    }
+
+    @Test func sayHowFarBackTheChartGoes() {
+        #expect(History().title == "Last minute")
+        #expect(title(after: 60) == "Last minute")
+        #expect(title(after: 300) == "Last 5 minutes")
+        #expect(title(after: 3600) == "Last hour")
+        #expect(title(after: 3650) == "Last hour")
     }
 }

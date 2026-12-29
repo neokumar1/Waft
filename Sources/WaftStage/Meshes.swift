@@ -16,6 +16,16 @@ enum Meshes {
     /// Stands in for a shape that's still being made.
     static let blank = MeshResource.generatePlane(width: 0, height: 0)
 
+    /// The shapes made here, for as long as a Mac is being built. RealityKit would give their corners back
+    /// one at a time, and that was a tenth of all the work it takes to open the window.
+    private static var made: [ObjectIdentifier: (mesh: MeshResource, solid: Solid)] = [:]
+    static func made(_ mesh: MeshResource) -> Solid? { made[ObjectIdentifier(mesh)]?.solid }
+    /// The Mac is done, so nobody asks for them any more.
+    static func forget() { made = [:] }
+
+    /// The corners, which way each faces, and the triangles between them.
+    typealias Solid = (positions: [SIMD3<Float>], normals: [SIMD3<Float>], triangles: [UInt32])
+
     /// Waits for every shape that has been asked for.
     static func finish() async { for job in Array(jobs.values) { await job.value } }
 
@@ -62,23 +72,32 @@ enum Meshes {
     /// Extruding makes several pieces per shape, and each one is a separate draw call.
     /// A keyboard alone comes to 390, so join them into one.
     private static func merged(_ mesh: MeshResource, facing side: Facing?) throws -> MeshResource {
-        var positions: [SIMD3<Float>] = [], normals: [SIMD3<Float>] = [], indices: [UInt32] = []
-        for part in mesh.contents.models.flatMap({ Array($0.parts) }) {
-            guard let (own, partNormals, corners) = part.solid else { return mesh }
+        let parts = mesh.contents.models.flatMap { $0.parts.map(\.solid) }, solids = parts.compactMap { $0 }
+        guard solids.count == parts.count else { return mesh }
+        var (positions, normals, indices) = room(for: solids)
+        for (own, partNormals, corners) in solids {
             let start = UInt32(positions.count)
             positions += own
             // RealityKit lights the underside of a shape as if it were the top, so turn those normals over.
             let first = corners.prefix(3).map { own[Int($0)] }
             let facing = first.count == 3 ? cross(first[1] - first[0], first[2] - first[0]).z : 0
             let isUnderside = facing < 0 && partNormals.allSatisfy { $0.z > 0.9 }
-            normals += isUnderside ? partNormals.map { -$0 } : partNormals
-            guard let side else { indices += corners.map { $0 + start }; continue }
+            for normal in partNormals { normals.append(isUnderside ? -normal : normal) }
             // Before it's laid down, a shape's top faces along z.
-            for first in stride(from: 0, to: corners.count - 2, by: 3) where normals[Int(start + corners[first])].z * side.rawValue > 0.9 {
-                indices += corners[first...(first + 2)].map { $0 + start }
+            for first in stride(from: 0, to: corners.count - 2, by: 3) where side.map({ normals[Int(start + corners[first])].z * $0.rawValue > 0.9 }) ?? true {
+                for corner in corners[first...(first + 2)] { indices.append(corner + start) }
             }
         }
         return try solid(positions, normals, indices)
+    }
+
+    /// Empty, with room for all of them. Growing bit by bit would leave gaps in memory.
+    private static func room(for solids: [Solid]) -> Solid {
+        var all: Solid = ([], [], [])
+        all.positions.reserveCapacity(solids.reduce(0) { $0 + $1.positions.count })
+        all.normals.reserveCapacity(solids.reduce(0) { $0 + $1.normals.count })
+        all.triangles.reserveCapacity(solids.reduce(0) { $0 + $1.triangles.count })
+        return all
     }
 
     private static func solid(_ positions: [SIMD3<Float>], _ normals: [SIMD3<Float>], _ indices: [UInt32]) throws -> MeshResource {
@@ -86,7 +105,9 @@ enum Meshes {
         descriptor.positions = MeshBuffer(positions)
         descriptor.normals = MeshBuffer(normals)
         descriptor.primitives = .triangles(indices)
-        return try MeshResource.generate(from: [descriptor])
+        let mesh = try MeshResource.generate(from: [descriptor])
+        made[ObjectIdentifier(mesh)] = (mesh, (positions, normals, indices))
+        return mesh
     }
 
     /// The corner points of a rounded block standing on the desk, in metres.
@@ -237,19 +258,24 @@ enum Meshes {
 
     /// Joins solids into one, so parts that share a material cost one draw call between them.
     static func join(_ entities: [Entity], in space: Entity) -> ModelEntity? {
-        var positions: [SIMD3<Float>] = [], normals: [SIMD3<Float>] = [], indices: [UInt32] = []
+        var pieces: [(solid: Solid, place: simd_float4x4)] = []
         func gather(_ entity: Entity) {
-            for part in entity.components[ModelComponent.self]?.mesh.contents.models.flatMap({ Array($0.parts) }) ?? [] {
-                guard let (own, facing, corners) = part.solid else { continue }
-                let start = UInt32(positions.count)
-                let matrix = entity.transformMatrix(relativeTo: space)
-                positions += own.map { let p = matrix * SIMD4($0, 1); return SIMD3(p.x, p.y, p.z) }
-                normals += facing.map { let n = matrix * SIMD4($0, 0); return normalize(SIMD3(n.x, n.y, n.z)) }
-                indices += corners.map { $0 + start }
+            if let mesh = entity.components[ModelComponent.self]?.mesh {
+                let place = entity.transformMatrix(relativeTo: space)
+                // Once they're joined, nobody asks for the pieces.
+                let solids = made.removeValue(forKey: ObjectIdentifier(mesh)).map { [$0.solid] } ?? mesh.contents.models.flatMap { $0.parts.compactMap(\.solid) }
+                pieces += solids.map { ($0, place) }
             }
-            for child in entity.children { gather(child) }
+            entity.children.forEach(gather)
         }
         entities.forEach(gather)
+        var (positions, normals, indices) = room(for: pieces.map(\.solid))
+        for (solid, place) in pieces {
+            let start = UInt32(positions.count)
+            for point in solid.positions { let p = place * SIMD4(point, 1); positions.append(SIMD3(p.x, p.y, p.z)) }
+            for normal in solid.normals { let n = place * SIMD4(normal, 0); normals.append(normalize(SIMD3(n.x, n.y, n.z))) }
+            for corner in solid.triangles { indices.append(corner + start) }
+        }
         guard !indices.isEmpty else { return nil }
         return (try? solid(positions, normals, indices)).map { ModelEntity(mesh: $0, materials: []) }
     }
@@ -414,15 +440,20 @@ enum Meshes {
 }
 
 extension MeshResource.Part {
-    /// The corners, which way each faces, and the triangles between them.
-    ///
-    /// Read in the types they're stored as. `triangleIndices` turns 16 bit numbers into 32 bit ones
+    /// Its shape, read in the types it's stored as. `triangleIndices` turns 16 bit numbers into 32 bit ones
     /// one at a time, which took a third of the time it takes to build a Mac.
-    var solid: (positions: [SIMD3<Float>], normals: [SIMD3<Float>], triangles: [UInt32])? {
-        func stored<Value>(_ id: MeshBuffers.Identifier, _ type: Value.Type) -> [Value]? { buffers[id]?.get(type)?.elements }
-        guard let positions = stored(MeshBuffers.positions.id, SIMD3<Float>.self), let normals = stored(MeshBuffers.normals.id, SIMD3<Float>.self),
-              normals.count == positions.count,
-              let triangles = stored(MeshBuffers.triangleIndices.id, UInt16.self)?.map(UInt32.init) ?? triangleIndices?.elements else { return nil }
+    var solid: Meshes.Solid? {
+        // `elements` grows bit by bit, because it doesn't know how many to expect.
+        func points(_ id: MeshBuffers.Identifier) -> [SIMD3<Float>]? {
+            buffers[id]?.get(SIMD3<Float>.self).map { stored in
+                var all: [SIMD3<Float>] = []
+                all.reserveCapacity(stored.count)
+                all.append(contentsOf: stored)
+                return all
+            }
+        }
+        guard let positions = points(MeshBuffers.positions.id), let normals = points(MeshBuffers.normals.id), normals.count == positions.count,
+              let triangles = buffers[MeshBuffers.triangleIndices.id]?.get(UInt16.self)?.elements.map(UInt32.init) ?? triangleIndices?.elements else { return nil }
         return (positions, normals, triangles)
     }
 }

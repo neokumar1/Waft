@@ -75,5 +75,10 @@ struct ComponentStatsTests {
         #expect(memory.used > 0 && memory.used < memory.total)
         guard case .storage(let storage)? = await reader.read(.storage) else { Issue.record("No storage reading"); return }
         #expect(storage.free > 0 && storage.free < storage.total)
+        // The same as macOS says, also while Waft doesn't ask it for everything again. Other programs write files in the meantime.
+        let macOS = try URL(filePath: NSHomeDirectory()).resourceValues(forKeys: [.volumeAvailableCapacityKey, .volumeAvailableCapacityForImportantUsageKey])
+        let free = max(macOS.volumeAvailableCapacityForImportantUsage ?? 0, Int64(try #require(macOS.volumeAvailableCapacity)))
+        guard case .storage(let again)? = await reader.read(.storage) else { Issue.record("No second storage reading"); return }
+        #expect(abs(storage.free - free) < 1_000_000_000 && abs(again.free - free) < 1_000_000_000)
     }
 }
