@@ -96,8 +96,9 @@ if isDebug {
     RunLoop.main.run(until: .now + 8)
     guard !app.isTerminated else { fail("The fresh copy is gone") }
     let now = megabytes(app)
-    guard now * 3 < most else { fail("It uses \(now) MB, and the one before it \(most) MB") }
-    print("✔ It uses \(now) MB, and the one before it \(most) MB")
+    // A virtual Mac, such as GitHub's, can't draw in 3D, so there the first one is small, too.
+    guard now < 80 else { fail("It uses \(now) MB, and the one before it used up to \(most) MB") }
+    print("✔ It uses \(now) MB, and the one before it used up to \(most) MB")
     open(new: false)
     wait(for: "The window opens again") { window(of: app) }
 }
