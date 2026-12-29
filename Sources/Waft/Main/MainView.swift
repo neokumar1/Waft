@@ -23,7 +23,7 @@ struct MainView: View {
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { stageFrame = $0 }
             if let mac = model.mac {
                 if stage.stage != nil || stage.poster != nil {
-                    StageView(model: stage, stage: stage.stage, reading: model.stageReading, name: mac.marketingName)
+                    LiveStage(model: stage, name: mac.marketingName)
                         .opacity(stage.isLive || stage.poster != nil ? 1 : 0)
                     StageLabels(stage: stage, width: stageFrame.width - covered)
                 } else if model.body == nil || stage.hasFailed {
@@ -138,6 +138,14 @@ extension MainView {
     private var room: StageRoom {
         StageRoom(size: stageFrame.size, header: headerFrame.offsetBy(dx: -stageFrame.minX, dy: -stageFrame.minY), coveredBottom: barHeight, coveredRight: covered)
     }
+}
+
+/// The 3D Mac in a view of its own, so that only it follows every reading.
+private struct LiveStage: View {
+    let model: StageModel
+    let name: String
+    @Environment(AppModel.self) private var app
+    var body: some View { StageView(model: model, stage: model.stage, reading: app.stageReading, name: name) }
 }
 
 /// Which Mac this is.

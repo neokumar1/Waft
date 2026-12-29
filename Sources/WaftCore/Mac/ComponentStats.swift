@@ -101,6 +101,9 @@ public actor ComponentReader {
     private var programs: [Int32: Program] = [:]
     private var programsReadAt: UInt64 = 0
     private var diskBytes: (read: Int64, written: Int64, at: UInt64)?
+    /// What macOS would clear away to make room, on top of what's empty. It takes longer to work that out than
+    /// everything else here together, so half a minute goes by before it's asked again.
+    private var clearable: (bytes: Int64, at: UInt64)?
     private lazy var kinds = Self.coreKinds()
 
     public init() {}
@@ -279,10 +282,14 @@ public actor ComponentReader {
 
     private func readStorage() -> StorageStats? {
         let home = URL(filePath: NSHomeDirectory())
-        let values = try? home.resourceValues(forKeys: [.volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey])
-        guard let total = values?.volumeTotalCapacity, let free = values?.volumeAvailableCapacityForImportantUsage else { return nil }
-        var stats = StorageStats(free: free, total: Int64(total))
+        let values = try? home.resourceValues(forKeys: [.volumeTotalCapacityKey, .volumeAvailableCapacityKey])
+        guard let total = values?.volumeTotalCapacity, let empty = values?.volumeAvailableCapacity else { return nil }
         let now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
+        if clearable.map({ now - $0.at > 30_000_000_000 }) ?? true {
+            let free = (try? home.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?.volumeAvailableCapacityForImportantUsage
+            clearable = (free.map { max($0 - Int64(empty), 0) } ?? clearable?.bytes ?? 0, now)
+        }
+        var stats = StorageStats(free: Int64(empty) + (clearable?.bytes ?? 0), total: Int64(total))
         let bytes = Self.internalDiskBytes()
         if let bytes, let before = diskBytes, now > before.at {
             let seconds = Double(now - before.at) / 1e9

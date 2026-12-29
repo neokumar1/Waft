@@ -77,6 +77,8 @@ final class AppModel {
     private(set) var menuBar = MenuBarReading()
     /// Kept, so that macOS only draws the menu bar item again when it says something new.
     private(set) var menuBarImage = MenuBarReading().image
+    /// The same for VoiceOver, with the name and speed of every fan.
+    private(set) var menuBarSpoken = "Waft"
 
     private(set) var mode: FanMode = .system
     private(set) var control: FanControlState = .system {
@@ -209,12 +211,21 @@ final class AppModel {
             if DebugState.shows("crashed") { invitation = .crashed }
             if DebugState.shows("works") { invitation = .macWorks; askForReport(.macWorks) }
             if DebugState.shows("problem") { problem = .refused }
-            await tick()
-            if hasPredecessor, isHolding { AppDelegate.quitOthers() }
-            while !Task.isCancelled {
+            await read()
+            // Some Macs take half a minute to let go of their fans. That's when they're hot, so the readings
+            // and the alert go on in the meantime.
+            Task {
+                await sendFanRequest()
+                if hasPredecessor, isHolding { AppDelegate.quitOthers() }
+            }
+            while true {
                 await pause()
-                await tick()
+                guard !Task.isCancelled else { return }
                 await restartIfQuiet()
+                await read()
+                // A fresh copy may have the fans by now.
+                guard !Task.isCancelled else { return }
+                Task { await sendFanRequest() }
             }
         }
     }
@@ -265,8 +276,14 @@ final class AppModel {
         await withTaskCancellationHandler { await sleep.value } onCancel: { sleep.cancel() }
     }
 
-    /// One round of readings. While nobody is looking, mostly of what the menu bar, the fans and the alert need.
+    /// One round of readings, and what the fans should do about them.
     func tick() async {
+        await read()
+        await sendFanRequest()
+    }
+
+    /// While nobody is looking, mostly what the menu bar, the fans and the alert need.
+    private func read() async {
         let now = ContinuousClock.now, isFull = isWatched || lastFullReading.map { now - $0 >= Self.fullInterval } ?? true
         if isFull { lastFullReading = now }
         let wanted = watchedSensors.filter { isFull || $0.group == .cpu || $0.group == .gpu }.map(\.key)
@@ -283,7 +300,6 @@ final class AppModel {
         updateMenuBar()
         alerts.update(temperature: hottestCore, preferences: preferences)
         if !isReady { isReady = true }
-        await sendFanRequest()
     }
 
     /// A fan can't just disappear, so a reading without one doesn't count. After ten seconds
@@ -329,6 +345,9 @@ final class AppModel {
         }
         next.hasThreeDigits = hasThreeDigits
         if next != menuBar { (menuBar, menuBarImage) = (next, next.image) }
+        let spoken = (["Waft"] + (next.temperature == nil ? [] : [preferences.spoken(hottestCore)])
+            + (next.fans.isEmpty ? [] : shownFans.map { "\(FanNames.name($0.id, of: shownFans.count)) \(FanNames.speed($0.rpm))" })).joined(separator: ", ")
+        if spoken != menuBarSpoken { menuBarSpoken = spoken }
     }
 
     private static func readIsOnBattery() -> Bool {

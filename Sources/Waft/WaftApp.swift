@@ -50,17 +50,7 @@ struct WaftApp: App {
             .windowResizability(.contentSize)
             .defaultLaunchBehavior(.suppressed)
             .restorationBehavior(.disabled)
-        Window("Cards", id: "cards") {
-            VStack(alignment: .leading) {
-                Image(nsImage: model.menuBar.image)
-                Image(nsImage: MenuBarReading(temperature: "121°", fans: [.init(name: "L", speed: "5,350 rpm"), .init(name: "R", speed: "5,780 rpm")]).image)
-                Image(nsImage: MenuBarReading(temperature: "38°", fans: [.init(name: "L", speed: "Off"), .init(name: "R", speed: "Off")]).image)
-                Image(nsImage: MenuBarReading(temperature: "38°", fans: [.init(name: "", speed: "4,900 rpm")]).image)
-                HStack(alignment: .top) { ForEach(SensorGroup.detailed) { ComponentCard(group: $0) } }
-            }
-            .environment(model)
-            .onAppear { model.viewerAppeared() }
-        }
+        Window("Cards", id: "cards") { Cards().environment(model) }
         .windowResizability(.contentSize)
         .defaultLaunchBehavior(.suppressed)
         .restorationBehavior(.disabled)
@@ -71,6 +61,25 @@ struct WaftApp: App {
         }
     }
 }
+
+#if DEBUG
+/// Every card, and the menu bar item at its widest and narrowest. In a view of its own, because the app
+/// would otherwise follow what the item says, and all its windows with it.
+private struct Cards: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        VStack(alignment: .leading) {
+            Image(nsImage: model.menuBar.image)
+            Image(nsImage: MenuBarReading(temperature: "121°", fans: [.init(name: "L", speed: "5,350 rpm"), .init(name: "R", speed: "5,780 rpm")]).image)
+            Image(nsImage: MenuBarReading(temperature: "38°", fans: [.init(name: "L", speed: "Off"), .init(name: "R", speed: "Off")]).image)
+            Image(nsImage: MenuBarReading(temperature: "38°", fans: [.init(name: "", speed: "4,900 rpm")]).image)
+            HStack(alignment: .top) { ForEach(SensorGroup.detailed) { ComponentCard(group: $0) } }
+        }
+        .onAppear { model.viewerAppeared() }
+    }
+}
+#endif
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {

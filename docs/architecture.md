@@ -1,6 +1,6 @@
 # How Waft works
 
-Waft is about 10,700 lines of code, nearly all Swift, with no dependencies. This page explains the decisions that aren't obvious from the code.
+Waft is about 13,000 lines of code, nearly all Swift, with no dependencies. This page explains the decisions that aren't obvious from the code.
 
 ```mermaid
 flowchart LR
@@ -75,6 +75,7 @@ The insides of the MacBook Pros were measured on Apple's own films of them, on t
 - **All the air is one mesh.** RealityKit does some bookkeeping for each mesh that changes, and that cost far more than working out the air.
 - **One spring moves the camera**, from wherever it is and at the speed it has, so you can change your mind halfway. The sidebar uses the same spring and moves with it.
 - **It reads less while nobody is looking.** With no window or menu to be seen, no alert set and macOS in charge of the fans, Waft reads the chip, the fans and the power every five seconds instead of two, and everything else every half a minute. A window that others cover doesn't count, and neither does any window while the display sleeps. Opening the menu reads all of it at once.
+- **Readings don't wait for the fans.** Some Macs take half a minute to let go of them, and Smart asks for them when the chip gets hot. The menu bar and the heat alert go on in the meantime.
 - **It draws only as often as someone looks**: 60 times a second while the case is open or the pointer is over the window, 30 while Waft is only somewhere to be seen, and not at all when nothing moves or other windows cover it.
 - **Only the fan speeds roll on the 3D Mac.** SwiftUI draws rolling digits with the processor. Seven temperatures doing it with every reading cost a third more than the whole open Mac, so those just change.
 - **Large windows are drawn a little smaller and enlarged.** RealityKit takes memory for drawing in blocks of 132 MB, and a full screen would need four of them. `Enlarger` keeps it to two, or one on a Mac with 8 GB and while memory is short.
@@ -85,7 +86,7 @@ Measured on a 16-inch MacBook Pro with M1 Max:
 
 | | Memory | One CPU core |
 |---|---|---|
-| Only the menu bar item | 21 MB | 0.3% |
+| Only the menu bar item | 21 MB | 0.2% |
 | Window open | 360 to 400 MB | 5 to 6%, and 7 to 10% with the pointer over it |
 | Window covered by others | 360 MB | 0.3% |
 | Menu open | 40 to 60 MB | 5 to 10%, for as long as numbers keep changing |
@@ -104,7 +105,7 @@ macOS can't run anything when an installer's window closes. So Waft offers to th
 
 ## Tests
 
-`make test` runs about 200 tests, written with Swift Testing. Besides the fan rules, they check that:
+`make test` runs about 240 tests, written with Swift Testing. Besides the fan rules, they check that:
 
 - each of the 66 models gets through a day with every kind of fan firmware anyone has documented, and the worst mixture of them: quiet, slowly warmer, too hot, asleep, back with macOS, and with Waft crashing. So do a Mac Waft has never heard of, one whose sensors say nothing, a virtual one, and one without graphics
 - Waft knows every Mac with Apple silicon that macOS itself lists

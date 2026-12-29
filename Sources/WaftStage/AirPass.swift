@@ -390,7 +390,7 @@ final class AirPass {
 
     /// Every solid shape in one piece, where it stands.
     private static func solid(_ cover: [Entity], _ rest: [Entity], _ insides: [Entity], _ above: [Entity], on device: any MTLDevice) -> Shapes? {
-        var positions: [SIMD3<Float>] = [], triangles: [UInt32] = []
+        var pieces: [(solid: Meshes.Solid, place: simd_float4x4)] = [], count = 0
         func add(_ entity: Entity) {
             if let model = entity.components[ModelComponent.self] {
                 let contents = model.mesh.contents, place = entity.transformMatrix(relativeTo: nil)
@@ -398,13 +398,9 @@ final class AirPass {
                     guard let shape = contents.models[instance.model] else { continue }
                     let whole = place * instance.transform
                     for part in shape.parts where model.materials.indices.contains(part.materialIndex) && model.materials[part.materialIndex].isSolid {
-                        guard let piece = part.solid else { continue }
-                        let start = UInt32(positions.count)
-                        positions += piece.positions.map { point in
-                            let moved = whole * SIMD4(point, 1)
-                            return [moved.x, moved.y, moved.z]
-                        }
-                        triangles += piece.triangles.map { $0 + start }
+                        guard let piece = Meshes.made(model.mesh) ?? part.solid else { continue }
+                        pieces.append((piece, whole))
+                        count += piece.triangles.count
                     }
                 }
             }
@@ -413,10 +409,27 @@ final class AirPass {
         // In this order, what's there is always one stretch.
         let ends = [cover, rest, insides, above].map { entities in
             entities.forEach(add)
-            return triangles.count
+            return count
         }
-        guard !triangles.isEmpty, let positionBuffer = device.makeBuffer(positions), let triangleBuffer = device.makeBuffer(triangles) else { return nil }
-        return Shapes(positions: positionBuffer, triangles: triangleBuffer, bounds: positions.reduce(BoundingBox()) { $0.union($1) },
+        // Straight to where the graphics chip reads them.
+        guard count > 0, let positions = device.makeBuffer(length: pieces.reduce(0) { $0 + $1.solid.positions.count } * MemoryLayout<SIMD3<Float>>.stride),
+              let triangles = device.makeBuffer(length: count * MemoryLayout<UInt32>.stride) else { return nil }
+        var point = positions.contents().assumingMemoryBound(to: SIMD3<Float>.self), corner = triangles.contents().assumingMemoryBound(to: UInt32.self)
+        var start: UInt32 = 0, low = SIMD3<Float>(repeating: .infinity), high = -low
+        for (solid, place) in pieces {
+            for position in solid.positions {
+                let moved = place * SIMD4(position, 1)
+                point.pointee = [moved.x, moved.y, moved.z]
+                (low, high) = (min(low, point.pointee), max(high, point.pointee))
+                point += 1
+            }
+            for index in solid.triangles {
+                corner.pointee = index + start
+                corner += 1
+            }
+            start += UInt32(solid.positions.count)
+        }
+        return Shapes(positions: positions, triangles: triangles, bounds: BoundingBox(min: low, max: high),
                       closed: 0..<ends[1], open: ends[0]..<ends[3], faded: ends[0]..<ends[2])
     }
 
