@@ -1,6 +1,6 @@
 name: Release
 
-# Pushing a tag such as v0.9.0 makes a draft. Nobody sees it until you publish it.
+# Pushing a tag such as v1.0.0 makes a draft. Nobody sees it until you publish it.
 on:
   push:
     tags: [v*]
@@ -20,6 +20,12 @@ jobs:
     env:
       HAS_CERTIFICATE: ${{ secrets.CERTIFICATE != '' }}
     steps:
+      # Everyone who installs Waft without it types their password again after the next update.
+      - name: Look for the certificate
+        if: env.HAS_CERTIFICATE != 'true'
+        run: |
+          echo "::error::The secret CERTIFICATE is missing, so this release wouldn't be signed as Waft. See docs/releasing.md, or run make release on your own Mac."
+          exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -28,7 +34,6 @@ jobs:
 
       # With Waft's own certificate, or one from a paid Apple developer account. See docs/releasing.md.
       - name: Prepare signing
-        if: env.HAS_CERTIFICATE == 'true'
         env:
           CERTIFICATE: ${{ secrets.CERTIFICATE }}
           CERTIFICATE_PASSWORD: ${{ secrets.CERTIFICATE_PASSWORD }}
@@ -55,7 +60,9 @@ jobs:
         env:
           NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
           NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER }}
-        run: scripts/release.sh "$GITHUB_REF_NAME"
+        run: |
+          scripts/release.sh "$GITHUB_REF_NAME"
+          scripts/check-certificate.sh build/Waft.app
 
       # Lets anyone check that the download was built here, from this source.
       - name: Prove where it was built

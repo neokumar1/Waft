@@ -42,6 +42,11 @@ struct Handover: Codable, Equatable {
     var fans: Fans?
     /// The latest change of fan speed, while it's still being watched.
     var change: FanChange?
+    /// What the window still has to say.
+    var problem: FanProblem?
+    var invitation: Invitation?
+    /// Whether another account is in front.
+    var isAway: Bool?
 
     struct Fans: Codable, Equatable {
         var mode: FanMode

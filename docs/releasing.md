@@ -5,8 +5,8 @@
 3. Commit, tag and push:
 
    ```
-   git tag v0.9.1
-   git push origin main v0.9.1
+   git tag v1.0.1
+   git push origin main v1.0.1
    ```
 
 GitHub then runs the tests, builds `Waft.dmg` with its checksum, and makes a **draft** release. Download the disk image from the draft, install Waft from it, and publish it.
@@ -18,7 +18,7 @@ GitHub then runs the tests, builds `Waft.dmg` with its checksum, and makes a **d
 
 The order matters, because some links and promises only work once the project is public:
 
-1. Back up Waft's certificate and store it as a secret in the repository's settings, as described [below](#wafts-certificate). Never commit it as a file: everyone could read it as soon as the project is public. Without it, the download doesn't match the fingerprint in `SECURITY.md`, and people type their password after every update.
+1. Back up Waft's certificate and store it as a secret in the repository's settings, as described [below](#wafts-certificate). Never commit it as a file: everyone could read it as soon as the project is public. Without it, GitHub makes no release.
 2. Merge everything into `main`.
 3. Make the repository public. GitHub can only prove where a download was built if everyone can see the source, and `SECURITY.md` tells people to check that.
 4. Turn on **Private vulnerability reporting** in the repository's security settings. `SECURITY.md` links to it.
@@ -35,11 +35,11 @@ Waft signs itself with a certificate of its own, so that the fan helper recognis
 - **Keep the key safe.** Whoever has it can run programs as root on every Mac with Waft. To back it up, find **Waft** under **My Certificates** in Keychain Access, export it with a long password, and keep the file somewhere other than your Mac.
 - **If it's lost**, make a new one. Everyone then types their password once more after the next update.
 - **If someone else gets it**, make a new one at once, release a version with it, and tell people to press **Remove…** next to the fan helper before they update.
-- **For releases made by GitHub**, add the exported file in Base64 as the secret `CERTIFICATE` and its password as `CERTIFICATE_PASSWORD`. Without them, a release has no certificate, and `make release` on your own Mac is the better way.
+- **For releases made by GitHub**, add the exported file in Base64 as the secret `CERTIFICATE` and its password as `CERTIFICATE_PASSWORD`. Without them GitHub stops and makes no release. `make release` on your own Mac then still works.
 
 ## With a paid Apple developer account
 
-macOS then opens Waft without a warning and should offer Touch ID when it installs the helper. Nobody has been able to try this part yet. Add these secrets to the repository, and the release workflow does the rest:
+macOS then opens Waft without a warning and should offer Touch ID when it installs the helper. Nobody has been able to try this part yet. Put the new certificate's fingerprint in `SECURITY.md`, because the release workflow compares it. Then add these secrets to the repository, and the workflow does the rest:
 
 | Secret | What it is |
 |---|---|

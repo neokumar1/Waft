@@ -25,7 +25,7 @@ struct QuietRestartTests {
         let file = FileManager.default.temporaryDirectory.appending(path: "handover-\(UUID().uuidString)")
         let handover = Handover(samples: [Sample(date: .now, cpu: 61.5, gpu: nil, fanRPM: [1510, 1640], watts: 12)], highs: [("TC0P" as FourCC).raw: 88],
                                 events: [.init(date: .now, event: .arrived(seconds: 3.2)), .init(date: .now, event: .problem(.refused)), .init(date: .now, event: .fans(.waft))], newer: "0.9.1",
-                                fans: .init(mode: .manual, levels: [0.2, 0.8], smart: nil), change: FanChange(at: .now))
+                                fans: .init(mode: .manual, levels: [0.2, 0.8], smart: nil), change: FanChange(at: .now), problem: .refused, invitation: .macWorks)
         #expect(handover.save(to: file))
         #expect(try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int == 0o600)
         #expect(Handover.take(from: file) == handover)

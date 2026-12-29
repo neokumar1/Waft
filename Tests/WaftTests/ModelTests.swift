@@ -163,13 +163,84 @@ private actor PretendMac: HardwareReader, FanHelper {
         next.start(opensWindow: false)
         await until({ next.control == .waft }, "the fresh copy never took hold")
         #expect(next.mode == mode && next.manualLevels == model.manualLevels)
-        model.succeeded()
+        model.hasSuccessor = true
         await model.shutDown()
         let log = await device.log.dropFirst(before)
         #expect(!log.contains("release") && log.contains("disconnect") && log.contains { $0.hasPrefix("set") }, "\(log)")
         for (old, new) in zip(speeds, await device.fans) { #expect(abs(old.rpm - new.rpm) < 60, "a fan went from \(old.rpm) to \(new.rpm)") }
         // Without a fresh copy, quitting gives them back.
         await next.shutDown()
+        #expect(await device.log.contains("release"))
+    }
+
+    /// Nearly everyone sees a message at some point. One that nobody answers mustn't keep 300 MB, and mustn't get lost either.
+    @Test func anOpenMessageOutlivesTheRestart() async throws {
+        model.preferences.isWelcomed = true
+        model.finishWelcome()
+        model.select(.max)
+        await until { model.invitation == .macWorks }
+        await until({ model.isQuiet }, "the message holds up the restart")
+        await device.stopAnswering()
+        await model.tick()
+        #expect(model.problem == .unreachable && model.isQuiet, "a problem with the fans holds it up")
+        let handover = try JSONDecoder().decode(Handover.self, from: JSONEncoder().encode(model.handover))
+        let next = AppModel(preferences: model.preferences, sensors: model.sensors, reader: device, client: device, helper: HelperInstaller(state: .installed))
+        next.resume(handover)
+        #expect(next.invitation == .macWorks && next.problem == .unreachable)
+    }
+
+    /// Another account can have a Waft of its own. With one set of fans, the two would change them back and forth.
+    @Test func theAccountInFrontHasTheFans() async {
+        model.workspace = NotificationCenter()
+        func hear(_ name: Notification.Name) { model.workspace.post(name: name, object: nil) }
+        model.select(.max)
+        await until { model.control == .waft && model.pursuing == nil }
+        model.start(opensWindow: false)
+        model.viewerAppeared()
+        #expect(!model.isIdle && model.handover.isAway == false)
+        hear(NSWorkspace.screensDidSleepNotification)
+        #expect(!model.isAway && model.isScreenOff)
+        let before = await device.log.count
+        hear(NSWorkspace.sessionDidResignActiveNotification)
+        await until { model.control == .system }
+        let after = await device.log.count
+        await model.tick()
+        let log = await device.log
+        // Both accounts talk to the same helper, so giving the fans back would take them from the other one.
+        #expect(log.dropFirst(before).contains("disconnect") && !log.contains("release"), "\(log)")
+        #expect(!log.dropFirst(after).contains { $0.hasPrefix("set") }, "\(log)")
+        #expect(model.mode == .max && model.problem == nil && model.handover.isAway == true)
+        // The display is the other account's now, and says nothing about this one.
+        hear(NSWorkspace.screensDidWakeNotification)
+        #expect(model.isIdle)
+        hear(NSWorkspace.screensDidSleepNotification)
+        hear(NSWorkspace.sessionDidBecomeActiveNotification)
+        await until { model.control == .waft }
+        #expect(await device.log.last { $0.hasPrefix("set") } == "set 5300 5700")
+        #expect(!model.isIdle && !model.isScreenOff, "someone's looking again, even if macOS didn't say that the display woke")
+        await model.shutDown()
+    }
+
+    /// Opening a fresh copy can take long on a busy Mac, and the helper takes the fans from one that keeps quiet for ten seconds.
+    @Test func theFansAreHeldWhileAFreshCopyOpens() async {
+        _ = NSApplication.shared
+        model.preferences.isWelcomed = true
+        model.finishWelcome()
+        model.select(.max)
+        await until { model.control == .waft }
+        model.quietTime = .zero
+        model.openFreshCopy = { [self] _ in
+            #expect(model.hasSuccessor, "it may ask this one to quit before macOS says that it's open")
+            let before = await device.log.count { $0.hasPrefix("set") }
+            await until({ await device.log.count { $0.hasPrefix("set") } > before + 1 }, "the helper hears nothing")
+            return false
+        }
+        model.windowOpened()
+        model.start(opensWindow: false)
+        // Other tests open windows in the meantime, and Waft waits for those to close.
+        await until({ model.hasSuccessor }, limit: .seconds(120))
+        await until({ !model.hasSuccessor }, "it didn't open, so this one stays in charge", limit: .seconds(60))
+        await model.shutDown()
         #expect(await device.log.contains("release"))
     }
 
@@ -259,6 +330,48 @@ private actor PretendMac: HardwareReader, FanHelper {
         await model.shutDown()
     }
 
+    /// While macOS has the fans anyway, Smart needs no more readings than System does.
+    @Test func smartReadsLessWhileTheMacIsCool() async {
+        await device.warm(to: 40)
+        await model.tick()
+        model.select(.smart)
+        #expect(!model.isIdle, "it hasn't looked yet")
+        await until { model.isResting }
+        #expect(model.isIdle && model.control == .system)
+        model.viewerAppeared()
+        #expect(!model.isIdle)
+        model.viewerDisappeared()
+        model.preferences.alertEnabled = true
+        #expect(!model.isIdle)
+        model.preferences.alertEnabled = false
+        await device.warm(to: 90)
+        let later = ContinuousClock.now + .seconds(5)
+        model.clock = { later }
+        await model.tick()
+        #expect(model.control == .waft && !model.isIdle, "the helper has to hear from Waft every few seconds")
+    }
+
+    /// Smart takes the fans while Waft is already waiting for its next reading. That wait is so long here that it would show.
+    @Test func theHelperHearsFromSmartSoonAfterItTakesTheFans() async {
+        await device.warm(to: 40)
+        await model.tick()
+        model.select(.smart)
+        await until { model.isResting }
+        model.idleInterval = .seconds(120)
+        model.start(opensWindow: false)
+        await until { model.isReady }
+        try? await Task.sleep(for: .milliseconds(200))
+        await device.warm(to: 90)
+        model.clock = { .now + .seconds(5) }
+        // One reading ahead of time, with nobody looking when it's done.
+        model.viewerAppeared()
+        model.viewerDisappeared()
+        await until { model.control == .waft }
+        let before = await device.log.count { $0.hasPrefix("set") }
+        await until({ await device.log.count { $0.hasPrefix("set") } > before }, "it waited for the long pause to end")
+        await model.shutDown()
+    }
+
     @Test func theOutcomeIsSaidInAFewWords() {
         func says(_ outcome: FanOutcome, inFahrenheit: Bool = false) -> String { FanOutcomeRow.sentence(outcome, inFahrenheit: inFahrenheit) }
         #expect(says(.gain(FanGain(cooler: 9.2, faster: 2940))) == "9° cooler for \(2900.formatted()) rpm more")
@@ -279,6 +392,19 @@ private actor PretendMac: HardwareReader, FanHelper {
         preferences.alertEnabled = false
         alert.update(temperature: preferences.alertTemperature + 1, preferences: preferences)
         #expect(!alert.isWatching)
+    }
+
+    /// It waits, comes once, and comes again only after the Mac has cooled.
+    @Test func anAlertComesOnceForEveryHotSpell() {
+        let alert = TemperatureAlert(), preferences = model.preferences, start = Date.now
+        (preferences.alertEnabled, preferences.alertSeconds, preferences.alertTemperature) = (true, 30, 90)
+        var second = 0.0, sent: [Double] = []
+        alert.send = { _ in sent.append(second) }
+        for (time, degrees) in [(0.0, 91.0), (20, 89), (25, 91), (54, 95), (55, 95), (57, 99), (90, 86), (95, 95), (130, 95), (140, 84), (150, 90), (179, 90), (181, 90)] {
+            second = time
+            alert.update(temperature: degrees, preferences: preferences, now: start.addingTimeInterval(time))
+        }
+        #expect(sent == [55, 181], "short dips start the wait again, and only five degrees less end a hot spell")
     }
 
     /// The table for an M4 has twelve sensors, and the pretend Mac ten cores and eight readings.

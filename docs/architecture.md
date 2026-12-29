@@ -41,10 +41,13 @@ Apple doesn't document any of this, so the rules assume that every step can fail
 | Waft quits or crashes | The connection closes | Given back at once |
 | Waft hangs | 10 seconds without a word | Given back |
 | The temperature can't be read | 10 seconds without a reading | Given back |
-| The chip reaches 95 °C | The helper, every second | Full speed until it's below 85 °C |
+| A core sensor with a name reaches 95 °C | The helper, every second | Full speed until they're all below 85 °C |
 | The Mac goes to sleep | The helper, before it does | Given back |
+| Someone switches to another account | Waft | Given back until you return, because that account may have a Waft of its own |
 | Another app changes the fans three times in a minute | The helper, every second | Given back, and Waft steps aside |
 | The helper itself dies | It left a mark in `/var/run` | macOS restarts it, and it gives the fans back first |
+
+**Which temperature counts.** Only sensors with a name do, the same ones Waft shows, or all core sensors on a chip that has no names yet. An M1 Max has 27 more on its cores. The hottest of those read 5 to 12 °C more over half a minute of light work, but Apple doesn't say whether they show real hot spots. The Mac's own protection doesn't depend on any of this.
 
 **What it gained.** `FanChange` compares the minute before a change with the latest one, once the fans have had 15 seconds to get there and the Mac 90 to settle. It says so while it waits, and it calls the comparison unfair when power use differs by more than 10%, or when faster fans seem to have warmed the Mac, because then something else did. Less than 4 °C is "no clear difference": on a working M1 Max whose fans never moved, two such minutes differed by 2 °C or more in 43% of comparisons, and by 4 °C or more in 8%. It keeps quiet when power use is unknown, when the fans changed by less than 500 rpm, and when the minute before was unsteady. Changes in quick succession, such as those from dragging a slider, count as one.
 
@@ -74,7 +77,7 @@ The insides of the MacBook Pros were measured on Apple's own films of them, on t
 - **RealityKit draws into a plain Metal view** through `RealityRenderer`, so the app and `make renders` share the same code.
 - **All the air is one mesh.** RealityKit does some bookkeeping for each mesh that changes, and that cost far more than working out the air.
 - **One spring moves the camera**, from wherever it is and at the speed it has, so you can change your mind halfway. The sidebar uses the same spring and moves with it.
-- **It reads less while nobody is looking.** With no window or menu to be seen, no alert set and macOS in charge of the fans, Waft reads the chip, the fans and the power every five seconds instead of two, and everything else every half a minute. A window that others cover doesn't count, and neither does any window while the display sleeps. Opening the menu reads all of it at once.
+- **It reads less while nobody is looking.** With no window or menu to be seen, no alert set and macOS in charge of the fans, also because Smart leaves them to it, Waft reads the chip, the fans and the power every five seconds instead of two, and everything else every half a minute. A window that others cover doesn't count, and neither does any window while the display sleeps. Opening the menu reads all of it at once.
 - **Readings don't wait for the fans.** Some Macs take half a minute to let go of them, and Smart asks for them when the chip gets hot. The menu bar and the heat alert go on in the meantime.
 - **It draws only as often as someone looks**: 60 times a second while the case is open or the pointer is over the window, 30 while Waft is only somewhere to be seen, and not at all when nothing moves or other windows cover it.
 - **Only the fan speeds roll on the 3D Mac.** SwiftUI draws rolling digits with the processor. Seven temperatures doing it with every reading cost a third more than the whole open Mac, so those just change.
@@ -93,7 +96,7 @@ Measured on a 16-inch MacBook Pro with M1 Max:
 | Window as large as the screen | 640 MB | 5% |
 | Inside the open case, fans at full speed | 390 MB | 7 to 11%, and 15% with a card open |
 
-About 200 MB of that is RealityKit itself: a scene with nothing but a grey box needs as much. It keeps most of it until Waft quits, even after the window closes. So a minute later Waft opens a fresh copy of itself and hands over the last hour, the highest temperatures and the events for a report, in a file only you can read. The fresh copy reads that file, deletes it and asks the old one to quit. This happens only while **Keep Waft in the menu bar** is on, no window, menu or question is open, and the fans are steady (`QuietRestart`, `AppModel.isQuiet`).
+About 200 MB of that is RealityKit itself: a scene with nothing but a grey box needs as much. It keeps most of it until Waft quits, even after the window closes. So a minute later Waft opens a fresh copy of itself and hands over the last hour, the highest temperatures and the events for a report, in a file only you can read. The fresh copy reads that file, deletes it and asks the old one to quit. A message about a crash, a problem with the fans or a newly tried Mac goes along too, if nobody has answered it yet. This happens only while **Keep Waft in the menu bar** is on, no window, menu or question is open, and the fans are steady (`QuietRestart`, `AppModel.isQuiet`).
 
 If Waft is running the fans, the order matters. The file also says how fast they turn. The fresh copy asks the helper for the same speeds first, and only then asks the old one to quit, which hangs up without giving the fans back. The helper returns them to macOS when its last connection ends, so if anything goes wrong in between, that's where they go. If the fresh copy doesn't start, the old one stays.
 
