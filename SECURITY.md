@@ -26,10 +26,17 @@ The rules are in [`Sources/FanControl`](Sources/FanControl) and [`HelperInstalle
   gh attestation verify Waft.dmg --repo neokumar1/Waft
   ```
 
-- **Whoever has Waft's key is trusted.** Someone who got hold of the certificate's private key could give the helper on every Mac with Waft a program that runs as root. That's true for the key of any app with such a helper. Waft's is in the maintainer's keychain and was never part of this project. This is the certificate's fingerprint, and `codesign -d --extract-certificates` shows you the one of your copy:
+- **Whoever has Waft's key is trusted.** Someone who got hold of the certificate's private key could give the helper on every Mac with Waft a program that runs as root. That's true for the key of any app with such a helper. Waft's is in the maintainer's keychain and was never part of this project. This is the certificate's fingerprint:
 
   ```
   82:31:BA:B3:A1:5B:74:3A:8C:92:93:BD:7F:4A:37:7D:3B:C0:11:5D
+  ```
+
+  To see the one of your copy:
+
+  ```
+  codesign -d --extract-certificates="$TMPDIR/waft" /Applications/Waft.app
+  openssl x509 -inform der -in "$TMPDIR/waft0" -noout -fingerprint -sha1
   ```
 
 - **An app you approve is trusted.** If someone could already replace Waft on your Mac before you typed your password, the replacement would be what you approve.

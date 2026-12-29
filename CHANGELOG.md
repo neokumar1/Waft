@@ -1,8 +1,8 @@
 # What's new in Waft
 
-## 0.9.0
+## 1.0.0
 
-The first public version. It's a beta: everything works on the two Macs it has been tried on, a 16-inch MacBook Pro with M1 Max and a Mac mini with M4, and now needs trying on others.
+The first public version. Fan control has been tried on two Macs, a 16-inch MacBook Pro with M1 Max and a Mac mini with M4. On any other, Waft says so before it touches the fans.
 
 - **Your Mac in 3D.** Turn it, look inside, and see each part's temperature. The air moves as fast as your fans really turn. There's a model for every Mac with Apple silicon.
 - **Four ways to run the fans.** System, Smart, Manual and Max, with a helper that gives the fans back to macOS whenever something goes wrong.

@@ -4,6 +4,6 @@
 <dict>
 	<key>CFBundleIdentifier</key><string>dev.waft.helper</string>
 	<key>CFBundleName</key><string>Waft</string>
-	<key>CFBundleShortVersionString</key><string>0.9.0</string>
+	<key>CFBundleShortVersionString</key><string>1.0.0</string>
 </dict>
 </plist>

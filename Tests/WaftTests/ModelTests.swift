@@ -163,13 +163,51 @@ private actor PretendMac: HardwareReader, FanHelper {
         next.start(opensWindow: false)
         await until({ next.control == .waft }, "the fresh copy never took hold")
         #expect(next.mode == mode && next.manualLevels == model.manualLevels)
-        model.succeeded()
+        model.hasSuccessor = true
         await model.shutDown()
         let log = await device.log.dropFirst(before)
         #expect(!log.contains("release") && log.contains("disconnect") && log.contains { $0.hasPrefix("set") }, "\(log)")
         for (old, new) in zip(speeds, await device.fans) { #expect(abs(old.rpm - new.rpm) < 60, "a fan went from \(old.rpm) to \(new.rpm)") }
         // Without a fresh copy, quitting gives them back.
         await next.shutDown()
+        #expect(await device.log.contains("release"))
+    }
+
+    /// Nearly everyone sees a message at some point. One that nobody answers mustn't keep 300 MB, and mustn't get lost either.
+    @Test func anOpenMessageOutlivesTheRestart() async throws {
+        model.preferences.isWelcomed = true
+        model.finishWelcome()
+        model.select(.max)
+        await until { model.invitation == .macWorks }
+        await until({ model.isQuiet }, "the message holds up the restart")
+        await device.stopAnswering()
+        await model.tick()
+        #expect(model.problem == .unreachable && model.isQuiet, "a problem with the fans holds it up")
+        let handover = try JSONDecoder().decode(Handover.self, from: JSONEncoder().encode(model.handover))
+        let next = AppModel(preferences: model.preferences, sensors: model.sensors, reader: device, client: device, helper: HelperInstaller(state: .installed))
+        next.resume(handover)
+        #expect(next.invitation == .macWorks && next.problem == .unreachable)
+    }
+
+    /// Opening a fresh copy can take long on a busy Mac, and the helper takes the fans from one that keeps quiet for ten seconds.
+    @Test func theFansAreHeldWhileAFreshCopyOpens() async {
+        _ = NSApplication.shared
+        model.preferences.isWelcomed = true
+        model.finishWelcome()
+        model.select(.max)
+        await until { model.control == .waft }
+        model.quietTime = .zero
+        model.openFreshCopy = { [self] _ in
+            #expect(model.hasSuccessor, "it may ask this one to quit before macOS says that it's open")
+            let before = await device.log.count { $0.hasPrefix("set") }
+            await until({ await device.log.count { $0.hasPrefix("set") } > before + 1 }, "the helper hears nothing")
+            return false
+        }
+        model.windowOpened()
+        model.start(opensWindow: false)
+        await until { model.hasSuccessor }
+        await until({ !model.hasSuccessor }, "it didn't open, so this one stays in charge", limit: .seconds(60))
+        await model.shutDown()
         #expect(await device.log.contains("release"))
     }
 
@@ -256,6 +294,48 @@ private actor PretendMac: HardwareReader, FanHelper {
         model.preferences.alertEnabled = false
         model.select(.max)
         #expect(!model.isIdle)
+        await model.shutDown()
+    }
+
+    /// While macOS has the fans anyway, Smart needs no more readings than System does.
+    @Test func smartReadsLessWhileTheMacIsCool() async {
+        await device.warm(to: 40)
+        await model.tick()
+        model.select(.smart)
+        #expect(!model.isIdle, "it hasn't looked yet")
+        await until { model.isResting }
+        #expect(model.isIdle && model.control == .system)
+        model.viewerAppeared()
+        #expect(!model.isIdle)
+        model.viewerDisappeared()
+        model.preferences.alertEnabled = true
+        #expect(!model.isIdle)
+        model.preferences.alertEnabled = false
+        await device.warm(to: 90)
+        let later = ContinuousClock.now + .seconds(5)
+        model.clock = { later }
+        await model.tick()
+        #expect(model.control == .waft && !model.isIdle, "the helper has to hear from Waft every few seconds")
+    }
+
+    /// Smart takes the fans while Waft is already waiting for its next reading. That wait is so long here that it would show.
+    @Test func theHelperHearsFromSmartSoonAfterItTakesTheFans() async {
+        await device.warm(to: 40)
+        await model.tick()
+        model.select(.smart)
+        await until { model.isResting }
+        model.idleInterval = .seconds(120)
+        model.start(opensWindow: false)
+        await until { model.isReady }
+        try? await Task.sleep(for: .milliseconds(200))
+        await device.warm(to: 90)
+        model.clock = { .now + .seconds(5) }
+        // One reading ahead of time, with nobody looking when it's done.
+        model.viewerAppeared()
+        model.viewerDisappeared()
+        await until { model.control == .waft }
+        let before = await device.log.count { $0.hasPrefix("set") }
+        await until({ await device.log.count { $0.hasPrefix("set") } > before }, "it waited for the long pause to end")
         await model.shutDown()
     }
 

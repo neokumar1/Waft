@@ -2,7 +2,7 @@
 # Makes everything a release needs in build/release: Waft.dmg, its checksum and the notes.
 #
 #   scripts/release.sh          to try it out
-#   scripts/release.sh v0.9.0   also checks that the tag fits the version
+#   scripts/release.sh v1.0.0   also checks that the tag fits the version
 #
 # With a paid Apple developer account, set SIGN_IDENTITY, NOTARY_KEY (a file), NOTARY_KEY_ID and
 # NOTARY_ISSUER, and macOS will open Waft without a warning. Nobody has been able to try that yet.

@@ -32,7 +32,7 @@ enum FanProblem: String, Codable, Sendable {
 }
 
 /// Something worth telling the project. Waft offers once and never insists.
-enum Invitation: Equatable { case crashed, helperCrashed, macWorks }
+enum Invitation: String, Codable { case crashed, helperCrashed, macWorks }
 
 /// What the report window is about. Asking again makes a new report, even about the same thing.
 struct ReportRequest: Equatable {
@@ -136,10 +136,13 @@ final class AppModel {
     @ObservationIgnored var isScreenOff = false { didSet { if isScreenOff != oldValue, viewers > 0 { isScreenOff ? lookAway() : look() } } }
     private var isWatched: Bool { viewers > 0 && !isScreenOff }
     @ObservationIgnored private var restart = QuietRestart()
+    /// How long nobody may need Waft before a fresh copy takes over, and what opens that one. Tests have their own.
+    @ObservationIgnored var quietTime = DebugState.shows("soon") ? .seconds(5) : QuietRestart.wait
+    @ObservationIgnored var openFreshCopy: @MainActor (Handover) async -> Bool = { await $0.start() }
     /// How the copy of Waft before this one was running the fans.
     @ObservationIgnored private var inherited: Handover.Fans?
-    /// Whether a fresh copy is carrying on from here.
-    @ObservationIgnored private var hasSuccessor = false
+    /// Whether a fresh copy is carrying on from here, so this one leaves the fans to it.
+    @ObservationIgnored var hasSuccessor = false
     @ObservationIgnored private var activity: (any NSObjectProtocol)?
     /// Tests turn this one by hand.
     @ObservationIgnored var clock: () -> ContinuousClock.Instant = { .now }
@@ -221,7 +224,8 @@ final class AppModel {
             while true {
                 await pause()
                 guard !Task.isCancelled else { return }
-                await restartIfQuiet()
+                // Opening a fresh copy can take a while on a busy Mac. The helper would take the fans away from one that keeps quiet for so long.
+                Task { await restartIfQuiet() }
                 await read()
                 // A fresh copy may have the fans by now.
                 guard !Task.isCancelled else { return }
@@ -264,8 +268,11 @@ final class AppModel {
             fans: fans, watts: watts)
     }
 
+    /// Whether macOS has the fans and keeps them for now, also because Smart leaves them to it.
+    private var isWithMacOS: Bool { control == .system && (mode == .system || mode == .smart && (isResting || isOnBattery)) }
+
     /// Whether Waft can take it easy: nobody is looking, and nothing depends on the next reading.
-    var isIdle: Bool { !isWatched && mode == .system && control == .system && !preferences.alertEnabled }
+    var isIdle: Bool { !isWatched && isWithMacOS && !preferences.alertEnabled }
 
     /// Until the next reading is due, or someone opens a window.
     private func pause() async {
@@ -601,6 +608,8 @@ final class AppModel {
         }
         switch reply {
         case .waft, .protecting, .asleep:
+            // The pause that's already running may be a long one, from when macOS had the fans.
+            if control == .system { nap?.cancel() }
             control = reply ?? .system
         case .otherApp:
             await fallBack(.otherApp)
@@ -661,13 +670,14 @@ final class AppModel {
     /// Whether nobody would notice if a fresh copy of Waft took over now.
     var isQuiet: Bool {
         // The fans have to be where they should be: with macOS, or held steady by Waft.
-        let isSteady = control == .system ? mode == .system || mode == .smart && (isResting || isOnBattery) : control == .waft && mode != .system
-        return preferences.staysInMenuBar && isSteady && pursuing == nil && !isTakingOver && !isWindingDown && !requests.isRunning && viewers == 0 && !isShowingFanPrompt && !isWelcoming && !helper.isWorking && problem == nil && invitation == nil && !alerts.isWatching
+        let isSteady = isWithMacOS || control == .waft && mode != .system
+        return preferences.staysInMenuBar && isSteady && pursuing == nil && !isTakingOver && !isWindingDown && !requests.isRunning && viewers == 0 && !isShowingFanPrompt && !isWelcoming && !helper.isWorking && !alerts.isWatching
     }
 
     var handover: Handover {
         Handover(samples: history.samples, highs: Dictionary(uniqueKeysWithValues: highs.map { ($0.key.raw, $0.value) }),
-                 events: events.entries, newer: updates.newer?.description, fans: .init(mode: mode, levels: manualLevels, smart: smoother.level), change: change)
+                 events: events.entries, newer: updates.newer?.description, fans: .init(mode: mode, levels: manualLevels, smart: smoother.level), change: change,
+                 problem: problem, invitation: invitation)
     }
 
     func resume(_ handover: Handover) {
@@ -678,16 +688,16 @@ final class AppModel {
         updates.resume(handover.newer)
         inherited = handover.fans
         change = handover.change
+        (problem, invitation) = (handover.problem, handover.invitation)
     }
 
     private func restartIfQuiet() async {
-        guard !DebugState.isOn, !InstallerCleanup.isRunningFromInstaller, restart.isDue(isQuiet: isQuiet && !AppDelegate.hasWindows, after: DebugState.shows("soon") ? .seconds(5) : QuietRestart.wait) else { return }
+        guard !DebugState.isOn, !InstallerCleanup.isRunningFromInstaller, restart.isDue(isQuiet: isQuiet && !AppDelegate.hasWindows, after: quietTime) else { return }
         restart.tried()
-        if await handover.start() { succeeded() }
+        // Already now, because the fresh copy may ask this one to quit before macOS says that it's open.
+        hasSuccessor = true
+        hasSuccessor = await openFreshCopy(handover)
     }
-
-    /// A fresh copy is carrying on, so this one leaves the fans to it.
-    func succeeded() { hasSuccessor = true }
 
     // MARK: - First steps
 
