@@ -114,7 +114,7 @@ The outsides follow Apple's specifications and pictures. The insides are simplif
 
 Where the SSD sits comes from photos of one generation of each design. Waft assumes that it's in the same place in the others. The chip is simplified too, and on some Macs drawn larger than it is.
 
-**So far, fan control has been tried on two Macs**: a 16-inch MacBook Pro with M1 Max and a Mac mini with M4. For the others it follows published research, and every model goes through a simulated day in Waft's tests, from a cool morning to overheating and sleep. A simulation isn't a Mac, though, so Waft tells you before you use it on a Mac nobody has confirmed. If you have one, [your report helps everyone](CONTRIBUTING.md#tell-us-how-your-mac-does).
+**So far, fan control has been tried on three Macs**: a 16-inch MacBook Pro with M1 Max, a 14-inch MacBook Pro with M5 and a Mac mini with M4. For the others it follows published research, and every model goes through a simulated day in Waft's tests, from a cool morning to overheating and sleep. A simulation isn't a Mac, though, so Waft tells you before you use it on a Mac nobody has confirmed. If you have one, [your report helps everyone](CONTRIBUTING.md#tell-us-how-your-mac-does).
 
 ## If something goes wrong
 

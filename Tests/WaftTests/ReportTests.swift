@@ -176,6 +176,9 @@ private let crashFile = Data("""
             return AppModel(preferences: Preferences(defaults: defaults), mac: mac, body: MacBodies.body(model: identifier, marketingName: name))
         }
         #expect(!model("MacBookPro18,2", "MacBook Pro (16-inch, 2021)").needsNotice && !model("Mac16,10", "Mac mini (2024)").needsNotice)
+        #expect(!model("Mac17,2", "MacBook Pro (14-inch, M5)").needsNotice)
+        // One chip says nothing about another in the same case.
+        #expect(model("Mac16,1", "MacBook Pro (14-inch, 2024)").needsNotice)
         #expect(model("Mac99,1", "MacBook Pro (99-inch, 2040)").needsNotice)
         let mini = model("Mac16,11", "Mac mini (2024)")
         #expect(mini.needsNotice)
