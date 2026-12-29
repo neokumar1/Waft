@@ -248,6 +248,25 @@ private actor PretendMac: HardwareReader, FanHelper {
         await model.shutDown()
     }
 
+    /// macOS tells only a Waft that's already running. A fresh copy has to look for itself, or both accounts would run the fans.
+    @Test(arguments: [(false, true, false, true), (true, true, false, true), (true, false, true, false), (false, false, false, false), (false, true, true, false)])
+    func aFreshCopyKnowsWhoIsInFront(wasAway: Bool, wasInFront: Bool, isInFront: Bool, isAway: Bool) async {
+        model.select(.max)
+        await until { model.control == .waft }
+        var handover = model.handover
+        (handover.isAway, handover.wasInFront) = (wasAway, wasInFront)
+        let next = AppModel(preferences: model.preferences, sensors: model.sensors, reader: device, client: device, helper: HelperInstaller(state: .installed))
+        next.isInFront = { isInFront }
+        next.resume(handover)
+        #expect(next.isAway == isAway)
+        let before = await device.log.count
+        next.start(opensWindow: false)
+        await until { next.mode == .max && next.history.samples.count > handover.samples.count }
+        await next.tick()
+        #expect(await device.log.dropFirst(before).contains { $0.hasPrefix("set") } == !isAway)
+        await next.shutDown()
+    }
+
     /// Opening a fresh copy can take long on a busy Mac, and the helper takes the fans from one that keeps quiet for ten seconds.
     @Test func theFansAreHeldWhileAFreshCopyOpens() async {
         _ = NSApplication.shared

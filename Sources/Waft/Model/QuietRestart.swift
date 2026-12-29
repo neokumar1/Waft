@@ -47,6 +47,8 @@ struct Handover: Codable, Equatable {
     var invitation: Invitation?
     /// Whether another account is in front.
     var isAway: Bool?
+    /// Whether this one was at the screen, and not only there over the network.
+    var wasInFront: Bool?
 
     struct Fans: Codable, Equatable {
         var mode: FanMode
