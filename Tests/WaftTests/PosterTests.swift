@@ -57,6 +57,31 @@ import WaftStage
         }
     }
 
+    /// macOS's own picture stands in only while there's nothing else to see. Otherwise it would flash up whenever the window opens.
+    @Test func anotherPictureStandsInOnlyWithoutOne() async throws {
+        let stage = StageModel(), poster = try poster()
+        stage.prepare(with: poster)
+        #expect(!stage.isEmpty)
+        stage.unload()
+        #expect(!stage.isEmpty, "the window is closed")
+        stage.prepare(with: nil)
+        #expect(stage.isEmpty, "the very first time")
+        stage.didDraw()
+        #expect(!stage.isEmpty && stage.isLive)
+        stage.unload()
+        // The saved one may show the Mac that everything was copied from.
+        struct NotNeeded: Error {}
+        var wasEmpty = false, mac = poster.scene.mac
+        mac.modelIdentifier = "Mac16,1"
+        stage.build = { _, _, _, _ in
+            wasEmpty = stage.isEmpty
+            throw NotNeeded()
+        }
+        stage.prepare(with: poster)
+        await stage.load(body: try #require(MacBodies.body(model: "Mac16,1", marketingName: "")), finish: .matching(artwork: nil), mac: mac)
+        #expect(wasEmpty && stage.poster == nil)
+    }
+
     @Test func anythingItDependsOnMakesItOutOfDate() throws {
         let scene = try poster().scene
         let changes: [(inout Poster.Scene) -> Void] = [

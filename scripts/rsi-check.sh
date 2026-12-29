@@ -1,5 +1,6 @@
 #!/bin/bash
-# Measures what Waft costs in eight states, three readings each, in under two minutes:
+# Measures what Waft costs in eight states, three readings each, and whether it stays within its limits
+# on Macs with 8 GB. Takes about two minutes:
 #
 #     scripts/rsi-check.sh [Waft.app]
 #
@@ -73,3 +74,19 @@ state "Window as large as the screen" ,large
 state "Inside, fans at full speed" ,inside,air
 state "The same with a card open" ,inside,air,hovers,rests
 wait
+
+# Limits with room for chance: the same state needs up to 60 MB more in one run than in another.
+printf '\n%-34s %8s   %s\n' "As on a Mac with 8 GB" Memory Limit
+small() { # name, model, size of the window, words, most memory in MB
+    WAFT_MAC=$2 WAFT_SIZE=$3 WAFT_SHOW=behind,front,private,dark,system,wavers,saving$4 "$app/Contents/MacOS/Waft" > "$work/$2" 2>&1 & local pid=$! used verdict=""
+    sleep 14; used=$(footprint $pid | grep -m1 Footprint: | awk '{print $5}'); kill $pid; wait $pid 2> /dev/null || true
+    [[ ${used:-9999} -le $5 ]] || { verdict="   Too much"; touch "$work/failed"; }
+    printf '%-34s %5s MB   %s MB%s\n' "$1" "$used" "$5" "$verdict"
+}
+small "13-inch MacBook Pro, first window" MacBookPro17,1 1080x740 "" 450 &
+small "The same, covered by others" Mac14,7 1080x740 ,covered 430 &
+small "MacBook Air, full-size window" MacBookAir10,1 1440x870 "" 450 &
+small "24-inch iMac, full-size window" Mac15,4 2240x1260 "" 520 &
+wait
+printf '\nOpening, after starting Waft: %s\n' "$(paste -sd, "$work/MacBookAir10,1" | sed 's/,/, /g')"
+[[ ! -e $work/failed ]]

@@ -145,14 +145,10 @@ import WaftCore
         #expect(!stage.isAirAlone(on: texture))
         for _ in 0..<120 { stage.step(1.0 / 60) }
         try await settle(stage)
-        // Memory got short, so the picture should be drawn smaller, and sharp again afterwards.
-        for savesMemory in [true, false] {
-            stage.savesMemory = savesMemory
-            #expect(!stage.isAirAlone(on: texture))
-            try await settle(stage)
-            stage.savesMemory = savesMemory
-            #expect(stage.isAirAlone(on: texture), "nothing changed")
-        }
+        // Another window covers this one and goes away again.
+        stage.rest()
+        #expect(!stage.isAirAlone(on: texture))
+        try await settle(stage)
         stage.goInside()
         stage.step(1.0 / 60)
         #expect(!stage.isAirAlone(on: texture), "it's opening")

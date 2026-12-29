@@ -26,8 +26,10 @@ struct MainView: View {
                     LiveStage(model: stage, name: mac.marketingName)
                         .opacity(stage.isLive || stage.poster != nil ? 1 : 0)
                     StageLabels(stage: stage, width: stageFrame.width - covered)
-                } else if model.body == nil || stage.hasFailed {
-                    PlainArtwork()
+                }
+                // The very first time, building the 3D Mac takes a second or two. On top, so that it's still seen while it fades.
+                if stage.isEmpty || stage.hasFailed {
+                    PlainArtwork().padding(.trailing, covered).padding(.bottom, barHeight).zIndex(1).transition(.opacity.animation(.easeOut(duration: 0.15)))
                 }
             }
         }
@@ -98,6 +100,7 @@ struct MainView: View {
             guard !Task.isCancelled else { return }
             if stage.hasFailed { model.events.note(.noStage) }
             if DebugState.shows("inside") { stage.toggleInside() }
+            if DebugState.shows("covered") { await DebugState.cover() }
             if DebugState.shows("tour") { await DebugState.tour(model, stage) }
             if DebugState.shows("modes") { await DebugState.stepModes(model) }
             if DebugState.shows("switch") { await DebugState.switchModes(model) }
@@ -107,6 +110,7 @@ struct MainView: View {
             stage.prepare(with: model.takePoster())
             stage.isAsOpened = { model.mode == (model.preferences.smartWasOn ? .smart : .system) && model.invitation == nil && !model.isWelcoming }
             see(true)
+            DebugState.reached("window")
             model.windowOpened()
             model.stage = stage
         }
@@ -193,7 +197,7 @@ struct IdentityHeader: View {
     }
 }
 
-/// Shown when Waft has no 3D model for this Mac yet.
+/// macOS's own picture of this Mac. Shown until the 3D one is there, and for good where there can't be one.
 struct PlainArtwork: View {
     @Environment(AppModel.self) private var model
 

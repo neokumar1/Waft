@@ -15,13 +15,15 @@ struct WaftApp: App {
                 // Unless someone wants it otherwise, Waft is in the Dock only while this window is open.
                 .onAppear {
                     if DebugState.shows("behind") { NSApp.windows.forEach { $0.level = .init(rawValue: NSWindow.Level.normal.rawValue - 1) } }
+                    // macOS opens no window larger than the screen by itself.
+                    if let size = DebugState.size { NSApp.windows.first { $0.identifier?.rawValue == "main" }?.setContentSize(size) }
                     guard !DebugState.isOn else { return }
                     NSApp.setActivationPolicy(.regular)
                     NSApp.activate()
                 }
                 .onDisappear { if model.preferences.staysInMenuBar { NSApp.setActivationPolicy(.accessory) } }
         }
-        .defaultSize(DebugState.shows("small") ? CGSize(width: 820, height: 600) : DebugState.shows("large") ? CGSize(width: 1728, height: 1050) : CGSize(width: 1080, height: 740))
+        .defaultSize(DebugState.size ?? CGSize(width: 1080, height: 740))
         .windowToolbarStyle(.unified(showsTitle: false))
         // Waft decides when to open its window, so logging in never brings it up.
         .defaultLaunchBehavior(.suppressed)
