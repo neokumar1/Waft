@@ -483,6 +483,7 @@ struct Film: Decodable {
         float shrink = float(view.get_width()) / p.size.x;
         float lod = max(log2(shrink), 0.0);
         float4 a = 0, b = 0;
+        float hem = clamp(1 - p.size.x / scene.get_width(), 0.0, 0.08), whole = hem > 0 ? 0 : 1;
         for (int i = 0; i < 3; i++) {
             float4 one = 0, two = 0;
             int steps = clamp(int(length(p.drift) / 1.5), 1, 12);
@@ -490,6 +491,8 @@ struct Film: Decodable {
                 float2 from = bent[i] - p.offset - p.drift * k / steps;
                 float2 uv = float2(from.x * p.turn.x + from.y * p.turn.y, from.y * p.turn.x - from.x * p.turn.y) / p.size + 0.5;
                 bool isOutside = any(uv < 0) || any(uv > 1);
+                float2 inside = min(uv, 1 - uv);
+                if (hem > 0 && i == 1) whole += smoothstep(0, hem, min(inside.x, inside.y)) / steps;
                 one += isOutside ? (p.kind == 2 ? 0 : p.ground) : view.sample(smooth, uv, level(lod));
                 if (p.kind == 1) two += isOutside ? p.other : twin.sample(smooth, uv, level(lod));
             }
@@ -506,6 +509,10 @@ struct Film: Decodable {
             float raw = max(1 - see, 1e-5);
             solid = saturate((raw - 0.014) / 0.986);
             colour = max(a.rgb - see * p.ground.rgb, 0.0) * (solid / raw);
+            // In a view smaller than the frame, a shadow would end in a straight line. It fades there, but the Mac doesn't.
+            float kept = mix(whole, 1.0, smoothstep(0.15, 0.4, solid));
+            solid *= kept;
+            colour *= kept;
         } else if (p.kind == 2) {
             // Its colours are multiplied by how solid it is, as they're stored and not as light.
             solid = a.a;
