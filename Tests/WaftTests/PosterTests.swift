@@ -89,6 +89,11 @@ import WaftStage
             await stage.load(body: try #require(MacBodies.body(model: "MacBookPro18,2", marketingName: "")), finish: .matching(artwork: nil), mac: poster.scene.mac)
             #expect(!wasEmpty && stage.isEmpty && stage.hasFailed)
         }
+        // Waft has no 3D model for this one.
+        stage.unload()
+        stage.prepare(with: poster)
+        stage.clear()
+        #expect(stage.isEmpty && stage.poster == nil && !stage.canLookInside)
     }
 
     @Test func anythingItDependsOnMakesItOutOfDate() throws {

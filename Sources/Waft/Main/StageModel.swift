@@ -52,12 +52,15 @@ final class StageModel {
         if let poster { saved[NSApp.effectiveAppearance.isDark] = poster.scene }
     }
 
+    /// Leaves only macOS's picture, as for a Mac that's newer than Waft. A saved one can only show the Mac that everything was copied from.
+    func clear() {
+        unload()
+        isEmpty = true
+    }
+
     func load(body: MacBody, finish: Finish, mac: MacIdentity, reading: StageReading = StageReading()) async {
         // It turned out to be another Mac than last time.
-        if stage != nil || poster.map({ $0.scene.mac.deviceModelCodes != mac.deviceModelCodes }) == true {
-            unload()
-            isEmpty = true
-        }
+        if stage != nil || poster.map({ $0.scene.mac.deviceModelCodes != mac.deviceModelCodes }) == true { clear() }
         self.mac = mac
         let picture = Wallpaper(on: NSApp.keyWindow?.screen, isDark: NSApp.effectiveAppearance.isDark)
         wallpaper = picture

@@ -94,7 +94,8 @@ struct MainView: View {
         // Building the 3D Mac keeps the main thread busy, so the first readings go before it, and
         // with a picture to look at the fan bar can finish appearing too.
         .task(id: model.isReady ? model.mac?.deviceModelCodes : nil) {
-            guard model.isReady, let body = model.body, let mac = model.mac else { return }
+            guard model.isReady, let mac = model.mac else { return }
+            guard let body = model.body else { return stage.clear() }
             if stage.poster != nil { try? await Task.sleep(for: .milliseconds(250)) }
             await stage.load(body: body, finish: model.artwork?.finish ?? MacArtwork.finish(of: mac), mac: mac, reading: model.stageReading)
             guard !Task.isCancelled else { return }
