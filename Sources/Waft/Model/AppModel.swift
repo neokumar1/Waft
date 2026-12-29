@@ -142,6 +142,8 @@ final class AppModel {
             Task { await sendFanRequest() }
         }
     }
+    /// macOS only says when that changes, and only to a Waft that's already running.
+    @ObservationIgnored var isInFront: () -> Bool = { (CGSessionCopyCurrentDictionary() as? [String: Any])?[kCGSessionOnConsoleKey as String] as? Bool != false }
     private var isWatched: Bool { viewers > 0 && !isScreenOff && !isAway }
     @ObservationIgnored private var restart = QuietRestart()
     /// How long nobody may need Waft before a fresh copy takes over, and what opens that one. Tests have their own.
@@ -693,7 +695,7 @@ final class AppModel {
     var handover: Handover {
         Handover(samples: history.samples, highs: Dictionary(uniqueKeysWithValues: highs.map { ($0.key.raw, $0.value) }),
                  events: events.entries, newer: updates.newer?.description, fans: .init(mode: mode, levels: manualLevels, smart: smoother.level), change: change,
-                 problem: problem, invitation: invitation, isAway: isAway)
+                 problem: problem, invitation: invitation, isAway: isAway, wasInFront: isInFront())
     }
 
     func resume(_ handover: Handover) {
@@ -703,10 +705,12 @@ final class AppModel {
         events.resume(handover.events)
         updates.resume(handover.newer)
         inherited = handover.fans
+        // Smart goes on from its last step, however long this copy took to open. Otherwise the fans would dip while the chip warms up.
+        if let last = handover.samples.last { lastTick = clock() - .seconds(max(0, -last.date.timeIntervalSinceNow)) }
         change = handover.change
         (problem, invitation) = (handover.problem, handover.invitation)
-        // Unless the account has come back in the meantime.
-        isAway = handover.isAway == true && (CGSessionCopyCurrentDictionary() as? [String: Any])?[kCGSessionOnConsoleKey as String] as? Bool == false
+        // The account may have come back in the meantime, or left while this copy couldn't hear of it yet.
+        isAway = (handover.isAway == true || handover.wasInFront == true) && !isInFront()
     }
 
     private func restartIfQuiet() async {

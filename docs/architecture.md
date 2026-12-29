@@ -117,4 +117,6 @@ macOS can't run anything when an installer's window closes. So Waft offers to th
 - a problem report never holds a name, a path or a serial number
 - the script that installs the helper refuses files it shouldn't trust
 
+On GitHub, `scripts/check-app.swift` also starts the whole app, on macOS 26. It opens the window, waits for the fresh copy that gives the memory back, opens the window again, quits, and looks for crash reports.
+
 What can't be tested without a Mac to hand is whether its fans obey. That's what [reports](../CONTRIBUTING.md#tell-us-how-your-mac-does) are for.

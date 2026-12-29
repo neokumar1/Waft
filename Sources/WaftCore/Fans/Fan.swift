@@ -38,11 +38,13 @@ public struct Fan: Identifiable, Equatable, Sendable {
     }
 
     public static func readAll(_ smc: SMCPort) -> [Fan] {
-        let count = Int(smc.number("FNum") ?? 0).clamped(to: 0...9)
+        let count = Int((smc.number("FNum") ?? 0).clamped(to: 0...9))
         return (0..<count).compactMap { index in
             let keys = FanKeys(index: index)
-            guard let rpm = smc.number(keys.actual), let maximum = smc.number(keys.maximum), maximum > 0 else { return nil }
-            return Fan(id: index, rpm: max(0, rpm), minimum: max(0, smc.number(keys.minimum) ?? 0), maximum: maximum)
+            // No fan in a Mac turns faster than 20,000 rpm, so more is a misreading, and maybe one too large to show.
+            // As long as its limits make sense, it can still be controlled.
+            guard let rpm = smc.number(keys.actual), let maximum = smc.number(keys.maximum), maximum > 0, maximum <= 20_000 else { return nil }
+            return Fan(id: index, rpm: rpm.clamped(to: 0...20_000), minimum: (smc.number(keys.minimum) ?? 0).clamped(to: 0...maximum), maximum: maximum)
         }
     }
 }

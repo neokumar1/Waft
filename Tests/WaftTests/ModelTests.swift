@@ -79,6 +79,13 @@ private actor PretendMac: HardwareReader, FanHelper {
         }
     }
 
+    /// Nothing comes between Waft's first reading and its wait for the next one, however busy the Mac is.
+    private func startAndWaitForThePause() async {
+        let before = model.history.samples.count
+        model.start(opensWindow: false)
+        await until { model.history.samples.count > before }
+    }
+
     @Test func aMissedFanReadingChangesNothing() async {
         model.preferences.fansLinked = false
         model.select(.manual)
@@ -173,6 +180,26 @@ private actor PretendMac: HardwareReader, FanHelper {
         #expect(await device.log.contains("release"))
     }
 
+    /// The chip can warm up while a fresh copy opens. The old one keeps up with that, so the fresh one mustn't start from further back.
+    @Test func smartKeepsItsPaceInAFreshCopy() async {
+        model.select(.smart)
+        await until { model.control == .waft }
+        var handover = model.handover
+        await device.warm(to: 80)
+        model.clock = { .now + .seconds(2) }
+        await model.tick()
+        let before = await device.fans.map(\.rpm)
+        // Opening it took another second and a half.
+        handover.samples[handover.samples.count - 1].date -= 3.5
+        let next = AppModel(preferences: model.preferences, sensors: model.sensors, reader: device, client: device, helper: HelperInstaller(state: .installed))
+        next.resume(handover)
+        next.start(opensWindow: false)
+        await until { next.control == .waft }
+        let after = await device.fans.map(\.rpm)
+        #expect(zip(before, after).allSatisfy { $0 <= $1 }, "the fans slowed down from \(before) to \(after)")
+        await next.shutDown()
+    }
+
     /// Nearly everyone sees a message at some point. One that nobody answers mustn't keep 300 MB, and mustn't get lost either.
     @Test func anOpenMessageOutlivesTheRestart() async throws {
         model.preferences.isWelcomed = true
@@ -219,6 +246,25 @@ private actor PretendMac: HardwareReader, FanHelper {
         #expect(await device.log.last { $0.hasPrefix("set") } == "set 5300 5700")
         #expect(!model.isIdle && !model.isScreenOff, "someone's looking again, even if macOS didn't say that the display woke")
         await model.shutDown()
+    }
+
+    /// macOS tells only a Waft that's already running. A fresh copy has to look for itself, or both accounts would run the fans.
+    @Test(arguments: [(false, true, false, true), (true, true, false, true), (true, false, false, true), (true, false, true, false), (false, false, false, false), (false, true, true, false)])
+    func aFreshCopyKnowsWhoIsInFront(wasAway: Bool, wasInFront: Bool, isInFront: Bool, isAway: Bool) async {
+        model.select(.max)
+        await until { model.control == .waft }
+        var handover = model.handover
+        (handover.isAway, handover.wasInFront) = (wasAway, wasInFront)
+        let next = AppModel(preferences: model.preferences, sensors: model.sensors, reader: device, client: device, helper: HelperInstaller(state: .installed))
+        next.isInFront = { isInFront }
+        next.resume(handover)
+        #expect(next.isAway == isAway)
+        let before = await device.log.count
+        next.start(opensWindow: false)
+        await until { next.mode == .max && next.history.samples.count > handover.samples.count }
+        await next.tick()
+        #expect(await device.log.dropFirst(before).contains { $0.hasPrefix("set") } == !isAway)
+        await next.shutDown()
     }
 
     /// Opening a fresh copy can take long on a busy Mac, and the helper takes the fans from one that keeps quiet for ten seconds.
@@ -303,10 +349,8 @@ private actor PretendMac: HardwareReader, FanHelper {
         #expect(await device.asked.last == some && model.temperatures.keys == temperatures.keys, "what isn't read again is kept")
         // The menu and the window show everything, and at once. The pause is so long that waiting for it would show.
         model.idleInterval = .seconds(120)
-        model.start(opensWindow: false)
-        await until { model.isReady }
+        await startAndWaitForThePause()
         let before = await device.asked.count
-        try? await Task.sleep(for: .milliseconds(200))
         model.viewerAppeared()
         #expect(!model.isIdle)
         await until({ await device.asked.dropFirst(before).contains(all) }, "it waited for the next reading", limit: .seconds(30))
@@ -358,9 +402,7 @@ private actor PretendMac: HardwareReader, FanHelper {
         model.select(.smart)
         await until { model.isResting }
         model.idleInterval = .seconds(120)
-        model.start(opensWindow: false)
-        await until { model.isReady }
-        try? await Task.sleep(for: .milliseconds(200))
+        await startAndWaitForThePause()
         await device.warm(to: 90)
         model.clock = { .now + .seconds(5) }
         // One reading ahead of time, with nobody looking when it's done.
