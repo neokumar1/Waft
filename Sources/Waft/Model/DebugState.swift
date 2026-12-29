@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import UniformTypeIdentifiers
 import WaftCore
 import WaftStage
@@ -10,14 +10,15 @@ import WaftStage
 ///     open -n build/Waft.app --env WAFT_MAC=Mac14,13
 ///
 /// The second shows Waft as it looks on another Mac, with this Mac's temperatures and pretend fans.
+/// With WAFT_SIZE=2840x994 its window is that large, also if this Mac's screen is narrower. macOS doesn't let it get higher than the screen.
 ///
 /// Words: inside, inspector, settings, report, prompt, system, smart, manual, max, light, dark,
-/// air (draws the fans at full speed), wavers (their speed is never quite the same, as in a real Mac), front (draws as often as when Waft is in front), private (hides the computer's name and wallpaper),
+/// air (draws the fans at full speed), wavers (their speed is never quite the same, as when real ones run), front (draws as often as when Waft is in front), private (hides the computer's name and wallpaper),
 /// comparing, gain, same, busier (what a change of fan speed did),
 /// untested (as on a Mac nobody has confirmed), problem, crashed, works (the messages for those),
 /// hovers (rests on the names inside the Mac, one after another; with rests, only on the first),
 /// menubar (no window), menu (the menu's contents in a window), cards (every part's details),
-/// small (the smallest window), large (as big as a 16-inch screen), behind (keeps out of your way, under other windows), covered (draws only while it can be seen),
+/// small (the smallest window), large (as big as a 16-inch screen), behind (keeps out of your way, under other windows), covered (other windows cover it after four seconds),
 /// saving (as in Low Power Mode on a Mac with 8 GB),
 /// still (as with Reduce Motion on), switch (changes the fan mode over and over, sometimes in mid-animation),
 /// real (behaves as if there were no words, so it does take focus), soon (gives memory back after five seconds, not sixty),
@@ -29,6 +30,12 @@ import WaftStage
     private static let model = ProcessInfo.processInfo.environment["WAFT_MAC"]
     static let isOn = (!words.isEmpty || model != nil) && !words.contains("real")
     static func shows(_ word: String) -> Bool { words.contains(word) }
+    /// How large to open the window, in points.
+    static let size: CGSize? = {
+        let sides = (ProcessInfo.processInfo.environment["WAFT_SIZE"] ?? "").split(separator: "x").compactMap { Double($0) }
+        if sides.count == 2 { return CGSize(width: sides[0], height: sides[1]) }
+        return shows("small") ? CGSize(width: 820, height: 600) : shows("large") ? CGSize(width: 1728, height: 1050) : nil
+    }()
     /// Keeps the pictures Waft saves of pretend Macs apart from the real one.
     static let variant = (shows("private") ? " private" : "") + (model.map { " " + $0 } ?? "")
 
@@ -41,6 +48,24 @@ import WaftStage
         mac.fanCount = body.fanCount
         mac.colorCode = nil
         return (mac, sensors.filter { $0.group != .battery || body.kind == .laptop })
+    }
+
+    /// Whether other windows cover this one by now.
+    static private(set) var isCovered = false
+    static func cover() async {
+        try? await Task.sleep(for: .seconds(4))
+        isCovered = true
+        NSApp.windows.forEach { NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: $0) }
+    }
+
+    /// Prints how long after its start Waft got this far.
+    static func reached(_ what: String) {
+        guard isOn else { return }
+        var process = kinfo_proc(), size = MemoryLayout<kinfo_proc>.stride, path = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
+        guard sysctl(&path, 4, &process, &size, nil, 0) == 0 else { return }
+        let start = process.kp_proc.p_un.__p_starttime
+        print(what, String(format: "%.2f s", Date.now.timeIntervalSince1970 - Double(start.tv_sec) - Double(start.tv_usec) / 1_000_000))
+        fflush(stdout)
     }
 
     static private(set) var outcome: FanOutcome? = {
@@ -164,12 +189,16 @@ import WaftStage
         if let model, let body = MacBodies.body(model: model, marketingName: "") {
             fans = (0..<body.fanCount).map { Fan(id: $0, rpm: 2150 + 40 * Double($0), minimum: 1200, maximum: 4900) }
         }
-        if shows("wavers") { fans = fans.map { Fan(id: $0.id, rpm: $0.rpm + .random(in: -40...40), minimum: $0.minimum, maximum: $0.maximum) } }
-        return shows("air") ? fans.map { Fan(id: $0.id, rpm: $0.maximum, minimum: $0.minimum, maximum: $0.maximum) } : fans
+        if shows("air") { fans = fans.map { Fan(id: $0.id, rpm: $0.maximum, minimum: $0.minimum, maximum: $0.maximum) } }
+        return shows("wavers") ? fans.map { Fan(id: $0.id, rpm: $0.rpm + .random(in: -40...40), minimum: $0.minimum, maximum: $0.maximum) } : fans
     }
     #else
     static let isOn = false
     static func shows(_ word: String) -> Bool { false }
+    static let size: CGSize? = nil
+    static let isCovered = false
+    static func cover() async {}
+    static func reached(_ what: String) {}
     static let variant = ""
     static let outcome: FanOutcome? = nil
     static func shown(_ mac: MacIdentity, _ sensors: [Sensor]) -> (MacIdentity, [Sensor]) { (mac, sensors) }

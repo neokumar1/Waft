@@ -81,20 +81,24 @@ The insides of the MacBook Pros were measured on Apple's own films of them, on t
 - **Readings don't wait for the fans.** Some Macs take half a minute to let go of them, and Smart asks for them when the chip gets hot. The menu bar and the heat alert go on in the meantime.
 - **It draws only as often as someone looks**: 60 times a second while the case is open or the pointer is over the window, 30 while Waft is only somewhere to be seen, and not at all when nothing moves or other windows cover it.
 - **Only the fan speeds roll on the 3D Mac.** SwiftUI draws rolling digits with the processor. Seven temperatures doing it with every reading cost a third more than the whole open Mac, so those just change.
-- **Large windows are drawn a little smaller and enlarged.** RealityKit takes memory for drawing in blocks of 132 MB, and a full screen would need four of them. `Enlarger` keeps it to two, or one on a Mac with 8 GB and while memory is short.
-- **It gets by with less when it has to.** In Low Power Mode, and when the Mac is so hot that macOS slows it down, Waft draws half as many frames. `LightMode` decides, so there's no setting for it.
+- **Large windows are drawn a little smaller and enlarged.** RealityKit takes memory for drawing in blocks of 132 MB, and a full screen would need four of them. `Enlarger` keeps it to two.
+- **It gets by with less when it has to.** In Low Power Mode, and when the Mac is so hot that macOS slows it down, Waft draws half as many frames. On a Mac with 8 GB, and on any other while memory is short, it never draws more than 3.2 million pixels, which is one block and the window it opens with. macOS enlarges the rest. It also gives back its finished pictures while other windows cover it. Rolling digits keep no copies on a Mac with 8 GB. `LightMode` decides, so there's no setting for it.
+- **Something is there at once.** Building the 3D Mac takes about a second. Until then, Waft shows how it looked last time. If there's no such picture yet, as the very first time or the first time in Dark Mode, macOS's own picture of the Mac stands in.
 - **Your wallpaper** is shrunk and kept in memory for the Mac's screen. Waft also saves a picture of the 3D Mac to show while its window opens, and your wallpaper is visible on the screen in it. That picture stays in `~/Library/Caches/dev.waft.Waft`, which only you can read, and uninstalling deletes it.
 
-Measured on a 16-inch MacBook Pro with M1 Max:
+Measured on a 16-inch MacBook Pro with M1 Max, with fans that waver as real ones do:
 
 | | Memory | One CPU core |
 |---|---|---|
 | Only the menu bar item | 21 MB | 0.2% |
-| Window open | 360 to 400 MB | 5 to 6%, and 7 to 10% with the pointer over it |
+| Window open | 380 to 430 MB, and up to 560 MB after some minutes | 5 to 7%, and 7 to 10% with the pointer over it |
 | Window covered by others | 360 MB | 0.3% |
 | Menu open | 40 to 60 MB | 5 to 10%, for as long as numbers keep changing |
-| Window as large as the screen | 640 MB | 5% |
-| Inside the open case, fans at full speed | 390 MB | 7 to 11%, and 15% with a card open |
+| Window as large as the screen | 640 to 680 MB | 5 to 6% |
+| The same as on a Mac with 8 GB | 350 to 400 MB on a MacBook, 440 MB on an iMac | |
+| Inside the open case, fans at full speed | 390 to 450 MB | 10 to 13%, and 16% with a card open |
+
+The Mac with 8 GB is a pretend one: this Mac, with the limits for small ones and a window as large as theirs. `scripts/rsi-check.sh` measures all of this again and says when a small Mac would need too much. [How Waft got light](performance.md) tells the story behind the numbers.
 
 About 200 MB of that is RealityKit itself: a scene with nothing but a grey box needs as much. It keeps most of it until Waft quits, even after the window closes. So a minute later Waft opens a fresh copy of itself and hands over the last hour, the highest temperatures and the events for a report, in a file only you can read. The fresh copy reads that file, deletes it and asks the old one to quit. A message about a crash, a problem with the fans or a newly tried Mac goes along too, if nobody has answered it yet. This happens only while **Keep Waft in the menu bar** is on, no window, menu or question is open, and the fans are steady (`QuietRestart`, `AppModel.isQuiet`).
 
@@ -108,7 +112,7 @@ macOS can't run anything when an installer's window closes. So Waft offers to th
 
 ## Tests
 
-`make test` runs about 240 tests, written with Swift Testing. Besides the fan rules, they check that:
+`make test` runs 250 tests, written with Swift Testing. Besides the fan rules, they check that:
 
 - each of the 66 models gets through a day with every kind of fan firmware anyone has documented, and the worst mixture of them: quiet, slowly warmer, too hot, asleep, back with macOS, and with Waft crashing. So do a Mac Waft has never heard of, one whose sensors say nothing, a virtual one, and one without graphics
 - Waft knows every Mac with Apple silicon that macOS itself lists

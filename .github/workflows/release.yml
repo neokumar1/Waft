@@ -1,16 +1,18 @@
 name: Release
 
 # Pushing a tag such as v1.0.0 makes a draft. Nobody sees it until you publish it.
+# "Run workflow" under Actions rehearses that: everything is built, signed and checked, and then thrown away.
 on:
   push:
     tags: [v*]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   release:
-    name: Make a draft
+    name: ${{ github.event_name == 'push' && 'Make a draft' || 'Rehearse' }}
     runs-on: macos-26
     timeout-minutes: 60
     permissions:
@@ -60,8 +62,9 @@ jobs:
         env:
           NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
           NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER }}
+          TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
         run: |
-          scripts/release.sh "$GITHUB_REF_NAME"
+          scripts/release.sh ${TAG:+"$TAG"}
           scripts/check-certificate.sh build/Waft.app
       # On a Mac that has never seen this certificate.
       - name: Open and quit it
@@ -69,12 +72,13 @@ jobs:
 
       # Lets anyone check that the download was built here, from this source.
       - name: Prove where it was built
-        if: ${{ !github.event.repository.private }}
+        if: ${{ github.event_name == 'push' && !github.event.repository.private }}
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: build/release/Waft.dmg
 
       - name: Make the draft
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

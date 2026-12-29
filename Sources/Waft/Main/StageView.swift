@@ -28,14 +28,9 @@ struct StageView: NSViewRepresentable {
 
 final class StageNSView: NSView {
     private let model: StageModel
-    var stage: MacStage? {
-        didSet {
-            guard stage !== oldValue else { return }
-            stage?.savesMemory = savesMemory
-            updateBackground()
-        }
-    }
-    private var savesMemory = false
+    var stage: MacStage? { didSet { if stage !== oldValue { updateBackground() } } }
+    /// See `LightMode`.
+    var savesMemory = false { didSet { if savesMemory != oldValue { updateDrawableSize() } } }
     private let metal = CAMetalLayer()
     private var poster: CALayer?
     private var link: CADisplayLink?
@@ -122,7 +117,7 @@ final class StageNSView: NSView {
         settling?.cancel()
     }
 
-    private var isVisible: Bool { (DebugState.isOn && !DebugState.shows("covered")) || window?.occlusionState.contains(.visible) == true }
+    private var isVisible: Bool { DebugState.isOn ? !DebugState.isCovered : window?.occlusionState.contains(.visible) == true }
 
     /// 60 frames a second while you're at it: the case is open, or the pointer is over the window. 30 when Waft is only
     /// somewhere to be seen. Half of that to save power, unless something moves too fast for so few.
@@ -145,11 +140,11 @@ final class StageNSView: NSView {
         let light = LightMode(isMemoryShort: pressure.map { !$0.data.isDisjoint(with: [.warning, .critical]) } ?? false)
         savesPower = light.savesPower || DebugState.shows("saving")
         savesMemory = light.savesMemory || DebugState.shows("saving")
-        stage?.savesMemory = savesMemory
         updateWallpaper()
         // A window that's only just opening isn't covered.
         let isCovered = hasDrawn && !isVisible
         if model.isCovered != isCovered { model.isCovered = isCovered }
+        if isCovered, savesMemory { stage?.rest() }
         if isVisible || !hasDrawn { wake() } else { link.isPaused = true }
     }
 
@@ -174,10 +169,12 @@ final class StageNSView: NSView {
     }
 
     private func updateDrawableSize() {
-        let scale = window?.backingScaleFactor ?? 2
+        let scale = window?.backingScaleFactor ?? 2, whole = CGSize(width: max(bounds.width, 1) * scale, height: max(bounds.height, 1) * scale)
+        // macOS enlarges it when it shows the window.
+        let drawn = savesMemory ? MacStage.smallSize(for: whole) : whole
         metal.contentsScale = scale
-        model.scale = scale
-        metal.drawableSize = CGSize(width: max(bounds.width * scale, 1), height: max(bounds.height * scale, 1))
+        metal.drawableSize = drawn
+        model.scale = scale * drawn.width / whole.width
         wake()
     }
 

@@ -28,10 +28,9 @@ final class Enlarger: Sendable {
     }
 
     /// How large to draw something that's shown at this size. The largest windows get more blocks,
-    /// so that nothing is enlarged by more than 1.42, unless memory is short.
-    static func size(for shown: (width: Int, height: Int), savesMemory: Bool) -> (width: Int, height: Int) {
-        let pixels = shown.width * shown.height
-        let blocks = savesMemory ? 1 : (pixels + 2 * block - 1) / (2 * block)
+    /// so that nothing is enlarged by more than 1.42, unless there's a limit.
+    static func size(for shown: (width: Int, height: Int), blocks limit: Int = .max) -> (width: Int, height: Int) {
+        let pixels = shown.width * shown.height, blocks = min((pixels + 2 * block - 1) / (2 * block), limit)
         guard pixels > blocks * block else { return shown }
         let scale = (Double(blocks * block) / Double(pixels)).squareRoot()
         return (Int(Double(shown.width) * scale), Int(Double(shown.height) * scale))

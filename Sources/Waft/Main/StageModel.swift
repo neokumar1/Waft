@@ -13,6 +13,8 @@ final class StageModel {
     private(set) var poster: Poster?
     /// Whether the 3D one has been drawn.
     private(set) var isLive = false
+    /// Whether there's neither: the window opens for the very first time, or the 3D one can't be drawn.
+    private(set) var isEmpty = false
     /// Whether other windows hide all of this one.
     var isCovered = false
     /// Without graphics to draw with, such as in a virtual machine, the window shows a picture instead.
@@ -46,12 +48,19 @@ final class StageModel {
     func prepare(with poster: Poster?) {
         guard stage == nil else { return }
         self.poster = poster
+        isEmpty = poster == nil
         if let poster { saved[NSApp.effectiveAppearance.isDark] = poster.scene }
+    }
+
+    /// Leaves only macOS's picture, as for a Mac that's newer than Waft. A saved one can only show the Mac that everything was copied from.
+    func clear() {
+        unload()
+        isEmpty = true
     }
 
     func load(body: MacBody, finish: Finish, mac: MacIdentity, reading: StageReading = StageReading()) async {
         // It turned out to be another Mac than last time.
-        if stage != nil || poster.map({ $0.scene.mac.deviceModelCodes != mac.deviceModelCodes }) == true { unload() }
+        if stage != nil || poster.map({ $0.scene.mac.deviceModelCodes != mac.deviceModelCodes }) == true { clear() }
         self.mac = mac
         let picture = Wallpaper(on: NSApp.keyWindow?.screen, isDark: NSApp.effectiveAppearance.isDark)
         wallpaper = picture
@@ -65,7 +74,7 @@ final class StageModel {
             if isInside { new.goInside() }
             new.orbit(dx: turned.x, dy: turned.y)
         } else {
-            poster = nil
+            (poster, isEmpty) = (nil, true)
         }
         stage = new
         shownWallpaper = picture
@@ -75,7 +84,8 @@ final class StageModel {
     /// The 3D Mac can be seen from now on, in the same place as the picture.
     func didDraw() {
         withAnimation(.easeOut(duration: 0.35)) { isLive = true }
-        poster = nil
+        DebugState.reached("3D Mac")
+        (poster, isEmpty) = (nil, false)
         savePoster()
     }
 
@@ -121,6 +131,7 @@ final class StageModel {
         stage = nil
         poster = nil
         isLive = false
+        isEmpty = false
         isCovered = false
         turned = .zero
         labels = []

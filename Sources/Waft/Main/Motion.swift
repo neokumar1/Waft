@@ -24,15 +24,19 @@ private struct Motion<Value: Equatable>: ViewModifier {
 }
 
 /// Rolls the digits that change, like a counter, and leaves the others alone.
-private struct RollingNumber: ViewModifier {
+struct RollingNumber: ViewModifier {
     let value: Double
     let text: String
+    var savesMemory = LightMode.isSmallMac
     @Environment(\.isStill) private var isStill
 
     func body(content: Content) -> some View {
         content
             .contentTransition(isStill ? .identity : .numericText(value: value))
             .animation(isStill ? nil : .smooth(duration: 0.35), value: text)
+            // macOS keeps a picture of every digit in every size it has on its way, after a while 120 MB of them. This way it keeps
+            // none, but the digits look a little thinner while they roll. So it's only for Macs where that memory counts.
+            .environment(\.contentTransitionAddsDrawingGroup, savesMemory)
             // Without this, the number leaves its row behind when the row moves while it rolls.
             .geometryGroup()
     }

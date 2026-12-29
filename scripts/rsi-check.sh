@@ -1,5 +1,6 @@
 #!/bin/bash
-# Measures what Waft costs in eight states, three readings each, in under two minutes:
+# Measures what Waft costs in eight states, three readings each, and whether it stays within its limits
+# on Macs with 8 GB. Takes about two minutes:
 #
 #     scripts/rsi-check.sh [Waft.app]
 #
@@ -55,7 +56,8 @@ cc -O2 -o "$work/usage" "$work/usage.c"
 
 printf '%-34s %8s   %s\n' State Memory 'Processor / energy / graphics, three times'
 state() { # name, words, seconds per reading
-    WAFT_MAC=MacBookPro18,2 WAFT_SHOW=behind,front,private,dark,system$2 "$app/Contents/MacOS/Waft" > /dev/null 2>&1 & local pid=$!
+    # Real fans waver, and then digits roll. With steady ones an open window seems to need a quarter of the energy it does.
+    WAFT_MAC=MacBookPro18,2 WAFT_SHOW=behind,front,private,dark,system,wavers$2 "$app/Contents/MacOS/Waft" > /dev/null 2>&1 & local pid=$!
     sleep 6
     local readings=""
     for _ in 1 2 3; do readings+=$("$work/usage" $pid "${3:-2.5}"); done
@@ -73,3 +75,22 @@ state "Window as large as the screen" ,large
 state "Inside, fans at full speed" ,inside,air
 state "The same with a card open" ,inside,air,hovers,rests
 wait
+
+# Limits with room for chance: the same state needs up to 60 MB more in one run than in another.
+printf '\n%-34s %8s   %s\n' "As on a Mac with 8 GB" Memory Limit
+small() { # name, model, size of the window, words, most memory in MB
+    WAFT_MAC=$2 WAFT_SIZE=$3 WAFT_SHOW=behind,front,private,dark,system,wavers,saving$4 "$app/Contents/MacOS/Waft" > "$work/$2" 2>&1 & local pid=$! used verdict=""
+    # If Waft is gone by then, there's nothing to measure, and that counts as a failure, too.
+    sleep 14; used=$(footprint $pid 2> /dev/null | grep -m1 Footprint: | awk '{print $5}') || true
+    kill $pid 2> /dev/null || true; wait $pid 2> /dev/null || true
+    [[ ${used:-9999} -le $5 ]] || { verdict="   Failed"; touch "$work/failed"; }
+    printf '%-34s %5s MB   %s MB%s\n' "$1" "${used:-?}" "$5" "$verdict"
+}
+small "13-inch MacBook Pro, first window" MacBookPro17,1 1080x740 "" 450 &
+small "The same, covered by others" Mac14,7 1080x740 ,covered 430 &
+small "MacBook Air, full-size window" MacBookAir10,1 1440x870 "" 450 &
+# As many pixels as 2240 x 1260, because macOS lets no window get higher than the screen.
+small "24-inch iMac, full-size window" Mac15,4 2840x994 "" 520 &
+wait
+printf '\nOpening, after starting Waft: %s\n' "$(paste -sd, "$work/MacBookAir10,1" | sed 's/,/, /g')"
+[[ ! -e $work/failed ]]

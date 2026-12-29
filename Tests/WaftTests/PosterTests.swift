@@ -57,6 +57,45 @@ import WaftStage
         }
     }
 
+    /// macOS's own picture stands in only while there's nothing else to see. Otherwise it would flash up whenever the window opens.
+    @Test func anotherPictureStandsInOnlyWithoutOne() async throws {
+        AccessibilityTests.startApp()
+        let stage = StageModel(), poster = try poster()
+        stage.prepare(with: poster)
+        #expect(!stage.isEmpty)
+        stage.unload()
+        #expect(!stage.isEmpty, "the window is closed")
+        stage.prepare(with: nil)
+        #expect(stage.isEmpty, "the very first time")
+        stage.didDraw()
+        #expect(!stage.isEmpty && stage.isLive)
+        stage.unload()
+        // The saved one may show the Mac that everything was copied from.
+        struct NotNeeded: Error {}
+        var wasEmpty = false, mac = poster.scene.mac
+        mac.modelIdentifier = "Mac16,1"
+        stage.build = { _, _, _, _ in
+            wasEmpty = stage.isEmpty
+            throw NotNeeded()
+        }
+        stage.prepare(with: poster)
+        await stage.load(body: try #require(MacBodies.body(model: "Mac16,1", marketingName: "")), finish: .matching(artwork: nil), mac: mac)
+        #expect(wasEmpty && stage.poster == nil)
+        // If the 3D Mac can't be drawn, the flat one takes over, but next time the saved one gets another chance.
+        for _ in 1...2 {
+            stage.unload()
+            stage.prepare(with: poster)
+            #expect(!stage.isEmpty, "two pictures on top of each other")
+            await stage.load(body: try #require(MacBodies.body(model: "MacBookPro18,2", marketingName: "")), finish: .matching(artwork: nil), mac: poster.scene.mac)
+            #expect(!wasEmpty && stage.isEmpty && stage.hasFailed)
+        }
+        // Waft has no 3D model for this one.
+        stage.unload()
+        stage.prepare(with: poster)
+        stage.clear()
+        #expect(stage.isEmpty && stage.poster == nil && !stage.canLookInside)
+    }
+
     @Test func anythingItDependsOnMakesItOutOfDate() throws {
         let scene = try poster().scene
         let changes: [(inout Poster.Scene) -> Void] = [

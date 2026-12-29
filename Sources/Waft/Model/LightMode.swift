@@ -5,12 +5,16 @@ import Foundation
 struct LightMode: Equatable {
     /// Fewer frames: in Low Power Mode, and while the Mac is so hot that macOS slows it down.
     var savesPower: Bool
-    /// Less sharpness in large windows: on Macs with 8 GB, and while memory is short.
+    /// Less sharpness in large windows, and nothing kept while other windows cover Waft's: on Macs with 8 GB, and while memory is short.
     var savesMemory: Bool
+
+    /// Whether this is a Mac with 8 GB. That never changes while Waft runs.
+    @MainActor static let isSmallMac = isSmall(ProcessInfo.processInfo.physicalMemory) || DebugState.shows("saving")
+    private static func isSmall(_ memory: UInt64) -> Bool { memory <= 8 << 30 }
 
     init(memory: UInt64 = ProcessInfo.processInfo.physicalMemory, isLowPower: Bool = ProcessInfo.processInfo.isLowPowerModeEnabled,
          heat: ProcessInfo.ThermalState = ProcessInfo.processInfo.thermalState, isMemoryShort: Bool) {
         savesPower = isLowPower || heat == .serious || heat == .critical
-        savesMemory = memory <= 8 << 30 || isMemoryShort
+        savesMemory = Self.isSmall(memory) || isMemoryShort
     }
 }

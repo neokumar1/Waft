@@ -43,8 +43,6 @@ public final class MacStage {
     public var reading = StageReading()
     public var selection: String?
     public var reduceMotion = false
-    /// Draws large windows less sharply.
-    public var savesMemory = false { didSet { if savesMemory != oldValue { version += 1 } } }
     public var background = CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1) { didSet { adaptToBackground() } }
     public internal(set) var rig: CameraRig
 
@@ -424,7 +422,7 @@ public final class MacStage {
         let hidden = withAir ? nil : air.map(\.entity).flatMap { $0.isEnabled ? $0 : nil }
         hidden?.isEnabled = false
         defer { hidden?.isEnabled = true }
-        let size = Enlarger.size(for: (texture.width, texture.height), savesMemory: savesMemory)
+        let size = Enlarger.size(for: (texture.width, texture.height))
         guard let enlarger, size != (texture.width, texture.height), let canvas = enlarger.canvas(size, like: texture) else {
             enlarger?.rest()
             let output = try RealityRenderer.CameraOutput(.singleProjection(colorTexture: texture))
@@ -518,6 +516,15 @@ public final class MacStage {
             step(0)
             _ = try await start(width: 96, height: 60) { try renderAll(to: $0, dt: 0, completed: $1) }.image()
         }
+    }
+
+    /// Gives back the finished picture of the Mac and its fans. The next frames bring it back, which nobody sees.
+    public func rest() { airPass?.rest() }
+
+    /// How many pixels of a window to draw where memory is short: no more than fit in one of RealityKit's blocks.
+    public static func smallSize(for window: CGSize) -> CGSize {
+        let size = Enlarger.size(for: (Int(window.width), Int(window.height)), blocks: 1)
+        return CGSize(width: size.width, height: size.height)
     }
 
     // MARK: - Interaction
