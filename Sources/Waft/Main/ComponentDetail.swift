@@ -344,8 +344,6 @@ private struct DetailCard: View {
     var body: some View {
         // Its own identity per part, so bars don't slide from one part's numbers to the next.
         ComponentCard(group: group).id(group).environment(model)
-            // Glass alone would let the 3D Mac show through and compete with the numbers.
-            .background { Color(nsColor: .windowBackgroundColor).opacity(0.88).ignoresSafeArea() }
     }
 }
 
