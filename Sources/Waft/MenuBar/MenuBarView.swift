@@ -113,8 +113,6 @@ struct MenuBarView: View {
         }
         .padding(16)
         .frame(width: 320)
-        // Enough backing that whatever is behind the menu never competes with the numbers.
-        .background(Color(nsColor: .windowBackgroundColor).opacity(0.72))
         .onAppear { model.viewerAppeared() }
         .onDisappear { model.viewerDisappeared(); hover.close() }
         .onChange(of: model.isShowingFanPrompt) { _, isShowing in if isShowing { dismiss() } }
